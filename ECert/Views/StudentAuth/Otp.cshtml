@@ -1,0 +1,30 @@
+@model PortalOtpRequestViewModel
+@{
+    Layout = "_PortalAuthLayout";
+    ViewData["Title"] = "تفعيل حساب الطالب";
+    var notice = ViewData["Notice"] as string;
+}
+
+<h1>تفعيل حساب الطالب</h1>
+<p class="pt-lead">أدخل رقم واتساب أو بريدك الإلكتروني. سنرسل رمزًا من 6 أرقام لتفعيل الحساب لأول مرة وتعيين كلمة المرور، أو للدخول البديل إن كان الحساب مفعّلًا مسبقًا.</p>
+
+@if (!string.IsNullOrWhiteSpace(notice))
+{
+    <div class="pt-alert is-success"><i class="bi bi-info-circle"></i><span>@notice</span></div>
+}
+
+<form asp-controller="StudentAuth" asp-action="Otp" method="post" novalidate>
+    <input type="hidden" asp-for="ReturnUrl" />
+    <div asp-validation-summary="ModelOnly" class="pt-alert is-error"></div>
+    <div class="pt-field">
+        <label asp-for="Identifier">رقم الواتساب أو البريد الإلكتروني</label>
+        <input asp-for="Identifier" class="pt-input is-ltr" inputmode="text" autocomplete="username"
+               placeholder="+967 7xx xxx xxx / name@example.com" autofocus />
+        <span asp-validation-for="Identifier" class="pt-hint text-danger d-block"></span>
+    </div>
+    <button type="submit" class="pt-btn is-primary is-block">
+        <i class="bi bi-chat-dots"></i> إرسال رمز التفعيل
+    </button>
+</form>
+
+<p class="pt-auth__alt"><a asp-controller="StudentAuth" asp-action="Login">العودة لتسجيل الدخول بكلمة المرور</a></p>

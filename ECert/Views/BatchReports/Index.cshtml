@@ -1,0 +1,156 @@
+@model List<ECert.Models.ViewModels.BatchReportRowViewModel>
+@using ECert.Models
+@{
+    ViewData["Title"] = "تقارير الدفعات";
+    ViewData["PageIcon"] = "bi-clipboard-data";
+    ViewData["PageDesc"] = "نظرة على الإشغال والطلبات لكل دفعة، مع تقرير تفصيلي لكل دفعة";
+    Layout = "_AdminLayout";
+
+    var courses = ViewBag.Courses as List<Course> ?? new();
+    var activeStatus = (string?)ViewBag.Status ?? string.Empty;
+    var activeSearch = (string?)ViewBag.Search ?? string.Empty;
+    var selectedCourseId = (int?)ViewBag.CourseId;
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+<form method="get" class="a-toolbar" role="search">
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
+        <div class="a-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input id="pageSearch" type="search" name="search" value="@activeSearch" class="form-control" placeholder="ابحث برمز الدفعة أو اسمها أو اسم الدورة..." />
+        </div>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label visually-hidden" for="courseId">الدورة</label>
+        <select id="courseId" name="courseId" class="form-select">
+            <option value="">كل الدورات</option>
+            @foreach (var course in courses)
+            {
+                if (selectedCourseId == course.CourseId)
+                {
+                    <option value="@course.CourseId" selected>@course.CourseNameArabic</option>
+                }
+                else
+                {
+                    <option value="@course.CourseId">@course.CourseNameArabic</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label visually-hidden" for="status">الحالة</label>
+        <select id="status" name="status" class="form-select">
+            <option value="">كل الحالات</option>
+            @foreach (var status in new[] { BatchStatuses.Draft, BatchStatuses.Published, BatchStatuses.Open, BatchStatuses.InProgress, BatchStatuses.Completed, BatchStatuses.Cancelled })
+            {
+                if (activeStatus == status)
+                {
+                    <option value="@status" selected>@BatchStatuses.Label(status)</option>
+                }
+                else
+                {
+                    <option value="@status">@BatchStatuses.Label(status)</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
+        @if (!string.IsNullOrEmpty(activeSearch) || selectedCourseId.HasValue || !string.IsNullOrEmpty(activeStatus))
+        {
+            <a asp-action="Index" class="btn btn-outline-secondary">مسح</a>
+        }
+    </div>
+</form>
+
+<div class="a-card">
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>الدورة</th>
+                        <th>الدفعة</th>
+                        <th>الحالة</th>
+                        <th>السعة</th>
+                        <th>المشغول</th>
+                        <th>المتاح</th>
+                        <th>قائمة الانتظار</th>
+                        <th>عدد الطلبات</th>
+                        <th>تاريخ البدء</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Any())
+                    {
+                        @foreach (var row in Model)
+                        {
+                            <tr>
+                                <td>@row.CourseName</td>
+                                <td>
+                                    <a asp-action="Details" asp-route-id="@row.BatchId" class="fw-semibold">@row.BatchCode</a>
+                                    @if (!string.IsNullOrWhiteSpace(row.BatchName))
+                                    {
+                                        <div class="text-muted small">@row.BatchName</div>
+                                    }
+                                </td>
+                                <td><span class="badge bg-primary-subtle text-primary-emphasis">@row.StatusLabel</span></td>
+                                <td>@(row.Capacity > 0 ? row.Capacity.ToString() : "بلا حد")</td>
+                                <td class="fw-semibold">@row.Occupied</td>
+                                <td>
+                                    @if (row.Available is int available)
+                                    {
+                                        if (available == 0)
+                                        {
+                                            <span class="badge bg-danger">0</span>
+                                        }
+                                        else
+                                        {
+                                            @available
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">بلا حد</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (row.Waitlisted > 0)
+                                    {
+                                        <span class="badge bg-warning text-dark">@row.Waitlisted</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td>@row.ApplicationsCount</td>
+                                <td class="small">@(row.StartDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                                <td class="text-end">
+                                    <a asp-action="Details" asp-route-id="@row.BatchId" class="btn btn-sm btn-outline-secondary">تقرير</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="10" class="p-0">
+                                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState
+                                {
+                                    Icon = "bi-clipboard-data",
+                                    Title = "لا توجد دفعات",
+                                    Text = "لا توجد دفعات مطابقة للفلاتر المحددة."
+                                })" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

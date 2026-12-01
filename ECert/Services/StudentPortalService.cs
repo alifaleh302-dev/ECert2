@@ -1,0 +1,309 @@
+using ECert.Data;
+using ECert.Models;
+using ECert.Models.ViewModels;
+using Microsoft.EntityFrameworkCore;
+
+namespace ECert.Services;
+
+/// <summary>
+/// Reads everything the student portal shows, always scoped to one student id taken from the portal
+/// cookie. Both the Razor pages and the JSON API go through here, so the two front ends cannot drift
+/// apart and no query can accidentally return another student's records.
+/// </summary>
+public class StudentPortalService
+{
+    private readonly ECertDbContext _db;
+    private readonly CertificateSecurityService _certificateSecurity;
+
+    public StudentPortalService(ECertDbContext db, CertificateSecurityService certificateSecurity)
+    {
+        _db = db;
+        _certificateSecurity = certificateSecurity;
+    }
+
+    public async Task<Student?> FindStudentAsync(int studentId, CancellationToken ct = default) =>
+        await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
+
+    public async Task<Student?> FindByEmailAsync(string email, CancellationToken ct = default)
+    {
+        var key = email.Trim().ToLowerInvariant();
+        var student = await _db.Students
+            .FirstOrDefaultAsync(s => s.Email != null && s.Email.ToLower() == key, ct);
+        return await FollowMergeAsync(student, ct);
+    }
+
+    public async Task<Student?> FindByPhoneAsync(string phone, CancellationToken ct = default)
+    {
+        var key = PhoneNumbers.Normalize(phone);
+        if (key is null) return null;
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.Phone == key, ct);
+        return await FollowMergeAsync(student, ct);
+    }
+
+    /// <summary>Sign-in by a retired phone/email lands on the identity that absorbed it.</summary>
+    private async Task<Student?> FollowMergeAsync(Student? student, CancellationToken ct)
+    {
+        for (var hops = 0; student?.MergedIntoStudentId is { } keeperId && hops < 5; hops++)
+            student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == keeperId, ct);
+        return student;
+    }
+
+    public async Task<PortalProfile?> GetProfileAsync(int studentId, CancellationToken ct = default)
+    {
+        var student = await _db.Students.AsNoTracking()
+            .Include(s => s.University)
+            .Include(s => s.College)
+            .Include(s => s.AcademicSpecialization)
+            .FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
+
+        return student is null ? null : ToProfile(student);
+    }
+
+    public async Task<PortalDashboard?> GetDashboardAsync(int studentId, CancellationToken ct = default)
+    {
+        var student = await _db.Students.AsNoTracking()
+            .Include(s => s.University)
+            .Include(s => s.College)
+            .Include(s => s.AcademicSpecialization)
+            .FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
+        if (student is null) return null;
+
+        var enrollments = await LoadEnrollmentsAsync(studentId, ct);
+        var courses = enrollments.Select(MapCourse).ToList();
+        var payments = await GetPaymentsAsync(studentId, ct);
+        var applications = await GetApplicationsAsync(studentId, ct);
+
+        var active = courses.Where(c => c.Status is EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted
+            or EnrollmentStatuses.Suspended).ToList();
+
+        var next = active
+            .Where(c => c.StartDate is not null && c.StartDate.Value.Date >= DateTime.Today)
+            .OrderBy(c => c.StartDate)
+            .Select(c => new PortalNextSession(c.CourseName, c.BatchCode, c.StartDate!.Value, c.DeliveryLabel))
+            .FirstOrDefault();
+
+        var stats = new PortalStats(
+            ActiveCourses: active.Count,
+            CompletedCourses: courses.Count(c => c.Status == EnrollmentStatuses.Completed),
+            Certificates: courses.Count(c => c.CertificateValid),
+            Outstanding: courses.Sum(c => c.Due),
+            Paid: courses.Sum(c => c.Paid));
+
+        return new PortalDashboard(ToProfile(student), stats, courses, payments.Take(5).ToList(), applications, next);
+    }
+
+    public async Task<IReadOnlyList<PortalCourseCard>> GetCoursesAsync(int studentId, CancellationToken ct = default)
+    {
+        var enrollments = await LoadEnrollmentsAsync(studentId, ct);
+        return enrollments.Select(MapCourse).ToList();
+    }
+
+    public async Task<PortalEnrollmentDetail?> GetCourseAsync(int studentId, int registrationId, CancellationToken ct = default)
+    {
+        var enrollment = await EnrollmentQuery(studentId)
+            .Include(r => r.Fees)
+            .FirstOrDefaultAsync(r => r.RegistrationId == registrationId, ct);
+        if (enrollment is null) return null;
+
+        var fees = enrollment.Fees
+            .OrderBy(f => f.Name)
+            .Select(f => new PortalFeeRow(f.Name, f.Amount, f.IsSelected))
+            .ToList();
+
+        var payments = enrollment.Invoice is null
+            ? new List<PortalPaymentRow>()
+            : await GetPaymentsAsync(studentId, ct, enrollment.Invoice.InvoiceId);
+
+        return new PortalEnrollmentDetail(MapCourse(enrollment), fees, payments);
+    }
+
+    public async Task<IReadOnlyList<PortalPaymentRow>> GetPaymentsAsync(
+        int studentId, CancellationToken ct = default, int? invoiceId = null)
+    {
+        var query = _db.Payments.AsNoTracking()
+            .Include(p => p.Invoice)
+            .Where(p => !p.IsCancelled && p.Invoice != null && p.Invoice.Registration != null &&
+                        p.Invoice.Registration.StudentId == studentId);
+
+        if (invoiceId is not null)
+            query = query.Where(p => p.InvoiceId == invoiceId);
+
+        var rows = await query.OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.PaymentId).ToListAsync(ct);
+        return rows.Select(p => new PortalPaymentRow(
+            p.PaymentId,
+            p.Invoice?.InvoiceNumber ?? string.Empty,
+            CourseName(p.Invoice?.CourseNameArabic, p.Invoice?.CourseNameEnglish, p.Invoice?.CourseName),
+            p.Amount,
+            PaymentMethodLabel(p.PaymentMethod),
+            p.PaymentDate,
+            p.ReferenceNumber)).ToList();
+    }
+
+    public async Task<IReadOnlyList<PortalInvoiceRow>> GetInvoicesAsync(int studentId, CancellationToken ct = default)
+    {
+        var enrollments = await LoadEnrollmentsAsync(studentId, ct);
+        return enrollments
+            .Where(e => e.Invoice is not null)
+            .Select(e =>
+            {
+                var invoice = e.Invoice!;
+                return new PortalInvoiceRow(
+                    invoice.InvoiceId,
+                    invoice.InvoiceNumber,
+                    CourseName(e.Course?.CourseNameArabic, e.Course?.CourseNameEnglish, invoice.CourseName),
+                    invoice.TotalAmount,
+                    invoice.PaidAmount,
+                    invoice.RemainingAmount,
+                    invoice.Status,
+                    InvoiceStatusLabel(invoice.Status),
+                    invoice.DueDate,
+                    invoice.Status == "Paid");
+            })
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<PortalCertificateRow>> GetCertificatesAsync(int studentId, CancellationToken ct = default)
+    {
+        var certificates = await _db.Certificates.AsNoTracking()
+            .Include(c => c.Registration)
+            .Where(c => c.Registration != null && c.Registration.StudentId == studentId)
+            .OrderByDescending(c => c.IssueDate)
+            .ToListAsync(ct);
+
+        return certificates.Select(c => new PortalCertificateRow(
+            c.CertificateId,
+            c.CertificateNumber,
+            CourseName(c.CourseNameArabic ?? c.Registration?.Course?.CourseNameArabic,
+                c.CourseNameEnglish ?? c.Registration?.Course?.CourseNameEnglish, c.CourseName),
+            c.IssueDate,
+            c.Status,
+            c.Status == "Valid" ? "سارية" : "ملغاة",
+            c.PublicId,
+            _certificateSecurity.ComputeSignature(c.PublicId),
+            c.Status == "Valid")).ToList();
+    }
+
+    public async Task<IReadOnlyList<PortalApplicationRow>> GetApplicationsAsync(int studentId, CancellationToken ct = default)
+    {
+        var applications = await _db.Applications.AsNoTracking()
+            .Include(a => a.Course)
+            .Include(a => a.Batch)
+            .Where(a => a.StudentId == studentId)
+            .OrderByDescending(a => a.SubmittedAt)
+            .Take(20)
+            .ToListAsync(ct);
+
+        return applications.Select(a => new PortalApplicationRow(
+            a.ApplicationId,
+            a.ApplicationNumber,
+            CourseName(a.Course?.CourseNameArabic, a.Course?.CourseNameEnglish, a.Course?.CourseName),
+            a.Batch?.BatchCode,
+            a.Stage,
+            ApplicationStages.Label(a.Stage),
+            a.SubmittedAt,
+            ApplicationStages.IsTerminal(a.Stage))).ToList();
+    }
+
+    /// <summary>Adds or changes the email used for portal sign-in. Returns an error message on failure.</summary>
+    public async Task<string?> UpdateEmailAsync(int studentId, string email, CancellationToken ct = default)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        var taken = await _db.Students.AnyAsync(s =>
+            s.StudentId != studentId && s.Email != null && s.Email.ToLower() == normalized, ct);
+        if (taken) return "هذا البريد مستخدم لحساب طالب آخر.";
+
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
+        if (student is null) return "تعذر العثور على الحساب.";
+
+        student.Email = normalized;
+        student.UpdatedAt = DateTime.Now;
+        await _db.SaveChangesAsync(ct);
+        return null;
+    }
+
+    private IQueryable<Registration> EnrollmentQuery(int studentId) =>
+        _db.Registrations.AsNoTracking()
+            .Include(r => r.Course)
+            .Include(r => r.Batch)
+            .Include(r => r.Invoice)
+            .Include(r => r.Certificate)
+            .Where(r => r.StudentId == studentId && r.Status != EnrollmentStatuses.Archived);
+
+    private async Task<List<Registration>> LoadEnrollmentsAsync(int studentId, CancellationToken ct) =>
+        await EnrollmentQuery(studentId)
+            .OrderByDescending(r => r.RegistrationDate)
+            .ToListAsync(ct);
+
+    private static PortalProfile ToProfile(Student s) => new(
+        s.StudentId,
+        s.StudentNumber,
+        StudentAuth.DisplayNameOf(s),
+        s.Email,
+        s.Phone,
+        s.University?.UniversityName,
+        s.College?.CollegeName,
+        s.AcademicSpecialization?.SpecializationName,
+        s.AcademicLevel,
+        s.CreatedAt);
+
+    private PortalCourseCard MapCourse(Registration r)
+    {
+        var invoice = r.Invoice;
+        var certificate = r.Certificate;
+
+        return new PortalCourseCard(
+            r.RegistrationId,
+            r.CourseId,
+            CourseName(r.Course?.CourseNameArabic, r.Course?.CourseNameEnglish, r.Course?.CourseName),
+            r.Course?.CourseNameEnglish,
+            r.Course?.ImageUrl,
+            r.Status,
+            EnrollmentStatuses.Label(r.Status),
+            r.Batch?.BatchCode,
+            r.Batch?.StartDate,
+            r.Batch?.EndDate,
+            r.Batch?.DeliveryModeLabel,
+            invoice?.TotalAmount ?? 0,
+            invoice?.PaidAmount ?? 0,
+            invoice?.RemainingAmount ?? 0,
+            invoice?.InvoiceNumber,
+            certificate?.CertificateNumber,
+            certificate?.PublicId,
+            certificate is null ? null : _certificateSecurity.ComputeSignature(certificate.PublicId),
+            certificate?.IssueDate,
+            certificate?.Status == "Valid");
+    }
+
+    private static string CourseName(string? arabic, string? english, string? fallback) =>
+        !string.IsNullOrWhiteSpace(arabic) ? arabic!
+        : !string.IsNullOrWhiteSpace(fallback) ? fallback!
+        : !string.IsNullOrWhiteSpace(english) ? english!
+        : "—";
+
+    public static string PaymentMethodLabel(string? method) => method switch
+    {
+        "Cash" => "نقدًا",
+        "EWallet" => "محفظة إلكترونية",
+        "Bank" => "تحويل بنكي",
+        _ => method ?? "—"
+    };
+
+    public static string InvoiceStatusLabel(string? status) => status switch
+    {
+        "Paid" => "مدفوعة",
+        "PartiallyPaid" => "مدفوعة جزئيًا",
+        "Partial" => "مدفوعة جزئيًا",
+        "Unpaid" => "غير مدفوعة",
+        "Cancelled" => "ملغاة",
+        "Refunded" => "مستردة",
+        "Exempted" => "معفاة",
+        _ => status ?? "—"
+    };
+}
+
+public record PortalFeeRow(string Name, decimal Amount, bool IsSelected);
+
+public record PortalEnrollmentDetail(
+    PortalCourseCard Course,
+    IReadOnlyList<PortalFeeRow> Fees,
+    IReadOnlyList<PortalPaymentRow> Payments);

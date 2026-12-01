@@ -1,0 +1,831 @@
+using ECert.Data;
+using ECert.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace ECert.Services;
+
+/// <summary>Everything an applicant supplies when applying to one batch.</summary>
+public sealed class ApplicationSubmission
+{
+    public StudentProfile Profile { get; init; } = new();
+    public int BatchId { get; init; }
+    public bool CertificateFeeSelected { get; init; }
+    public string Source { get; init; } = ApplicationSources.Public;
+    public string? CreatedBy { get; init; }
+
+    /// <summary>Staff entries may be recorded outside the public registration window.</summary>
+    public bool BypassRegistrationWindow { get; init; }
+}
+
+/// <summary>
+/// The admission workflow: submit → review → decide (approve / waitlist / reject) → seat hold →
+/// payment → active enrollment. Every seat decision runs inside a transaction that locks the batch
+/// row, so two simultaneous approvals cannot oversell the last seat, and the waitlist is promoted
+/// in order whenever a seat is released.
+/// </summary>
+public class EnrollmentWorkflowService
+{
+    private readonly ECertDbContext _db;
+    private readonly StudentDirectoryService _students;
+    private readonly BatchCapacityService _capacity;
+    private readonly RegistrationInvoiceService _invoices;
+    private readonly AuditLogService _audit;
+    private readonly NotificationService _notifications;
+
+    public EnrollmentWorkflowService(
+        ECertDbContext db,
+        StudentDirectoryService students,
+        BatchCapacityService capacity,
+        RegistrationInvoiceService invoices,
+        AuditLogService audit,
+        NotificationService notifications)
+    {
+        _db = db;
+        _students = students;
+        _capacity = capacity;
+        _invoices = invoices;
+        _audit = audit;
+        _notifications = notifications;
+    }
+
+    public async Task<Application> SubmitAsync(ApplicationSubmission submission, CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var batch = await LoadAndLockBatchAsync(submission.BatchId, ct)
+            ?? throw new InvalidOperationException("الدفعة غير موجودة.");
+
+        if (!submission.BypassRegistrationWindow && !batch.IsAcceptingApplications)
+            throw new InvalidOperationException("التسجيل غير متاح لهذه الدفعة حالياً.");
+
+        var student = await _students.FindOrCreateAsync(submission.Profile, ct);
+
+        var duplicate = await _db.Applications.AnyAsync(a =>
+            a.StudentId == student.StudentId &&
+            a.BatchId == batch.BatchId &&
+            (a.Stage == ApplicationStages.Submitted ||
+             a.Stage == ApplicationStages.UnderReview ||
+             a.Stage == ApplicationStages.Waitlisted ||
+             a.Stage == ApplicationStages.Approved ||
+             a.Stage == ApplicationStages.Enrolled), ct);
+
+        if (duplicate)
+            throw new InvalidOperationException("لديك طلب قائم على هذه الدفعة بالفعل.");
+
+        var hasSeat = await _capacity.HasCapacityAsync(batch.BatchId, ct);
+        var now = DateTime.Now;
+
+        var application = new Application
+        {
+            ApplicationNumber = await NextApplicationNumberAsync(ct),
+            StudentId = student.StudentId,
+            Student = student,
+            BatchId = batch.BatchId,
+            Batch = batch,
+            CourseId = batch.CourseId,
+            Course = batch.Course,
+            Stage = hasSeat ? ApplicationStages.Submitted : ApplicationStages.Waitlisted,
+            Source = submission.Source,
+            SubmittedAt = now,
+            CreatedAt = now,
+            WaitlistedAt = hasSeat ? null : now
+        };
+
+        foreach (var fee in batch.Course?.Fees.Where(f => f.IsActive) ?? Enumerable.Empty<CourseFee>())
+        {
+            application.Fees.Add(new ApplicationFee
+            {
+                CourseFeeId = fee.CourseFeeId,
+                Name = fee.Name,
+                FeeType = fee.FeeType,
+                Description = fee.Description,
+                Amount = fee.Amount,
+                IsOptional = fee.IsOptional,
+                IsSelected = !fee.IsOptional ||
+                             (CourseFeeTypes.IsCertificate(fee.FeeType) && submission.CertificateFeeSelected),
+                CreatedAt = now
+            });
+        }
+
+        _db.Applications.Add(application);
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(submission.CreatedBy ?? ApplicationSources.Public, "Submit", "Application",
+            application.ApplicationId, null,
+            $"Batch {batch.BatchCode}; stage {application.Stage}; student {student.StudentNumber}");
+
+        await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
+            "ApplicationSubmitted",
+            $"تم استلام طلبك {application.ApplicationNumber} للدفعة {batch.BatchCode}. " +
+            (hasSeat
+                ? "طلبك قيد المراجعة وسنبلغك بالقرار."
+                : "الدفعة مكتملة العدد وأُضفت إلى قائمة الانتظار."),
+            "WhatsApp", "Application", application.ApplicationId);
+
+        await transaction.CommitAsync(ct);
+        return application;
+    }
+
+    public async Task<Application> ApproveAsync(int applicationId, string by, CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var application = await LoadApplicationAsync(applicationId, ct)
+            ?? throw new InvalidOperationException("الطلب غير موجود.");
+
+        await LoadAndLockBatchAsync(application.BatchId, ct);
+        await _db.Entry(application).ReloadAsync(ct);
+        await ApproveCoreAsync(application, by, ct);
+
+        await transaction.CommitAsync(ct);
+        return application;
+    }
+
+    /// <summary>Marks a freshly submitted application as being reviewed by a staff member.</summary>
+    public async Task<Application> StartReviewAsync(int applicationId, string by, CancellationToken ct = default)
+    {
+        var application = await LoadApplicationAsync(applicationId, ct)
+            ?? throw new InvalidOperationException("الطلب غير موجود.");
+
+        if (application.Stage == ApplicationStages.UnderReview)
+            return application;
+
+        if (application.Stage != ApplicationStages.Submitted)
+            throw new InvalidOperationException("لا يمكن بدء المراجعة إلا لطلب جديد.");
+
+        application.Stage = ApplicationStages.UnderReview;
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "StartReview", "Application", application.ApplicationId, null,
+            $"Batch {application.BatchId}");
+        return application;
+    }
+
+    /// <summary>Manual move to the waitlist (a reviewer can hold an application without rejecting it).</summary>
+    public async Task<Application> WaitlistAsync(int applicationId, string by, CancellationToken ct = default)
+    {
+        var application = await LoadApplicationAsync(applicationId, ct)
+            ?? throw new InvalidOperationException("الطلب غير موجود.");
+
+        if (application.Stage == ApplicationStages.Waitlisted)
+            return application;
+
+        if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview))
+            throw new InvalidOperationException("لا يمكن نقل هذا الطلب إلى قائمة الانتظار.");
+
+        application.Stage = ApplicationStages.Waitlisted;
+        application.WaitlistedAt = DateTime.Now;
+        application.DecisionAt = DateTime.Now;
+        application.DecidedBy = by;
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Waitlist", "Application", application.ApplicationId, null,
+            $"Batch {application.BatchId}");
+        return application;
+    }
+
+    public async Task<Application> RejectAsync(int applicationId, string by, string reason,
+        CancellationToken ct = default)
+    {
+        var application = await LoadApplicationAsync(applicationId, ct)
+            ?? throw new InvalidOperationException("الطلب غير موجود.");
+
+        if (application.Stage is ApplicationStages.Enrolled || application.EnrollmentId != null)
+            throw new InvalidOperationException("لا يمكن رفض طلب تحوّل إلى قيد؛ استخدم الانسحاب.");
+
+        if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview
+            or ApplicationStages.Waitlisted))
+            throw new InvalidOperationException("لا يمكن رفض هذا الطلب في مرحلته الحالية.");
+
+        application.Stage = ApplicationStages.Rejected;
+        application.RejectionReason = reason;
+        application.DecisionNote = reason;
+        application.DecisionAt = DateTime.Now;
+        application.DecidedBy = by;
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Reject", "Application", application.ApplicationId, null, $"Reason: {reason}");
+
+        var student = application.Student ?? await _db.Students.FindAsync(new object?[] { application.StudentId }, ct);
+        if (student != null)
+        {
+            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
+                "ApplicationRejected",
+                $"نأسف لإبلاغك بأن طلبك {application.ApplicationNumber} لم يُقبل. السبب: {reason}",
+                "WhatsApp", "Application", application.ApplicationId);
+        }
+
+        return application;
+    }
+
+    /// <summary>
+    /// Cancels an application that has not become an active enrollment. A held seat is released,
+    /// its unpaid invoice is voided and the waitlist moves up; active enrollments must be withdrawn.
+    /// </summary>
+    public async Task<Application> CancelAsync(int applicationId, string by, string? reason,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var application = await _db.Applications
+            .Include(a => a.Student)
+            .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
+            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct)
+            ?? throw new InvalidOperationException("الطلب غير موجود.");
+
+        if (application.Stage == ApplicationStages.Cancelled)
+            return application;
+
+        if (application.Stage is ApplicationStages.Enrolled or ApplicationStages.Withdrawn)
+            throw new InvalidOperationException("القيد نشط أو منسحب؛ استخدم شاشة القيود للانسحاب.");
+
+        if (ApplicationStages.IsTerminal(application.Stage))
+            throw new InvalidOperationException("الطلب مغلق بالفعل.");
+
+        if (application.Enrollment is { } enrollment && EnrollmentStatuses.OccupiesSeat(enrollment.Status))
+        {
+            if (enrollment.Invoice is { PaidAmount: > 0 })
+                throw new InvalidOperationException("سُجّل سداد على هذا الطلب؛ استخدم الانسحاب بدل الإلغاء.");
+
+            enrollment.Status = EnrollmentStatuses.Cancelled;
+            enrollment.WithdrawnAt = DateTime.Now;
+            enrollment.WithdrawalReason = reason ?? "إلغاء الطلب قبل السداد.";
+            CancelUnpaidInvoice(enrollment);
+        }
+
+        application.Stage = ApplicationStages.Cancelled;
+        application.SeatHeldUntil = null;
+        application.DecisionAt = DateTime.Now;
+        application.DecidedBy = by;
+        application.DecisionNote = reason;
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Cancel", "Application", application.ApplicationId, null,
+            $"Reason: {reason ?? "-"}");
+
+        if (application.Student is { } student)
+        {
+            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
+                "ApplicationCancelled",
+                $"تم إلغاء طلبك {application.ApplicationNumber}." +
+                (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
+                "WhatsApp", "Application", application.ApplicationId);
+        }
+
+        if (application.BatchId > 0)
+        {
+            await LoadAndLockBatchAsync(application.BatchId, ct);
+            await PromoteWaitlistCoreAsync(application.BatchId, by, ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return application;
+    }
+
+    /// <summary>Reopens a rejected, expired or cancelled application for a fresh review.</summary>
+    public async Task<Application> ReopenAsync(int applicationId, string by, CancellationToken ct = default)
+    {
+        var application = await LoadApplicationAsync(applicationId, ct)
+            ?? throw new InvalidOperationException("الطلب غير موجود.");
+
+        if (application.Stage is not (ApplicationStages.Rejected or ApplicationStages.Expired
+            or ApplicationStages.Cancelled))
+            throw new InvalidOperationException("يمكن إعادة فتح الطلبات المرفوضة أو المنتهية أو الملغاة فقط.");
+
+        if (application.Batch is { Status: BatchStatuses.Cancelled or BatchStatuses.Completed })
+            throw new InvalidOperationException("لا يمكن إعادة فتح طلب في دفعة مغلقة.");
+
+        application.Stage = ApplicationStages.UnderReview;
+        application.EnrollmentId = null;
+        application.SeatHeldUntil = null;
+        application.RejectionReason = null;
+        application.DecisionAt = null;
+        application.DecidedBy = null;
+        application.DecisionNote = null;
+        application.WithdrawnAt = null;
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Reopen", "Application", application.ApplicationId, null,
+            $"Batch {application.BatchId}");
+        return application;
+    }
+
+    /// <summary>Withdraws a confirmed or held enrollment, releases the seat and promotes the waitlist.</summary>
+    public async Task<Registration> WithdrawAsync(int enrollmentId, string by, string? reason,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var enrollment = await _db.Registrations
+            .Include(r => r.Batch)
+            .Include(r => r.Invoice)
+            .Include(r => r.Student)
+            .FirstOrDefaultAsync(r => r.RegistrationId == enrollmentId, ct)
+            ?? throw new InvalidOperationException("القيد غير موجود.");
+
+        if (enrollment.Status is EnrollmentStatuses.Withdrawn or EnrollmentStatuses.Cancelled)
+            return enrollment;
+
+        var batchId = enrollment.BatchId;
+
+        enrollment.Status = EnrollmentStatuses.Withdrawn;
+        enrollment.WithdrawnAt = DateTime.Now;
+        enrollment.WithdrawalReason = reason;
+
+        var application = await _db.Applications
+            .FirstOrDefaultAsync(a => a.EnrollmentId == enrollment.RegistrationId, ct);
+        if (application != null)
+        {
+            application.Stage = ApplicationStages.Withdrawn;
+            application.WithdrawnAt = DateTime.Now;
+            application.DecisionNote = reason;
+        }
+
+        CancelUnpaidInvoice(enrollment);
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Withdraw", "Enrollment", enrollment.RegistrationId, null,
+            $"Reason: {reason ?? "-"}");
+
+        if (batchId.HasValue)
+        {
+            await LoadAndLockBatchAsync(batchId.Value, ct);
+            await PromoteWaitlistCoreAsync(batchId.Value, by, ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return enrollment;
+    }
+
+    /// <summary>Moves an enrollment to another batch of the same course, keeping its invoice and fees.</summary>
+    public async Task<Registration> TransferAsync(int enrollmentId, int targetBatchId, string by,
+        CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var enrollment = await _db.Registrations
+            .Include(r => r.Batch)
+            .Include(r => r.Student)
+            .FirstOrDefaultAsync(r => r.RegistrationId == enrollmentId, ct)
+            ?? throw new InvalidOperationException("القيد غير موجود.");
+
+        if (!EnrollmentStatuses.OccupiesSeat(enrollment.Status))
+            throw new InvalidOperationException("لا يمكن نقل قيد منسحب أو مكتمل أو ملغى.");
+
+        var target = await LoadAndLockBatchAsync(targetBatchId, ct)
+            ?? throw new InvalidOperationException("الدفعة الهدف غير موجودة.");
+
+        if (target.CourseId != enrollment.CourseId)
+            throw new InvalidOperationException("لا يمكن النقل بين دورتين مختلفتين.");
+
+        if (target.Status is BatchStatuses.Cancelled or BatchStatuses.Completed or BatchStatuses.Draft)
+            throw new InvalidOperationException("الدفعة الهدف لا تستقبل قيوداً.");
+
+        if (target.BatchId == enrollment.BatchId)
+            return enrollment;
+
+        if (!await _capacity.HasCapacityAsync(target.BatchId, ct))
+            throw new InvalidOperationException("الدفعة الهدف مكتملة العدد.");
+
+        var previousBatchId = enrollment.BatchId;
+        var previousCode = enrollment.Batch?.BatchCode;
+        enrollment.BatchId = target.BatchId;
+        enrollment.Batch = target;
+
+        var application = await _db.Applications
+            .FirstOrDefaultAsync(a => a.EnrollmentId == enrollment.RegistrationId, ct);
+        if (application != null)
+        {
+            application.BatchId = target.BatchId;
+            application.SeatHeldUntil = null;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Transfer", "Enrollment", enrollment.RegistrationId,
+            $"Batch {previousCode ?? previousBatchId?.ToString() ?? "-"}",
+            $"Batch {target.BatchCode}");
+
+        if (enrollment.Student is { } student)
+        {
+            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
+                "EnrollmentTransferred",
+                $"تم نقلك من الدفعة {previousCode ?? "-"} إلى الدفعة {target.BatchCode}.",
+                "WhatsApp", "Enrollment", enrollment.RegistrationId);
+        }
+
+        if (previousBatchId.HasValue)
+            await PromoteWaitlistCoreAsync(previousBatchId.Value, by, ct);
+
+        await transaction.CommitAsync(ct);
+        return enrollment;
+    }
+
+    /// <summary>Closes a batch: its active enrollments become complete and stay eligible for certificates.</summary>
+    public async Task<int> CompleteBatchAsync(int batchId, string by, CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var batch = await LoadAndLockBatchAsync(batchId, ct)
+            ?? throw new InvalidOperationException("الدفعة غير موجودة.");
+
+        if (batch.Status == BatchStatuses.Completed)
+            return 0;
+
+        if (batch.Status is BatchStatuses.Cancelled or BatchStatuses.Draft)
+            throw new InvalidOperationException("لا يمكن إغلاق دفعة ملغاة أو ما زالت مسودة.");
+
+        var pendingPayments = await _db.Registrations.CountAsync(r =>
+            r.BatchId == batchId && r.Status == EnrollmentStatuses.PendingPayment, ct);
+        if (pendingPayments > 0)
+            throw new InvalidOperationException(
+                $"توجد {pendingPayments} قيود بانتظار الدفع. سوّها أو ألغها قبل إغلاق الدفعة.");
+
+        var openApplications = await _db.Applications.CountAsync(a =>
+            a.BatchId == batchId &&
+            (a.Stage == ApplicationStages.Submitted ||
+             a.Stage == ApplicationStages.UnderReview ||
+             a.Stage == ApplicationStages.Waitlisted ||
+             (a.Stage == ApplicationStages.Approved &&
+              (a.EnrollmentId == null || a.Enrollment!.Status == EnrollmentStatuses.PendingPayment))), ct);
+        if (openApplications > 0)
+            throw new InvalidOperationException(
+                $"توجد {openApplications} طلبات مفتوحة. أنهِ مراجعتها قبل إغلاق الدفعة.");
+
+        var enrollments = await _db.Registrations
+            .Where(r => r.BatchId == batchId && r.Status == EnrollmentStatuses.Accepted)
+            .ToListAsync(ct);
+
+        var now = DateTime.Now;
+        foreach (var enrollment in enrollments)
+        {
+            enrollment.Status = EnrollmentStatuses.Completed;
+            enrollment.CompletedAt = now;
+        }
+
+        batch.Status = BatchStatuses.Completed;
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(by, "Complete", "Batch", batchId, null, $"Enrollments completed: {enrollments.Count}");
+        await transaction.CommitAsync(ct);
+        return enrollments.Count;
+    }
+
+    /// <summary>Cancels a batch that has no live enrollments or open applications.</summary>
+    public async Task CancelBatchAsync(int batchId, string by, CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var batch = await LoadAndLockBatchAsync(batchId, ct)
+            ?? throw new InvalidOperationException("الدفعة غير موجودة.");
+
+        if (batch.Status == BatchStatuses.Cancelled)
+            return;
+
+        if (batch.Status == BatchStatuses.Completed)
+            throw new InvalidOperationException("لا يمكن إلغاء دفعة مكتملة.");
+
+        var activeEnrollments = await _db.Registrations.CountAsync(r =>
+            r.BatchId == batchId && EnrollmentStatuses.OccupiesSeat(r.Status), ct);
+        if (activeEnrollments > 0)
+            throw new InvalidOperationException(
+                $"توجد {activeEnrollments} قيود نشطة. انسحبت أو نُقلت قبل إلغاء الدفعة.");
+
+        var openApplications = await _db.Applications.CountAsync(a =>
+            a.BatchId == batchId &&
+            (a.Stage == ApplicationStages.Submitted ||
+             a.Stage == ApplicationStages.UnderReview ||
+             a.Stage == ApplicationStages.Waitlisted ||
+             a.Stage == ApplicationStages.Approved), ct);
+        if (openApplications > 0)
+            throw new InvalidOperationException(
+                $"توجد {openApplications} طلبات مفتوحة. أنهِ مراجعتها قبل إلغاء الدفعة.");
+
+        batch.Status = BatchStatuses.Cancelled;
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(by, "Cancel", "Batch", batchId, null, "Batch cancelled");
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Manually promotes as many waitlisted applicants as the batch has free seats.</summary>
+    public async Task<int> PromoteWaitlistAsync(int batchId, string by, CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var batch = await LoadAndLockBatchAsync(batchId, ct)
+            ?? throw new InvalidOperationException("الدفعة غير موجودة.");
+
+        if (batch.Status is BatchStatuses.Cancelled or BatchStatuses.Completed or BatchStatuses.Draft)
+            throw new InvalidOperationException("لا يمكن ترقية قائمة الانتظار في هذه الدفعة.");
+
+        var promoted = await PromoteWaitlistCoreAsync(batchId, by, ct);
+        if (promoted > 0)
+            await _audit.LogAsync(by, "PromoteWaitlist", "Batch", batchId, null,
+                $"Promoted {promoted} application(s)");
+
+        await transaction.CommitAsync(ct);
+        return promoted;
+    }
+
+    /// <summary>
+    /// Called after a payment is recorded. Activates a held enrollment as soon as the batch's payment
+    /// policy is satisfied, which clears the hold and confirms the seat.
+    /// </summary>
+    public async Task<bool> TryActivateForInvoiceAsync(int invoiceId, CancellationToken ct = default)
+    {
+        var invoice = await _db.Invoices
+            .Include(i => i.Registration)!.ThenInclude(r => r!.Batch)
+            .Include(i => i.Registration)!.ThenInclude(r => r!.Student)
+            .FirstOrDefaultAsync(i => i.InvoiceId == invoiceId, ct);
+
+        var enrollment = invoice?.Registration;
+        if (enrollment == null || enrollment.Status != EnrollmentStatuses.PendingPayment)
+            return false;
+
+        var policy = enrollment.Batch?.PaymentPolicy ?? PaymentPolicies.AnyPayment;
+        var satisfied = policy == PaymentPolicies.FullPayment
+            ? invoice!.RemainingAmount <= 0
+            : invoice!.PaidAmount > 0;
+
+        if (!satisfied) return false;
+
+        enrollment.Status = EnrollmentStatuses.Accepted;
+        enrollment.AcceptedDate = DateTime.Now;
+        enrollment.ProcessedBy ??= "payment";
+
+        var application = await _db.Applications
+            .FirstOrDefaultAsync(a => a.EnrollmentId == enrollment.RegistrationId, ct);
+        if (application != null)
+        {
+            application.Stage = ApplicationStages.Enrolled;
+            application.SeatHeldUntil = null;
+            if (application.DecisionAt == null) application.DecisionAt = DateTime.Now;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync("payment", "Activate", "Enrollment", enrollment.RegistrationId, null,
+            $"Invoice {invoice!.InvoiceNumber}; paid {invoice.PaidAmount}");
+
+        var student = enrollment.Student;
+        if (student != null)
+        {
+            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
+                "EnrollmentActivated",
+                $"تم تأكيد تسجيلك في دفعة {enrollment.Batch?.BatchCode ?? string.Empty}. " +
+                "يمكنك الآن متابعة دوراتك وفواتيرك من بوابة الطالب.",
+                "WhatsApp", "Enrollment", enrollment.RegistrationId);
+        }
+
+        return true;
+    }
+
+    /// <summary>Expires approvals whose hold lapsed without payment and promotes the waitlist.</summary>
+    public async Task<int> ExpireOverdueHoldsAsync(DateTime now, CancellationToken ct = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        var overdue = await _db.Applications
+            .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
+            .Where(a => a.Stage == ApplicationStages.Approved &&
+                        a.SeatHeldUntil != null &&
+                        a.SeatHeldUntil < now)
+            .ToListAsync(ct);
+
+        if (overdue.Count == 0) return 0;
+
+        var touchedBatches = new HashSet<int>();
+
+        foreach (var application in overdue)
+        {
+            var enrollment = application.Enrollment;
+            if (enrollment == null)
+            {
+                application.Stage = ApplicationStages.Expired;
+                application.DecisionNote = "انتهت مهلة السداد.";
+                continue;
+            }
+
+            if (enrollment.Status != EnrollmentStatuses.PendingPayment)
+                continue;
+
+            enrollment.Status = EnrollmentStatuses.Cancelled;
+            enrollment.WithdrawnAt = now;
+            enrollment.WithdrawalReason = "انتهت مهلة حجز المقعد دون سداد.";
+
+            application.Stage = ApplicationStages.Expired;
+            application.DecisionNote = "انتهت مهلة السداد وأُفرج عن المقعد.";
+
+            CancelUnpaidInvoice(enrollment);
+            touchedBatches.Add(application.BatchId);
+
+            await _audit.LogAsync("system", "Expire", "Application", application.ApplicationId, null,
+                "Seat hold elapsed");
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        var promoted = 0;
+        foreach (var batchId in touchedBatches.OrderBy(id => id))
+        {
+            await LoadAndLockBatchAsync(batchId, ct);
+            promoted += await PromoteWaitlistCoreAsync(batchId, "system", ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        return promoted;
+    }
+
+    private async Task ApproveCoreAsync(Application application, string by, CancellationToken ct)
+    {
+        if (application.Stage is ApplicationStages.Enrolled or ApplicationStages.Approved)
+            return;
+
+        if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview
+            or ApplicationStages.Waitlisted))
+            throw new InvalidOperationException("لا يمكن قبول الطلب في مرحلته الحالية.");
+
+        if (!await _capacity.HasCapacityAsync(application.BatchId, ct))
+        {
+            application.Stage = ApplicationStages.Waitlisted;
+            application.WaitlistedAt ??= DateTime.Now;
+            await _db.SaveChangesAsync(ct);
+            return;
+        }
+
+        if (application.Student == null)
+            application.Student = await _db.Students.FindAsync(new object?[] { application.StudentId }, ct);
+
+        var batch = application.Batch ?? await _db.CourseBatches
+            .Include(b => b.Course)!.ThenInclude(c => c!.Fees)
+            .FirstAsync(b => b.BatchId == application.BatchId, ct);
+
+        var student = application.Student!;
+        var now = DateTime.Now;
+
+        var enrollment = new Registration
+        {
+            RequestNumber = await NextEnrollmentNumberAsync(ct),
+            FullName = student.FullName,
+            FullNameArabic = student.FullNameArabic ?? student.FullName,
+            FullNameEnglish = student.FullNameEnglish,
+            Gender = student.Gender,
+            Phone = student.Phone,
+            Email = student.Email,
+            HeardFrom = student.HeardFrom,
+            UniversityId = student.UniversityId,
+            CollegeId = student.CollegeId,
+            AcademicSpecializationId = student.AcademicSpecializationId,
+            AcademicLevel = student.AcademicLevel,
+            UniversityNameSnapshot = student.UniversityNameSnapshot,
+            CollegeNameSnapshot = student.CollegeNameSnapshot,
+            SpecializationNameSnapshot = student.SpecializationNameSnapshot,
+            CourseId = batch.CourseId,
+            Course = batch.Course,
+            StudentId = student.StudentId,
+            Student = student,
+            BatchId = batch.BatchId,
+            Batch = batch,
+            Status = EnrollmentStatuses.PendingPayment,
+            RegistrationDate = now
+        };
+
+        foreach (var fee in application.Fees)
+        {
+            enrollment.Fees.Add(new RegistrationFee
+            {
+                CourseFeeId = fee.CourseFeeId,
+                Name = fee.Name,
+                FeeType = fee.FeeType,
+                Description = fee.Description,
+                Amount = fee.Amount,
+                IsOptional = fee.IsOptional,
+                IsSelected = fee.IsSelected,
+                CreatedAt = now
+            });
+        }
+
+        _db.Registrations.Add(enrollment);
+        await _db.SaveChangesAsync(ct);
+
+        var invoice = await _invoices.EnsureForAcceptedAsync(enrollment, by);
+        await _db.SaveChangesAsync(ct);
+
+        application.Stage = ApplicationStages.Approved;
+        application.EnrollmentId = enrollment.RegistrationId;
+        application.DecisionAt = now;
+        application.DecidedBy = by;
+        application.SeatHeldUntil = now.AddHours(Math.Max(1, batch.SeatHoldHours));
+
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(by, "Approve", "Application", application.ApplicationId, null,
+            $"Enrollment {enrollment.RegistrationId}; invoice {invoice.InvoiceNumber}; " +
+            $"hold until {application.SeatHeldUntil:yyyy-MM-dd HH:mm}");
+
+        await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
+            "ApplicationApproved",
+            $"تم قبولك مبدئياً في دفعة {batch.BatchCode}. " +
+            $"مقعدك محجوز حتى {application.SeatHeldUntil:yyyy-MM-dd HH:mm}. " +
+            $"فاتورتك {invoice.InvoiceNumber} بمبلغ {invoice.TotalAmount:0.##}.",
+            "WhatsApp", "Application", application.ApplicationId);
+    }
+
+    /// <summary>Promotes the oldest waitlisted applications while seats remain.</summary>
+    private async Task<int> PromoteWaitlistCoreAsync(int batchId, string by, CancellationToken ct)
+    {
+        var promoted = 0;
+
+        while (promoted < 25 && await _capacity.HasCapacityAsync(batchId, ct))
+        {
+            var next = await _db.Applications
+                .Where(a => a.BatchId == batchId && a.Stage == ApplicationStages.Waitlisted)
+                .OrderBy(a => a.WaitlistedAt ?? a.SubmittedAt)
+                .ThenBy(a => a.ApplicationId)
+                .FirstOrDefaultAsync(ct);
+
+            if (next == null) break;
+
+            await ApproveCoreAsync(next, by, ct);
+            if (next.Stage != ApplicationStages.Approved) break;
+            promoted++;
+        }
+
+        return promoted;
+    }
+
+    private static void CancelUnpaidInvoice(Registration enrollment)
+    {
+        var invoice = enrollment.Invoice;
+        if (invoice == null) return;
+        if (invoice.Status == "Cancelled") return;
+        if (invoice.PaidAmount > 0) return;
+
+        invoice.Status = "Cancelled";
+        invoice.CancelledAt = DateTime.Now;
+        invoice.CancelledBy = "system";
+    }
+
+    private Task<Application?> LoadApplicationAsync(int applicationId, CancellationToken ct) =>
+        _db.Applications
+            .Include(a => a.Student)
+            .Include(a => a.Fees)
+            .Include(a => a.Batch)!.ThenInclude(b => b!.Course)!.ThenInclude(c => c!.Fees)
+            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
+
+    /// <summary>Locks the batch row for the duration of the transaction and loads it with its course.</summary>
+    private async Task<CourseBatch?> LoadAndLockBatchAsync(int batchId, CancellationToken ct)
+    {
+        var connection = _db.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+            await connection.OpenAsync(ct);
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
+            command.CommandText = "SELECT `BatchId` FROM `CourseBatches` WHERE `BatchId` = @id FOR UPDATE";
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@id";
+            parameter.Value = batchId;
+            command.Parameters.Add(parameter);
+            await command.ExecuteScalarAsync(ct);
+        }
+
+        return await _db.CourseBatches
+            .Include(b => b.Course)!.ThenInclude(c => c!.Fees)
+            .FirstOrDefaultAsync(b => b.BatchId == batchId, ct);
+    }
+
+    private async Task<string> NextApplicationNumberAsync(CancellationToken ct)
+    {
+        var year = DateTime.Now.Year;
+        var prefix = $"APP-{year}-";
+        var numbers = await _db.Applications
+            .Where(a => a.ApplicationNumber.StartsWith(prefix))
+            .Select(a => a.ApplicationNumber)
+            .ToListAsync(ct);
+
+        var next = numbers
+            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        return $"{prefix}{next:D5}";
+    }
+
+    private async Task<string> NextEnrollmentNumberAsync(CancellationToken ct)
+    {
+        var year = DateTime.Now.Year;
+        var prefix = $"REG-{year}-";
+        var numbers = await _db.Registrations
+            .Where(r => r.RequestNumber.StartsWith(prefix))
+            .Select(r => r.RequestNumber)
+            .ToListAsync(ct);
+
+        var next = numbers
+            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        return $"{prefix}{next:D5}";
+    }
+}

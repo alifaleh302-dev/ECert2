@@ -10,18 +10,21 @@
 
     var allKpis = new List<(string Ctrl, KpiCard Card)>
     {
-        ("Registrations", new() { Label = "تسجيلات معلقة", Value = Model.PendingRegistrations.ToString("N0"), Icon = "bi-hourglass-split", Tone = "warning", Hint = "بحاجة إلى مراجعة", Href = Url.Action("Index", "Registrations", new { status = "Pending" }) }),
+        ("Applications", new() { Label = "طلبات التحاق جديدة", Value = Model.PendingRegistrations.ToString("N0"), Icon = "bi-inbox", Tone = "warning", Hint = "بحاجة إلى مراجعة", Href = Url.Action("Index", "Applications", new { stage = ApplicationStages.Submitted }) }),
         ("Invoices", new() { Label = "فواتير غير مدفوعة", Value = Model.UnpaidInvoices.ToString("N0"), Icon = "bi-receipt", Tone = "danger", Hint = "تحتاج إلى متابعة", Href = Url.Action("Index", "Invoices") }),
         ("Reports", new() { Label = "إجمالي الإيرادات", Value = Model.TotalRevenue.ToString("N0"), Icon = "bi-cash-stack", Tone = "success", Hint = Currency.Symbol, Href = Url.Action("CourseRevenue", "Reports") }),
         ("CoursesManage", new() { Label = "دورات نشطة", Value = Model.ActiveCourses.ToString("N0"), Icon = "bi-book", Tone = "brand", Hint = "متاحة للتسجيل", Href = Url.Action("Index", "CoursesManage") }),
-        ("Registrations", new() { Label = "المتدربون", Value = Model.TotalTrainees.ToString("N0"), Icon = "bi-people", Tone = "info", Hint = "مقبولون", Href = Url.Action("Index", "Registrations", new { status = "Accepted" }) }),
+        ("Students", new() { Label = "الطلاب", Value = Model.TotalTrainees.ToString("N0"), Icon = "bi-people", Tone = "info", Hint = "في السجل", Href = Url.Action("Index", "Students") }),
         ("PostsManage", new() { Label = "منشورات جديدة", Value = Model.NewPosts.ToString("N0"), Icon = "bi-newspaper", Tone = "neutral", Hint = "بانتظار النشر", Href = Url.Action("Index", "PostsManage") }),
     };
     var kpis = allKpis.Where(k => CanSee(k.Ctrl)).Select(k => k.Card).ToList();
 
     var allQuickLinks = new (string Ctrl, string Action, string Label, string Icon)[]
     {
-        ("Registrations", "Index", "التسجيلات", "bi-clipboard-check"),
+        ("Applications", "Index", "طلبات الالتحاق", "bi-inbox"),
+        ("BatchesManage", "Index", "الدفعات", "bi-calendar3-range"),
+        ("Students", "Index", "الطلاب", "bi-people"),
+        ("Enrollments", "Index", "القيود", "bi-journal-check"),
         ("Invoices", "Index", "الفواتير", "bi-receipt"),
         ("Payments", "Index", "الدفعات", "bi-cash-stack"),
         ("CoursesManage", "Index", "الدورات", "bi-book"),

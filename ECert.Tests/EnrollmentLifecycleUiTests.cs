@@ -1,0 +1,186 @@
+using ECert.Data;
+using ECert.Models;
+using ECert.Services;
+using ECert.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace ECert.Tests;
+
+/// <summary>Drives the new lifecycle actions through the real MVC screens.</summary>
+[Collection(AppCollection.Name)]
+public class EnrollmentLifecycleUiTests
+{
+    private readonly AppFixture _fixture;
+
+    public EnrollmentLifecycleUiTests(AppFixture fixture) => _fixture = fixture;
+
+    [Fact]
+    public async Task Admin_reviews_and_cancels_an_application_from_its_page()
+    {
+        var (_, batchId) = await CreateBatchWithCourseAsync();
+        var application = await SubmitAsync(batchId, "0771112501");
+        var client = await SignInAdminAsync();
+
+        var detailsPath = $"/Applications/Details/{application.ApplicationId}";
+        var token = await client.FetchTokenAsync(detailsPath);
+        var reviewed = await client.PostFormWithTokenAsync(
+            token,
+            $"/Applications/StartReview?id={application.ApplicationId}",
+            new[] { new KeyValuePair<string, string>("returnUrl", detailsPath) });
+        reviewed.EnsureSuccessStatusCode();
+
+        Assert.Equal(ApplicationStages.UnderReview, await _fixture.Factory.WithDbAsync(db =>
+            db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
+                .Select(a => a.Stage).SingleAsync()));
+
+        token = await client.FetchTokenAsync(detailsPath);
+        var cancelled = await client.PostFormWithTokenAsync(
+            token,
+            $"/Applications/Cancel?id={application.ApplicationId}",
+            new[]
+            {
+                new KeyValuePair<string, string>("reason", "إلغاء من الاختبار"),
+                new KeyValuePair<string, string>("returnUrl", detailsPath)
+            });
+        cancelled.EnsureSuccessStatusCode();
+
+        Assert.Equal(ApplicationStages.Cancelled, await _fixture.Factory.WithDbAsync(db =>
+            db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
+                .Select(a => a.Stage).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Admin_merges_a_duplicate_student_from_the_merge_page()
+    {
+        var (_, keeperBatch) = await CreateBatchWithCourseAsync();
+        var (_, duplicateBatch) = await CreateBatchWithCourseAsync();
+        var keeper = await SubmitAsync(keeperBatch, "0771112502");
+        var duplicate = await SubmitAsync(duplicateBatch, "0771112503");
+
+        var client = await SignInAdminAsync();
+        var pagePath = $"/Students/Merge/{duplicate.StudentId}";
+        Assert.True(await client.CanOpenAsync(pagePath));
+
+        var token = await client.FetchTokenAsync(pagePath);
+        var response = await client.PostFormWithTokenAsync(
+            token,
+            pagePath,
+            new[] { new KeyValuePair<string, string>("targetStudentId", keeper.StudentId.ToString()) });
+        response.EnsureSuccessStatusCode();
+
+        var merged = await _fixture.Factory.WithDbAsync(db =>
+            db.Students.AsNoTracking().SingleAsync(s => s.StudentId == duplicate.StudentId));
+        var moved = await _fixture.Factory.WithDbAsync(db =>
+            db.Applications.CountAsync(a => a.StudentId == keeper.StudentId));
+
+        Assert.Equal(StudentStatuses.Merged, merged.Status);
+        Assert.Equal(keeper.StudentId, merged.MergedIntoStudentId);
+        Assert.Equal(2, moved);
+
+        var keeperPage = await client.GetAsync($"/Students/Details/{keeper.StudentId}");
+        keeperPage.EnsureSuccessStatusCode();
+        var html = await keeperPage.Content.ReadAsStringAsync();
+        Assert.Contains("هويات دُمجت في هذا الملف", html);
+    }
+
+    [Fact]
+    public async Task Closing_a_batch_from_the_screen_completes_its_enrollments()
+    {
+        var (_, batchId) = await CreateBatchWithCourseAsync();
+        var application = await SubmitAsync(batchId, "0771112504");
+
+        int enrollmentId;
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+            var approved = await workflow.ApproveAsync(application.ApplicationId, "test");
+            enrollmentId = approved.EnrollmentId!.Value;
+        }
+
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var enrollment = await db.Registrations.SingleAsync(r => r.RegistrationId == enrollmentId);
+            enrollment.Status = EnrollmentStatuses.Accepted;
+            var app = await db.Applications.SingleAsync(a => a.ApplicationId == application.ApplicationId);
+            app.Stage = ApplicationStages.Enrolled;
+            var batch = await db.CourseBatches.SingleAsync(b => b.BatchId == batchId);
+            batch.Status = BatchStatuses.InProgress;
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var client = await SignInAdminAsync();
+        var batchPath = $"/BatchesManage/Details/{batchId}";
+        var token = await client.FetchTokenAsync(batchPath);
+        var response = await client.PostFormWithTokenAsync(
+            token,
+            $"/BatchesManage/ChangeStatus?id={batchId}",
+            new[] { new KeyValuePair<string, string>("status", BatchStatuses.Completed) });
+        response.EnsureSuccessStatusCode();
+
+        var result = await _fixture.Factory.WithDbAsync(async db => new
+        {
+            Batch = await db.CourseBatches.AsNoTracking().SingleAsync(b => b.BatchId == batchId),
+            Enrollment = await db.Registrations.AsNoTracking().SingleAsync(r => r.RegistrationId == enrollmentId)
+        });
+
+        Assert.Equal(BatchStatuses.Completed, result.Batch.Status);
+        Assert.Equal(EnrollmentStatuses.Completed, result.Enrollment.Status);
+        Assert.NotNull(result.Enrollment.CompletedAt);
+    }
+
+    private async Task<AppClient> SignInAdminAsync()
+    {
+        var client = AppClient.Create(_fixture.Factory);
+        Assert.Equal("/Dashboard", await client.LoginAsync("admin", TestAppFactory.AdminPassword));
+        return client;
+    }
+
+    private async Task<Application> SubmitAsync(int batchId, string phone)
+    {
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+        return await workflow.SubmitAsync(new ApplicationSubmission
+        {
+            BatchId = batchId,
+            Profile = new StudentProfile
+            {
+                FullNameArabic = "طالب واجهة دورة الحياة",
+                FullNameEnglish = "Lifecycle UI Student",
+                Gender = "Male",
+                Phone = phone,
+                Email = $"{phone}@example.com"
+            }
+        });
+    }
+
+    private async Task<(int CourseId, int BatchId)> CreateBatchWithCourseAsync()
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync($"واجهة حياة {Guid.NewGuid():N}"[..26]);
+        var batchId = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Name = "دفعة واجهة دورة الحياة",
+                Capacity = 5,
+                Status = BatchStatuses.Open,
+                DeliveryMode = DeliveryModes.InPerson,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
+                RegistrationOpenTo = DateTime.Today.AddDays(30),
+                StartDate = DateTime.Today.AddDays(40),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+            return batch.BatchId;
+        });
+
+        return (courseId, batchId);
+    }
+}

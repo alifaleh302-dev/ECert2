@@ -425,25 +425,7 @@ public class RegistrationsController : Controller
             model.Courses.FirstOrDefault(c => c.CourseId == model.CourseId)?.RequiresAcademicDetails == true;
     }
 
-    /// <summary>
-    /// Normalizes a typed number into the stored <c>+country</c> form. A number typed with <c>+</c>
-    /// or <c>00</c> keeps its own country code; anything else is treated as a local Yemeni number.
-    /// </summary>
-    private static string? NormalizePhone(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-
-        var trimmed = raw.Trim();
-        var digits = new string(trimmed.Where(char.IsDigit).ToArray());
-        if (digits.Length == 0) return null;
-
-        string international;
-        if (trimmed.StartsWith('+')) international = digits;
-        else if (digits.StartsWith("00", StringComparison.Ordinal)) international = digits[2..];
-        else international = DefaultCountryCode.TrimStart('+') + digits.TrimStart('0');
-
-        return international.Length is >= 7 and <= 15 ? "+" + international : null;
-    }
+    private static string? NormalizePhone(string? raw) => PhoneNumbers.Normalize(raw);
 
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

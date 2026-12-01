@@ -1,0 +1,196 @@
+@model List<ECert.Models.Application>
+@using ECert.Models
+@{
+    ViewData["Title"] = "طلبات الالتحاق";
+    ViewData["PageIcon"] = "bi-inbox";
+    ViewData["PageDesc"] = "صندوق القبول: راجع الطلبات، قرّر، وتابع حجز المقاعد";
+    Layout = "_AdminLayout";
+
+    bool canManage = ViewBag.CanManage is bool cm && cm;
+    var activeStage = (string?)ViewBag.Stage ?? string.Empty;
+    var activeSearch = (string?)ViewBag.Search ?? string.Empty;
+    var selectedBatchId = (int?)ViewBag.BatchId;
+    var selectedCourseId = (int?)ViewBag.CourseId;
+    var batches = ViewBag.Batches as List<CourseBatch> ?? new();
+    var courses = ViewBag.Courses as List<Course> ?? new();
+    var counts = ViewBag.Counts as Dictionary<string, int> ?? new();
+
+    var tabs = new (string Stage, string Label)[]
+    {
+        ("", "الكل"),
+        (ApplicationStages.Submitted, "جديدة"),
+        (ApplicationStages.UnderReview, "قيد المراجعة"),
+        (ApplicationStages.Waitlisted, "قائمة الانتظار"),
+        (ApplicationStages.Approved, "بانتظار الدفع"),
+        (ApplicationStages.Enrolled, "مُسجّلة"),
+        (ApplicationStages.Rejected, "مرفوضة"),
+        (ApplicationStages.Expired, "منتهية"),
+        (ApplicationStages.Cancelled, "ملغاة")
+    };
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+<nav class="a-segmented mb-3" aria-label="تصفية الطلبات حسب المرحلة">
+    @foreach (var tab in tabs)
+    {
+        var isActive = string.Equals(activeStage, tab.Stage, StringComparison.OrdinalIgnoreCase);
+        var count = string.IsNullOrEmpty(tab.Stage)
+            ? counts.Values.Sum()
+            : counts.GetValueOrDefault(tab.Stage);
+        <a asp-action="Index" asp-route-stage="@(string.IsNullOrEmpty(tab.Stage) ? null : tab.Stage)"
+           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId" asp-route-search="@activeSearch"
+           class="a-segmented__item @(isActive ? "is-active" : "")"
+           aria-current="@(isActive ? "page" : "false")">
+            @tab.Label <span class="a-segmented__count">@count</span>
+        </a>
+    }
+</nav>
+
+<div class="a-result-count mb-2" role="status">
+    <span>عرض <strong>@Model.Count</strong> طلب</span>
+    @if (!string.IsNullOrEmpty(activeStage))
+    {
+        <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
+    }
+</div>
+
+<form method="get" class="a-toolbar" role="search" aria-label="تصفية طلبات الالتحاق">
+    <input type="hidden" name="stage" value="@activeStage" />
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
+        <div class="a-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input id="pageSearch" type="search" name="search" value="@activeSearch" class="form-control" placeholder="رقم الطلب أو اسم الطالب أو الهاتف..." />
+        </div>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="courseFilter">الدورة</label>
+        <select id="courseFilter" name="courseId" class="form-select" aria-label="الدورة">
+            <option value="">كل الدورات</option>
+            @foreach (var course in courses)
+            {
+                if (selectedCourseId == course.CourseId)
+                {
+                    <option value="@course.CourseId" selected>@course.CourseNameArabic</option>
+                }
+                else
+                {
+                    <option value="@course.CourseId">@course.CourseNameArabic</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="batchFilter">الدفعة</label>
+        <select id="batchFilter" name="batchId" class="form-select" aria-label="الدفعة">
+            <option value="">كل الدفعات</option>
+            @foreach (var batch in batches)
+            {
+                if (selectedBatchId == batch.BatchId)
+                {
+                    <option value="@batch.BatchId" selected>@batch.BatchCode — @batch.Course?.CourseNameArabic</option>
+                }
+                else
+                {
+                    <option value="@batch.BatchId">@batch.BatchCode — @batch.Course?.CourseNameArabic</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">مسح</a>
+    </div>
+</form>
+
+<div class="a-card">
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <caption class="visually-hidden">قائمة طلبات الالتحاق ومراحلها</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">الطلب</th>
+                        <th scope="col">الطالب</th>
+                        <th scope="col">الدفعة</th>
+                        <th scope="col">المرحلة</th>
+                        <th scope="col" class="d-none d-md-table-cell">التقديم</th>
+                        <th scope="col" class="d-none d-lg-table-cell">مهلة المقعد</th>
+                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Any())
+                    {
+                        @foreach (var application in Model)
+                        {
+                            var holdExpired = application.SeatHeldUntil.HasValue && application.SeatHeldUntil < DateTime.Now;
+                            var stageTone = application.Stage switch
+                            {
+                                ApplicationStages.Enrolled => "success",
+                                ApplicationStages.Approved => "warning",
+                                ApplicationStages.Waitlisted => "warning",
+                                ApplicationStages.Submitted => "brand",
+                                ApplicationStages.UnderReview => "info",
+                                ApplicationStages.Rejected => "danger",
+                                ApplicationStages.Cancelled => "danger",
+                                ApplicationStages.Expired => "neutral",
+                                ApplicationStages.Withdrawn => "neutral",
+                                _ => "neutral"
+                            };
+                            <tr>
+                                <td><a asp-action="Details" asp-route-id="@application.ApplicationId" class="fw-semibold">@application.ApplicationNumber</a></td>
+                                <td>
+                                    @if (application.StudentId > 0)
+                                    {
+                                        <a asp-controller="Students" asp-action="Details" asp-route-id="@application.StudentId">@application.Student?.FullName</a>
+                                    }
+                                    <div class="text-muted small" dir="ltr">@application.Student?.Phone</div>
+                                </td>
+                                <td class="small">
+                                    <div>@application.Batch?.BatchCode</div>
+                                    <div class="text-muted">@application.Course?.CourseNameArabic</div>
+                                </td>
+                                <td>
+                                    <span class="a-badge a-badge--@stageTone">@ApplicationStages.Label(application.Stage)</span>
+                                </td>
+                                <td class="small d-none d-md-table-cell">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="small d-none d-lg-table-cell">
+                                    @if (application.SeatHeldUntil.HasValue)
+                                    {
+                                        <span class="@(holdExpired ? "text-danger fw-semibold" : "")">@application.SeatHeldUntil.Value.ToString("yyyy-MM-dd HH:mm")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex flex-wrap gap-1 justify-content-end">
+                                        <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary" aria-label="مراجعة الطلب @application.ApplicationNumber">مراجعة</a>
+                                        @if (canManage && application.Stage == ApplicationStages.Submitted)
+                                        {
+                                            <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="returnUrl" value="@Url.Action("Index", new { stage = activeStage, search = activeSearch, batchId = selectedBatchId, courseId = selectedCourseId })" />
+                                                <button type="submit" class="btn btn-sm btn-success" aria-label="قبول الطلب @application.ApplicationNumber">قبول</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="7" class="p-0">
+                            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-inbox", Title = "لا توجد طلبات", Text = "لم يصل أي طلب مطابق للفلاتر الحالية." })" />
+                        </td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

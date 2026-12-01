@@ -1,0 +1,124 @@
+@model ECert.Models.CourseBatch
+@{
+    var courses = ViewBag.Courses as List<ECert.Models.Course> ?? new();
+    var isEdit = Model.BatchId > 0;
+}
+<form asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@(isEdit ? Model.BatchId : (int?)null)" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+
+    <div class="row g-3">
+        <div class="col-md-6 a-field">
+            <label class="a-label a-label--required" for="CourseId">الدورة</label>
+            <select id="CourseId" name="CourseId" class="form-select" required>
+                <option value="">— اختر الدورة —</option>
+                @foreach (var course in courses)
+                {
+                    if (Model.CourseId == course.CourseId)
+                    {
+                        <option value="@course.CourseId" selected>@course.CourseNameArabic</option>
+                    }
+                    else
+                    {
+                        <option value="@course.CourseId">@course.CourseNameArabic</option>
+                    }
+                }
+            </select>
+        </div>
+
+        <div class="col-md-3 a-field">
+            <label class="a-label a-label--required" for="BatchCode">رمز الدفعة</label>
+            <input id="BatchCode" name="BatchCode" value="@Model.BatchCode" class="form-control" placeholder="B-2026-001" required />
+        </div>
+
+        <div class="col-md-3 a-field">
+            <label class="a-label" for="Name">اسم الدفعة</label>
+            <input id="Name" name="Name" value="@Model.Name" class="form-control" placeholder="دفعة يناير — مسائي" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="StartDate">تاريخ البداية</label>
+            <input id="StartDate" name="StartDate" type="date" value="@Model.StartDate?.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="EndDate">تاريخ النهاية</label>
+            <input id="EndDate" name="EndDate" type="date" value="@Model.EndDate?.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="Schedule">الجدول</label>
+            <input id="Schedule" name="Schedule" value="@Model.Schedule" class="form-control" placeholder="السبت والاثنن 5-8 مساءً" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="DeliveryMode">نمط التدريب</label>
+            <select id="DeliveryMode" name="DeliveryMode" class="form-select">
+                @foreach (var mode in new[] { ECert.Models.DeliveryModes.InPerson, ECert.Models.DeliveryModes.Online, ECert.Models.DeliveryModes.Hybrid })
+                {
+                    if (Model.DeliveryMode == mode)
+                    {
+                        <option value="@mode" selected>@ECert.Models.DeliveryModes.Label(mode)</option>
+                    }
+                    else
+                    {
+                        <option value="@mode">@ECert.Models.DeliveryModes.Label(mode)</option>
+                    }
+                }
+            </select>
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="Location">المكان / الرابط</label>
+            <input id="Location" name="Location" value="@Model.Location" class="form-control" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="Capacity">السعة (0 = بلا حد)</label>
+            <input id="Capacity" name="Capacity" type="number" min="0" value="@Model.Capacity" class="form-control" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="PriceOverride">سعر خاص بالدفعة</label>
+            <input id="PriceOverride" name="PriceOverride" type="number" step="0.01" min="0" value="@Model.PriceOverride" class="form-control" />
+            <span class="a-hint">اتركه فارغاً لاستخدام سعر الدورة.</span>
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="SeatHoldHours">مهلة حجز المقعد (ساعات)</label>
+            <input id="SeatHoldHours" name="SeatHoldHours" type="number" min="1" max="720" value="@Model.SeatHoldHours" class="form-control" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="PaymentPolicy">سياسة الدفع</label>
+            <select id="PaymentPolicy" name="PaymentPolicy" class="form-select">
+                @foreach (var policy in new[] { ECert.Models.PaymentPolicies.AnyPayment, ECert.Models.PaymentPolicies.FullPayment })
+                {
+                    if (Model.PaymentPolicy == policy)
+                    {
+                        <option value="@policy" selected>@ECert.Models.PaymentPolicies.Label(policy)</option>
+                    }
+                    else
+                    {
+                        <option value="@policy">@ECert.Models.PaymentPolicies.Label(policy)</option>
+                    }
+                }
+            </select>
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="RegistrationOpenFrom">فتح التسجيل من</label>
+            <input id="RegistrationOpenFrom" name="RegistrationOpenFrom" type="date" value="@Model.RegistrationOpenFrom?.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="RegistrationOpenTo">إغلاق التسجيل في</label>
+            <input id="RegistrationOpenTo" name="RegistrationOpenTo" type="date" value="@Model.RegistrationOpenTo?.ToString("yyyy-MM-dd")" class="form-control" />
+        </div>
+    </div>
+
+    <div class="a-form__actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> حفظ</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">إلغاء</a>
+    </div>
+</form>

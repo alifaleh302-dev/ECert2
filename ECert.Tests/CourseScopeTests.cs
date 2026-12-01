@@ -1,3 +1,6 @@
+using System.Net;
+using ECert.Models;
+using Microsoft.EntityFrameworkCore;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
 using Xunit;
@@ -91,6 +94,63 @@ public class CourseScopeTests
         var html = await client.GetStringAsync("/Registrations");
         Assert.Contains($"value=\"{allowedCourse}\"", html);
         Assert.DoesNotContain($"value=\"{otherCourse}\"", html);
+    }
+
+    [Fact]
+    public async Task Restricted_user_sees_only_students_in_assigned_courses()
+    {
+        var allowedCourse = await _fixture.Factory.CreateCourseAsync($"دورة طلاب مسموحة {Guid.NewGuid():N}"[..32]);
+        var otherCourse = await _fixture.Factory.CreateCourseAsync($"دورة طلاب أخرى {Guid.NewGuid():N}"[..32]);
+        var allowedName = $"طالب مسموح {Guid.NewGuid():N}"[..24];
+        var otherName = $"طالب خارج النطاق {Guid.NewGuid():N}"[..24];
+
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            foreach (var (name, courseId) in new[] { (allowedName, allowedCourse), (otherName, otherCourse) })
+            {
+                var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
+                var student = new Student
+                {
+                    StudentNumber = $"STU-{Guid.NewGuid():N}"[..18],
+                    FullName = name,
+                    FullNameArabic = name,
+                    Phone = phone,
+                    Status = StudentStatuses.Active,
+                    CreatedAt = DateTime.Now
+                };
+                db.Students.Add(student);
+                db.Registrations.Add(new Registration
+                {
+                    Student = student,
+                    RequestNumber = $"REG-{Guid.NewGuid():N}"[..20],
+                    FullName = name,
+                    Phone = phone,
+                    CourseId = courseId,
+                    Status = EnrollmentStatuses.Accepted,
+                    RegistrationDate = DateTime.Now
+                });
+            }
+
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var stored = await _fixture.Factory.WithDbAsync(db =>
+            db.Registrations.CountAsync(r => r.CourseId == allowedCourse && r.FullName == allowedName));
+        Assert.Equal(1, stored);
+
+        var user = await CreateStudentsUserAsync();
+        await _fixture.Factory.AssignCoursesAsync(user.Username, allowedCourse);
+        var client = await SignInAsync(user.Username, user.Password);
+
+        var allowedHtml = WebUtility.HtmlDecode(await client.GetStringAsync(
+            $"/Students?search={Uri.EscapeDataString(allowedName)}"));
+        var otherHtml = WebUtility.HtmlDecode(await client.GetStringAsync(
+            $"/Students?search={Uri.EscapeDataString(otherName)}"));
+
+        Assert.Contains(allowedName, allowedHtml);
+        Assert.Contains("1 طالب", allowedHtml);
+        Assert.Contains("0 طالب", otherHtml);
     }
 
     [Fact]
@@ -292,6 +352,9 @@ public class CourseScopeTests
 
     private Task<TestUser> CreateRegistrationsUserAsync() =>
         CreateUserWithRoleAsync(new[] { AdminPermissions.ManageRegistrations });
+
+    private Task<TestUser> CreateStudentsUserAsync() =>
+        CreateUserWithRoleAsync(new[] { AdminPermissions.ViewStudents });
 
     private async Task<AppClient> SignInAsync(string username, string password)
     {

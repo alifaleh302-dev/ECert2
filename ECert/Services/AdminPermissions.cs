@@ -13,6 +13,12 @@ public static class AdminPermissions
 {
     public const string ManageRegistrations = "manage-registrations";
     public const string ViewRegistrations = "view-registrations";
+    public const string ManageApplications = "manage-applications";
+    public const string ViewApplications = "view-applications";
+    public const string ManageBatches = "manage-batches";
+    public const string ViewBatches = "view-batches";
+    public const string ManageStudents = "manage-students";
+    public const string ViewStudents = "view-students";
     public const string ManageCourses = "manage-courses";
     public const string ViewCourses = "view-courses";
     public const string ManageInstructors = "manage-instructors";
@@ -66,6 +72,12 @@ public static class AdminPermissions
     {
         new(ManageRegistrations, "إدارة التسجيلات", "إدارة التدريب"),
         new(ViewRegistrations, "مشاهدة التسجيلات (قراءة فقط)", "إدارة التدريب"),
+        new(ManageApplications, "إدارة طلبات الالتحاق", "إدارة التدريب"),
+        new(ViewApplications, "مشاهدة طلبات الالتحاق (قراءة فقط)", "إدارة التدريب"),
+        new(ManageBatches, "إدارة الدفعات", "إدارة التدريب"),
+        new(ViewBatches, "مشاهدة الدفعات (قراءة فقط)", "إدارة التدريب"),
+        new(ManageStudents, "إدارة الطلاب", "إدارة التدريب"),
+        new(ViewStudents, "مشاهدة الطلاب (قراءة فقط)", "إدارة التدريب"),
         new(ManageCourses, "إدارة الدورات", "إدارة التدريب"),
         new(ViewCourses, "مشاهدة الدورات (قراءة فقط)", "إدارة التدريب"),
         new(ManageInstructors, "إدارة المدربين", "إدارة التدريب"),
@@ -122,6 +134,11 @@ public static class AdminPermissions
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
         {
             ["Registrations"] = new[] { ManageRegistrations, ViewRegistrations },
+            ["Enrollments"] = new[] { ManageRegistrations, ViewRegistrations },
+            ["Applications"] = new[] { ManageApplications, ViewApplications },
+            ["BatchesManage"] = new[] { ManageBatches, ViewBatches },
+            ["BatchReports"] = new[] { ManageBatches, ViewBatches },
+            ["Students"] = new[] { ManageStudents, ViewStudents },
             ["CoursesManage"] = new[] { ManageCourses, ViewCourses },
             ["CategoriesManage"] = new[] { ManageCategories, ViewCategories },
             ["Instructors"] = new[] { ManageInstructors, ViewInstructors },
@@ -168,6 +185,11 @@ public static class AdminPermissions
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Registrations"] = "التسجيلات",
+            ["Applications"] = "طلبات الالتحاق",
+            ["Enrollments"] = "القيود",
+            ["BatchesManage"] = "الدفعات",
+            ["BatchReports"] = "تقارير الدفعات",
+            ["Students"] = "الطلاب",
             ["CoursesManage"] = "الدورات",
             ["CategoriesManage"] = "الفئات",
             ["Instructors"] = "المدربون",
@@ -242,6 +264,9 @@ public static class AdminPermissions
         new("إدارة التدريب", new[]
         {
             new PermissionRow("التسجيلات", ViewRegistrations, ManageRegistrations, null),
+            new PermissionRow("طلبات الالتحاق", ViewApplications, ManageApplications, null),
+            new PermissionRow("الدفعات", ViewBatches, ManageBatches, null),
+            new PermissionRow("الطلاب", ViewStudents, ManageStudents, null),
             new PermissionRow("الدورات", ViewCourses, ManageCourses, null),
             new PermissionRow("المدربون", ViewInstructors, ManageInstructors, null),
             new PermissionRow("الفئات", ViewCategories, ManageCategories, null),

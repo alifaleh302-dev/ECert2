@@ -1,0 +1,19 @@
+@model ECert.Models.CourseBatch
+@{
+    ViewData["Title"] = "دفعة جديدة";
+    ViewData["PageIcon"] = "bi-plus-circle";
+    ViewData["PageDesc"] = "حدّد الدورة والتواريخ والسعة ونافذة التسجيل";
+    Layout = "_AdminLayout";
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للدفعات</a>
+    </div>
+</div>
+
+<div class="a-card">
+    <div class="a-card__body">
+        <partial name="_Form" model="Model" />
+    </div>
+</div>

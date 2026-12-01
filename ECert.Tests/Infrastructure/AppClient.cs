@@ -57,6 +57,11 @@ public sealed class AppClient
 
     public async Task<HttpResponseMessage> GetAsync(string path) => await _http.GetAsync(path);
 
+    /// <summary>Posts a JSON body, for the portal's API endpoints.</summary>
+    public async Task<HttpResponseMessage> PostJsonAsync<T>(string path, T body) =>
+        await _http.PostAsync(path, System.Net.Http.Json.JsonContent.Create(body));
+
+
     public async Task<string> GetStringAsync(string path) => await _http.GetStringAsync(path);
 
     /// <summary>Returns true when the path renders without an access-denied or login redirect.</summary>

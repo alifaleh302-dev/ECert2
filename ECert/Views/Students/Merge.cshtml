@@ -1,0 +1,153 @@
+@model ECert.Models.Student
+@using ECert.Models
+@{
+    ViewData["Title"] = "دمج هوية مكررة";
+    ViewData["PageIcon"] = "bi-people";
+    ViewData["PageDesc"] = $"دمج {Model.StudentNumber} في هوية أساسية";
+    ViewData["BreadcrumbParent"] = "الطلاب";
+    ViewData["BreadcrumbParentController"] = "Students";
+    Layout = "_AdminLayout";
+
+    var candidates = ViewBag.Candidates as List<Student> ?? new();
+    var search = (string?)ViewBag.Search ?? string.Empty;
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Details" asp-route-id="@Model.StudentId" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-right"></i> رجوع إلى الملف
+        </a>
+    </div>
+</div>
+
+<div class="a-note a-note--warning mb-3" role="alert">
+    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <div>
+        <div class="fw-bold">لا يمكن التراجع عن الدمج</div>
+        <div>بعد التأكيد لا يمكن فصل الهويتين أو استعادة الدخول القديم.</div>
+    </div>
+</div>
+
+<div class="a-card mb-3">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-info-circle" aria-hidden="true"></i> ما الذي سيحدث عند الدمج؟</h2>
+    </div>
+    <div class="a-card__body">
+        <ul class="mb-0 ps-3">
+            <li class="mb-2"><strong>نقل السجلات:</strong> تُنقل كل القيود والطلبات من الهوية المكررة إلى الهوية الأساسية.</li>
+            <li class="mb-2"><strong>استكمال البيانات:</strong> تُملأ الحقول الناقصة في الهوية الأساسية من الهوية المكررة دون استبدال بياناتها الموجودة.</li>
+            <li class="mb-2"><strong>إعادة توجيه الهاتف والبريد:</strong> أي دخول لاحق برقم هاتف أو بريد الهوية القديمة يُوجَّه إلى الهوية الأساسية.</li>
+            <li class="mb-0"><strong>تعطيل الهوية القديمة:</strong> تُلغى رموز التحقق غير المستخدمة وتصبح الهوية المكررة سجلاً للقراءة فقط، ولا يمكن استخدامها كهوية مستقلة.</li>
+        </ul>
+    </div>
+</div>
+
+<div class="a-card mb-3">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-person-down" aria-hidden="true"></i> الهوية المكررة</h2>
+    </div>
+    <div class="a-card__body">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <div class="text-muted small">الاسم</div>
+                <div class="fw-semibold">@Model.FullName</div>
+                <div class="text-muted small" dir="ltr">@Model.StudentNumber</div>
+            </div>
+            <div class="col-md-4">
+                <div class="text-muted small">الهاتف</div>
+                <div dir="ltr">@Model.Phone</div>
+            </div>
+            <div class="col-md-4">
+                <div class="text-muted small">البريد</div>
+                <div dir="ltr">@(Model.Email ?? "—")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="get" asp-action="Merge" asp-route-id="@Model.StudentId" class="a-toolbar mb-3" role="search" aria-label="البحث عن الهوية الأساسية">
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label visually-hidden" for="mergeSearch">بحث</label>
+        <div class="a-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input id="mergeSearch" type="search" name="search" value="@search" class="form-control"
+                   placeholder="ابحث عن الهوية الأساسية بالاسم أو الرقم أو الهاتف..." />
+        </div>
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary">بحث</button>
+    </div>
+</form>
+
+<form asp-action="Merge" asp-route-id="@Model.StudentId" method="post"
+      onsubmit="return confirm('تأكيد الدمج؟ ستُنقل القيود والطلبات إلى الهوية المختارة ولا يمكن التراجع.');">
+    @Html.AntiForgeryToken()
+
+    <div class="a-card">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-person-check" aria-hidden="true"></i> اختر الهوية الأساسية</h2>
+        </div>
+        <div class="a-card__body a-card__body--flush">
+            <div class="a-table-wrap">
+                <table class="table a-table table-hover align-middle">
+                    <caption class="visually-hidden">اختر الهوية الأساسية التي ستُدمج فيها الهوية المكررة</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" style="width:56px"><span class="visually-hidden">اختيار</span></th>
+                            <th scope="col">الطالب</th>
+                            <th scope="col">الهاتف / البريد</th>
+                            <th scope="col" class="d-none d-md-table-cell">الحالة</th>
+                            <th scope="col" class="d-none d-lg-table-cell">تاريخ الإنشاء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (candidates.Any())
+                        {
+                            @foreach (var candidate in candidates)
+                            {
+                                <tr>
+                                    <td>
+                                        <input class="form-check-input" type="radio" name="targetStudentId"
+                                               value="@candidate.StudentId" id="target-@candidate.StudentId" required
+                                               aria-label="اختيار @candidate.FullName كهوية أساسية"
+                                               style="width:1.15rem;height:1.15rem;" />
+                                    </td>
+                                    <td>
+                                        <label for="target-@candidate.StudentId" class="fw-semibold mb-0 d-block" style="cursor:pointer">
+                                            @candidate.FullName
+                                        </label>
+                                        <div class="text-muted small" dir="ltr">@candidate.StudentNumber</div>
+                                    </td>
+                                    <td class="small">
+                                        <div dir="ltr">@candidate.Phone</div>
+                                        <div class="text-muted" dir="ltr">@(candidate.Email ?? "—")</div>
+                                    </td>
+                                    <td class="d-none d-md-table-cell"><span class="a-badge a-badge--neutral">@StudentStatuses.Label(candidate.Status)</span></td>
+                                    <td class="small d-none d-lg-table-cell">@candidate.CreatedAt.ToString("yyyy-MM-dd")</td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr><td colspan="5" class="p-0">
+                                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-person-x", Title = "لا توجد هوية مطابقة", Text = "جرّب البحث باسم أو رقم آخر، أو أنشئ الهوية الأساسية أولاً." })" />
+                            </td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @if (candidates.Any())
+        {
+            <div class="a-card__body border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="a-hint m-0">اختر هوية أساسية واحدة. تظهر رسالة الخطأ أعلى الصفحة إذا تعذّر الدمج.</div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a asp-action="Details" asp-route-id="@Model.StudentId" class="btn btn-outline-secondary">إلغاء</a>
+                    <button type="submit" class="btn btn-danger" aria-label="دمج الهوية المكررة في الهوية المحددة">
+                        <i class="bi bi-people" aria-hidden="true"></i> دمج الهوية المحددة
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+</form>

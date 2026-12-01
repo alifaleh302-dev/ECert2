@@ -3,7 +3,9 @@ using ECert.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MySqlConnector;
 
 namespace ECert.Tests.Infrastructure;
@@ -17,6 +19,9 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
 {
     /// <summary>Password the tests install on the seeded <c>admin</c> account.</summary>
     public const string AdminPassword = "Admin@12345";
+
+    /// <summary>Password seeded portal students start with; pass null to exercise first-time setup.</summary>
+    public const string PortalPassword = "Portal@12345";
 
     private readonly string _databaseName;
     private readonly MySqlConnectionStringBuilder _serverBuilder;
@@ -147,11 +152,19 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         }
     }
 
+    /// <summary>Captures the codes the portal sends instead of calling Resend or WAHA.</summary>
+    public CapturingStudentMessageSender Messages { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Development keeps cookie SecurePolicy=None so the test client can authenticate over HTTP.
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:MySqlConnection", ConnectionString);
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IStudentMessageSender>();
+            services.AddSingleton<IStudentMessageSender>(Messages);
+        });
     }
 
     public async Task<int> PermissionIdAsync(string permissionName)
@@ -286,6 +299,106 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         db.Invoices.Add(invoice);
         await db.SaveChangesAsync();
         return invoice.InvoiceId;
+    }
+
+    /// <summary>
+    /// Creates a student with one enrollment (and optionally an invoice and a certificate), so the
+    /// portal tests exercise real rows instead of stubs. Returns every id the tests need.
+    /// </summary>
+    public async Task<PortalSeed> SeedPortalStudentAsync(
+        string phone,
+        string? email = null,
+        string? fullName = "طالب البوابة",
+        int? courseId = null,
+        decimal invoiceTotal = 0m,
+        decimal invoicePaid = 0m,
+        bool withCertificate = false,
+        string status = "Accepted",
+        string? password = PortalPassword)
+    {
+        return await WithDbAsync(async db =>
+        {
+            var course = courseId is null
+                ? await db.Courses.OrderBy(c => c.CourseId).FirstAsync()
+                : await db.Courses.FirstAsync(c => c.CourseId == courseId);
+
+            var student = new ECert.Models.Student
+            {
+                StudentNumber = $"STU-TEST-{Guid.NewGuid():N}"[..24],
+                FullName = fullName!,
+                FullNameArabic = fullName,
+                FullNameEnglish = "Portal Test Student",
+                Phone = ECert.Services.PhoneNumbers.Normalize(phone)!,
+                Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant(),
+                Status = ECert.Models.StudentStatuses.Active,
+                PasswordHash = password is null ? null : BCrypt.Net.BCrypt.HashPassword(password),
+                PasswordUpdatedAt = password is null ? null : DateTime.Now,
+                CreatedAt = DateTime.Now
+            };
+            db.Students.Add(student);
+            await db.SaveChangesAsync();
+
+            var registration = new ECert.Models.Registration
+            {
+                RequestNumber = $"REG-TEST-{Guid.NewGuid():N}"[..20],
+                FullName = fullName!,
+                FullNameArabic = fullName,
+                FullNameEnglish = "Portal Test Student",
+                Gender = "Male",
+                Phone = student.Phone,
+                Email = student.Email,
+                StudentId = student.StudentId,
+                CourseId = course.CourseId,
+                Status = status,
+                RegistrationDate = DateTime.Now
+            };
+            db.Registrations.Add(registration);
+            await db.SaveChangesAsync();
+
+            int? invoiceId = null;
+            if (invoiceTotal > 0)
+            {
+                var invoice = new ECert.Models.Invoice
+                {
+                    InvoiceNumber = $"INV-TEST-{Guid.NewGuid():N}"[..20],
+                    RegistrationId = registration.RegistrationId,
+                    TraineeName = registration.FullName,
+                    TraineePhone = registration.Phone,
+                    CourseName = course.CourseName,
+                    OriginalAmount = invoiceTotal,
+                    TotalAmount = invoiceTotal,
+                    PaidAmount = invoicePaid,
+                    Status = invoicePaid >= invoiceTotal ? "Paid" : invoicePaid > 0 ? "Partial" : "Unpaid",
+                    CreatedAt = DateTime.Now
+                };
+                db.Invoices.Add(invoice);
+                await db.SaveChangesAsync();
+                invoiceId = invoice.InvoiceId;
+            }
+
+            int? certificateId = null;
+            if (withCertificate)
+            {
+                var certificate = new ECert.Models.Certificate
+                {
+                    CertificateNumber = $"CERT-TEST-{Guid.NewGuid():N}"[..20],
+                    PublicId = Guid.NewGuid().ToString("N")[..16],
+                    RegistrationId = registration.RegistrationId,
+                    TraineeName = registration.FullName,
+                    CourseName = course.CourseName,
+                    IssueDate = DateTime.Now,
+                    IssuedBy = "اختبار",
+                    VerificationCode = Guid.NewGuid().ToString("N")[..12],
+                    Status = "Valid"
+                };
+                db.Certificates.Add(certificate);
+                await db.SaveChangesAsync();
+                certificateId = certificate.CertificateId;
+            }
+
+            return new PortalSeed(student.StudentId, registration.RegistrationId, course.CourseId,
+                invoiceId, certificateId);
+        });
     }
 
     /// <summary>Reads an invoice's paid amount and status, for asserting payment side effects.</summary>
@@ -678,6 +791,9 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
     public Task<int> CourseIdByNameAsync(string courseName) =>
         WithDbAsync(db => db.Courses.Where(c => c.CourseNameArabic == courseName).Select(c => c.CourseId).FirstAsync());
 
+    public Task<ECert.Models.Course?> FindCourseAsync(int courseId) =>
+        WithDbAsync(db => db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.CourseId == courseId));
+
     public Task<ECert.Models.Course?> FindCourseByNameAsync(string courseName) =>
         WithDbAsync(db => db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.CourseNameArabic == courseName));
 
@@ -691,10 +807,35 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
     public Task<int> CategoryIdByNameAsync(string categoryName) =>
         WithDbAsync(db => db.Categories.Where(c => c.CategoryName == categoryName).Select(c => c.CategoryId).FirstAsync());
 
-    public Task<int> FirstOpenCourseIdAsync() =>
-        WithDbAsync(db => db.Courses
+    public async Task<int> FirstOpenCourseIdAsync()
+    {
+        var courseId = await WithDbAsync(db => db.Courses
             .Where(c => c.Status == "OpenForRegistration" && !c.RequiresAcademicDetails)
             .Select(c => c.CourseId).FirstAsync());
+
+        // The seeder creates courses before the enrollment migration runs, so a filtered test run
+        // can reach this point with no batch yet; registration needs an open batch to exist.
+        await WithDbAsync(async db =>
+        {
+            if (await db.CourseBatches.AnyAsync(b => b.CourseId == courseId)) return true;
+            var course = await db.Courses.FirstAsync(c => c.CourseId == courseId);
+            db.CourseBatches.Add(new ECert.Models.CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"T-{courseId:D4}",
+                Name = course.CourseNameArabic ?? "الدفعة الحالية",
+                StartDate = DateTime.Now.AddDays(7),
+                EndDate = DateTime.Now.AddDays(37),
+                Capacity = 20,
+                Status = ECert.Models.BatchStatuses.Open,
+                CreatedAt = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        return courseId;
+    }
 
     public Task<ECert.Models.Registration?> FindRegistrationByPhoneAsync(string phone) =>
         WithDbAsync(db => db.Registrations.AsNoTracking().FirstOrDefaultAsync(r => r.Phone == phone));
@@ -736,3 +877,10 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         GC.SuppressFinalize(this);
     }
 }
+
+public sealed record PortalSeed(
+    int StudentId,
+    int RegistrationId,
+    int CourseId,
+    int? InvoiceId,
+    int? CertificateId);

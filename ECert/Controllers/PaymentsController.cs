@@ -24,14 +24,17 @@ public class PaymentsController : Controller
     private readonly NotificationService _notify;
     private readonly WhatsAppSettingsService _whatsApp;
     private readonly ILogger<PaymentsController> _logger;
+    private readonly EnrollmentWorkflowService _workflow;
 
     public PaymentsController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger,
         ReceiptVerificationService receipts, IConfiguration configuration, SystemSettingsService settings,
         PeriodLockService periods, NotificationService notify, WhatsAppSettingsService whatsApp,
+        EnrollmentWorkflowService workflow,
         ILogger<PaymentsController> logger)
     {
         _db = db; _audit = audit; _ledger = ledger; _receipts = receipts; _configuration = configuration;
-        _settings = settings; _periods = periods; _notify = notify; _whatsApp = whatsApp; _logger = logger;
+        _settings = settings; _periods = periods; _notify = notify; _whatsApp = whatsApp;
+        _workflow = workflow; _logger = logger;
     }
 
     private string InstitutionName =>
@@ -183,6 +186,8 @@ public class PaymentsController : Controller
 
         await RecomputeInvoiceAsync(invoice);
         await _db.SaveChangesAsync();
+        // A payment that satisfies the batch's policy turns a held enrollment into an active one.
+        await _workflow.TryActivateForInvoiceAsync(invoice.InvoiceId);
         await transaction.CommitAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "Payment", payment.PaymentId, null, $"Amount: {model.Amount}, Method: {model.PaymentMethod}");
 

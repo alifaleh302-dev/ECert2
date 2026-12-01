@@ -1,0 +1,235 @@
+@model ECert.Models.CourseBatch
+@using ECert.Models
+@{
+    ViewData["Title"] = $"الدفعة {Model.BatchCode}";
+    ViewData["PageIcon"] = "bi-calendar3-range";
+    ViewData["PageDesc"] = Model.Course?.CourseNameArabic;
+    Layout = "_AdminLayout";
+
+    bool canManage = ViewBag.CanManage is bool cm && cm;
+    var siblings = ViewBag.SiblingBatches as List<CourseBatch> ?? new();
+    var enrollments = Model.Enrollments.OrderByDescending(r => r.RegistrationDate).ToList();
+    var applications = Model.Applications.OrderByDescending(a => a.SubmittedAt).ToList();
+
+    var allowedNext = BatchStatuses.NextStatuses(Model.Status);
+    var nextStatuses = new (string Status, string Label, string Css)[]
+    {
+        (BatchStatuses.Draft, "إرجاع لمسودة", "btn-outline-secondary"),
+        (BatchStatuses.Published, "نشر", "btn-outline-primary"),
+        (BatchStatuses.Open, "فتح التسجيل", "btn-success"),
+        (BatchStatuses.InProgress, "بدء التشغيل", "btn-outline-primary"),
+        (BatchStatuses.Completed, "إغلاق الدفعة", "btn-outline-dark"),
+        (BatchStatuses.Cancelled, "إلغاء", "btn-outline-danger")
+    };
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل الدفعات</a>
+        <a asp-controller="BatchReports" asp-action="Details" asp-route-id="@Model.BatchId" class="btn btn-outline-secondary"><i class="bi bi-clipboard-data"></i> تقرير الدفعة</a>
+        @if (canManage)
+        {
+            <a asp-action="Edit" asp-route-id="@Model.BatchId" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل</a>
+            <form asp-action="Duplicate" asp-route-id="@Model.BatchId" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-copy"></i> نسخ كدفعة جديدة</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="a-card mb-3">
+    <div class="a-card__body">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-3">
+                <div class="text-muted small">الحالة</div>
+                <span class="badge bg-primary fs-6">@BatchStatuses.Label(Model.Status)</span>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">المواعيد</div>
+                <div>@(Model.StartDate?.ToString("yyyy-MM-dd") ?? "—") ← @(Model.EndDate?.ToString("yyyy-MM-dd") ?? "—")</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">النمط والمكان</div>
+                <div>@DeliveryModes.Label(Model.DeliveryMode) @(string.IsNullOrWhiteSpace(Model.Location) ? "" : $"• {Model.Location}")</div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-muted small">المقاعد</div>
+                <div>
+                    <strong>@Model.OccupiedSeats</strong>
+                    @(Model.Capacity > 0 ? $"/ {Model.Capacity}" : "/ بلا حد")
+                    @if (Model.WaitlistedCount > 0)
+                    {
+                        <span class="badge bg-warning text-dark ms-2">انتظار @Model.WaitlistedCount</span>
+                        @if (canManage)
+                        {
+                            <form asp-action="PromoteWaitlist" asp-route-id="@Model.BatchId" method="post" class="d-inline ms-2">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-warning">
+                                    <i class="bi bi-arrow-up-circle"></i> ترقية المنتظرين
+                                </button>
+                            </form>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (canManage)
+        {
+            <hr />
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var item in nextStatuses.Where(s => allowedNext.Contains(s.Status)))
+                {
+                    <form asp-action="ChangeStatus" asp-route-id="@Model.BatchId" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="status" value="@item.Status" />
+                        <button type="submit" class="btn btn-sm @item.Css">@item.Label</button>
+                    </form>
+                }
+                @if (!allowedNext.Any())
+                {
+                    <span class="text-muted small">لا توجد إجراءات متاحة في هذه المرحلة.</span>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<div class="a-card mb-3">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-people" aria-hidden="true"></i> القيود (@enrollments.Count)</h2>
+    </div>
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>الطالب</th>
+                        <th>الهاتف</th>
+                        <th>الحالة</th>
+                        <th>الفاتورة</th>
+                        <th>تاريخ القيد</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (enrollments.Any())
+                    {
+                        @foreach (var enrollment in enrollments)
+                        {
+                            <tr>
+                                <td>
+                                    @if (enrollment.StudentId.HasValue)
+                                    {
+                                        <a asp-controller="Students" asp-action="Details" asp-route-id="@enrollment.StudentId">@enrollment.FullName</a>
+                                    }
+                                    else
+                                    {
+                                        @enrollment.FullName
+                                    }
+                                    <div class="text-muted small">@enrollment.RequestNumber</div>
+                                </td>
+                                <td dir="ltr">@enrollment.Phone</td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@EnrollmentStatuses.Label(enrollment.Status)</span></td>
+                                <td>
+                                    @if (enrollment.Invoice != null)
+                                    {
+                                        <a asp-controller="Invoices" asp-action="Details" asp-route-id="@enrollment.Invoice.InvoiceId">@enrollment.Invoice.InvoiceNumber</a>
+                                        <span class="text-muted small">(@enrollment.Invoice.Status)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td class="small">@enrollment.RegistrationDate.ToString("yyyy-MM-dd")</td>
+                                <td class="text-end">
+                                    @if (canManage && EnrollmentStatuses.OccupiesSeat(enrollment.Status))
+                                    {
+                                        <form asp-controller="Enrollments" asp-action="Withdraw" method="post" class="d-inline"
+                                              onsubmit="return confirm('تأكيد انسحاب الطالب وتحرير المقعد؟');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@enrollment.RegistrationId" />
+                                            <input type="hidden" name="reason" value="انسحاب مسجل من شاشة الدفعة" />
+                                            <input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = Model.BatchId })" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">انسحاب</button>
+                                        </form>
+                                        @if (siblings.Any())
+                                        {
+                                            <form asp-controller="Enrollments" asp-action="Transfer" method="post" class="d-inline-flex gap-1 mt-1">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@enrollment.RegistrationId" />
+                                                <input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = Model.BatchId })" />
+                                                <select name="targetBatchId" class="form-select form-select-sm" required>
+                                                    <option value="">نقل إلى…</option>
+                                                    @foreach (var sibling in siblings)
+                                                    {
+                                                        <option value="@sibling.BatchId">@sibling.BatchCode</option>
+                                                    }
+                                                </select>
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary">نقل</button>
+                                            </form>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="6" class="p-0">
+                            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-people", Title = "لا توجد قيود بعد", Text = "تظهر هنا الطلاب المقبولون في هذه الدفعة." })" />
+                        </td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="a-card">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-inbox" aria-hidden="true"></i> طلبات الدفعة (@applications.Count)</h2>
+    </div>
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>الطلب</th>
+                        <th>الطالب</th>
+                        <th>المرحلة</th>
+                        <th>المصدر</th>
+                        <th>تاريخ التقديم</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (applications.Any())
+                    {
+                        @foreach (var application in applications)
+                        {
+                            <tr>
+                                <td><a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId">@application.ApplicationNumber</a></td>
+                                <td>@application.Student?.FullName</td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@ApplicationStages.Label(application.Stage)</span></td>
+                                <td class="small">@ApplicationSources.Label(application.Source)</td>
+                                <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="text-end">
+                                    <a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="6" class="p-0">
+                            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-inbox", Title = "لا توجد طلبات", Text = "لم يتقدم أحد لهذه الدفعة بعد." })" />
+                        </td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

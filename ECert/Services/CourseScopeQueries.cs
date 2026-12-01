@@ -16,6 +16,9 @@ public static class CourseScopeQueries
     public static IQueryable<Registration> InScope(this IQueryable<Registration> query, ClaimsPrincipal user) =>
         user.AllowedCourseIds() is { } ids ? query.Where(r => ids.Contains(r.CourseId)) : query;
 
+    public static IQueryable<Application> InScope(this IQueryable<Application> query, ClaimsPrincipal user) =>
+        user.AllowedCourseIds() is { } ids ? query.Where(a => ids.Contains(a.CourseId)) : query;
+
     public static IQueryable<Invoice> InScope(this IQueryable<Invoice> query, ClaimsPrincipal user) =>
         user.AllowedCourseIds() is { } ids
             ? query.Where(i => i.Registration != null && ids.Contains(i.Registration.CourseId))

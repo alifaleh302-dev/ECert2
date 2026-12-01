@@ -1,4 +1,5 @@
 using ECert.Data;
+using ECert.Models;
 using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -18,14 +19,21 @@ public class DashboardController : Controller
         // The admin area is reserved for accounts holding at least one permission.
         if (!User.HasAnyAdminPermission()) return Forbid();
 
+        var studentQuery = _db.Students.Where(s => s.Status != StudentStatuses.Merged);
+        if (User.AllowedCourseIds() is { } allowed)
+            studentQuery = studentQuery.Where(s =>
+                s.Enrollments.Any(r => allowed.Contains(r.CourseId)) ||
+                s.Applications.Any(a => allowed.Contains(a.CourseId)));
+
         var vm = new DashboardViewModel
         {
-            PendingRegistrations = await _db.Registrations.InScope(User).CountAsync(r => r.Status == "Pending"),
+            PendingRegistrations = await _db.Applications.InScope(User)
+                .CountAsync(a => a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview),
             UnpaidInvoices = await _db.Invoices.InScope(User).CountAsync(i => i.Status != "Paid" && i.Status != "Cancelled"),
             ActiveCourses = await _db.Courses.InScope(User).CountAsync(c => c.Status == "OpenForRegistration" || c.Status == "InProgress"),
             NewPosts = await _db.Posts.CountAsync(p => p.Status == "Published" && p.PublishedAt >= DateTime.Now.AddDays(-7)),
             TotalRevenue = await _db.Payments.InScope(User).Where(p => !p.IsCancelled).SumAsync(p => (decimal?)p.Amount) ?? 0m,
-            TotalTrainees = await _db.Registrations.InScope(User).CountAsync(r => r.Status == "Accepted"),
+            TotalTrainees = await studentQuery.CountAsync(),
             RecentRegistrations = await _db.Registrations.InScope(User).Include(r => r.Course).OrderByDescending(r => r.RegistrationDate).Take(5).ToListAsync(),
             RecentInvoices = await _db.Invoices.InScope(User).OrderByDescending(i => i.CreatedAt).Take(5).ToListAsync()
         };

@@ -27,7 +27,7 @@ public class RegistrationInvoiceService
             return existing;
         }
 
-        if (!string.Equals(registration.Status, "Accepted", StringComparison.OrdinalIgnoreCase))
+        if (registration.Status is not (EnrollmentStatuses.Accepted or EnrollmentStatuses.PendingPayment))
             throw new InvalidOperationException("لا يمكن إنشاء فاتورة قبل قبول التسجيل.");
 
         if (registration.Course == null)
@@ -82,13 +82,20 @@ public class RegistrationInvoiceService
     /// </summary>
     private async Task<List<InvoiceItem>> BuildItemsAsync(Registration registration)
     {
+        var batchOverride = registration.Batch?.PriceOverride;
+        if (batchOverride == null && registration.BatchId is int batchId)
+            batchOverride = await _db.CourseBatches
+                .Where(b => b.BatchId == batchId)
+                .Select(b => b.PriceOverride)
+                .FirstOrDefaultAsync();
+
         var items = new List<InvoiceItem>
         {
             new()
             {
                 Kind = InvoiceItemKinds.Course,
                 Name = "رسوم الدورة",
-                Amount = registration.Course!.FinalPrice,
+                Amount = batchOverride ?? registration.Course!.FinalPrice,
                 IsOptional = false,
                 SortOrder = 0
             }

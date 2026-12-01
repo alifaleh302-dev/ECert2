@@ -97,7 +97,57 @@
                     <small class="text-muted d-block mt-2">تُضاف رسوم الشهادة فقط عند اختيارها أثناء التسجيل، ولا تُصدر الشهادة إلا بعد سداد كامل الفاتورة.</small>
                 }
                 <hr />
-                @if (Model.Status == "OpenForRegistration")
+                @{
+                    var batches = ViewBag.Batches as List<CourseBatch> ?? new List<CourseBatch>();
+                }
+                @if (batches.Any())
+                {
+                    <h6 class="mb-2"><i class="bi bi-calendar3-range"></i> الدفعات المتاحة</h6>
+                    <div class="d-grid gap-2 mb-2">
+                        @foreach (var batch in batches)
+                        {
+                            var full = batch.Capacity > 0 && batch.OccupiedSeats >= batch.Capacity;
+                            <div class="border rounded-3 p-3">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <strong>@batch.BatchCode</strong>
+                                        @if (!string.IsNullOrWhiteSpace(batch.Name))
+                                        {
+                                            <span class="text-muted small">— @batch.Name</span>
+                                        }
+                                        <div class="small text-muted">
+                                            @(batch.StartDate?.ToString("yyyy-MM-dd") ?? "—")
+                                            @if (batch.EndDate.HasValue)
+                                            {
+                                                <span>← @batch.EndDate.Value.ToString("yyyy-MM-dd")</span>
+                                            }
+                                            • @DeliveryModes.Label(batch.DeliveryMode)
+                                        </div>
+                                    </div>
+                                    @if (batch.Capacity > 0)
+                                    {
+                                        <span class="badge @(full ? "text-bg-warning" : "text-bg-success")">
+                                            @(full ? "قائمة انتظار" : $"{batch.RemainingSeats} مقعد")
+                                        </span>
+                                    }
+                                </div>
+                                @if (batch.IsAcceptingApplications)
+                                {
+                                    <a asp-controller="Registration" asp-action="Register"
+                                       asp-route-courseId="@Model.CourseId" asp-route-batchId="@batch.BatchId"
+                                       class="btn @(full ? "btn-outline-warning" : "btn-primary") btn-sm w-100 mt-2">
+                                        @(full ? "انضم لقائمة الانتظار" : "سجّل في هذه الدفعة")
+                                    </a>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2" disabled>التسجيل مغلق</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                else if (Model.Status == "OpenForRegistration")
                 {
                     <a asp-controller="Registration" asp-action="Register" asp-route-courseId="@Model.CourseId" class="btn btn-primary w-100 btn-lg">سجّل الآن</a>
                 }

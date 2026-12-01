@@ -1,0 +1,119 @@
+@model PortalEnrollmentDetail
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = Model.Course.CourseName;
+    var course = Model.Course;
+}
+
+<div class="pt-page-head">
+    <a asp-action="Courses" class="pt-row__sub d-inline-flex align-items-center gap-1 mb-2">
+        <i class="bi bi-arrow-right"></i> رجوع إلى دوراتي
+    </a>
+    <h1>@course.CourseName</h1>
+    <p>@(string.IsNullOrWhiteSpace(course.BatchCode) ? "" : $"الدفعة {course.BatchCode}")</p>
+</div>
+
+<div class="pt-two-col">
+    <div>
+        <div class="pt-card">
+            <div class="pt-card__head">
+                <h2 class="pt-card__title"><i class="bi bi-info-circle"></i> تفاصيل القيد</h2>
+                <span class="pt-chip @(course.Status == "Accepted" ? "is-success" : course.Status == "PendingPayment" ? "is-warning" : "is-muted")">@course.StatusLabel</span>
+            </div>
+            <div class="pt-row">
+                <div class="pt-row__main"><p class="pt-row__title">بداية الدفعة</p></div>
+                <span class="pt-row__sub">@(course.StartDate?.ToString("dd/MM/yyyy") ?? "غير محدد")</span>
+            </div>
+            <div class="pt-row">
+                <div class="pt-row__main"><p class="pt-row__title">نهاية الدفعة</p></div>
+                <span class="pt-row__sub">@(course.EndDate?.ToString("dd/MM/yyyy") ?? "غير محدد")</span>
+            </div>
+            <div class="pt-row">
+                <div class="pt-row__main"><p class="pt-row__title">نمط الحضور</p></div>
+                <span class="pt-row__sub">@(course.DeliveryLabel ?? "—")</span>
+            </div>
+        </div>
+
+        @if (Model.Fees.Count > 0)
+        {
+            <h2 class="pt-section-title"><i class="bi bi-list-check"></i> الرسوم</h2>
+            <div class="pt-card">
+                @foreach (var fee in Model.Fees)
+                {
+                    <div class="pt-row">
+                        <div class="pt-row__main">
+                            <p class="pt-row__title">@fee.Name</p>
+                            @if (!fee.IsSelected)
+                            {
+                                <p class="pt-row__sub">اختياري — غير مُضاف للفاتورة</p>
+                            }
+                        </div>
+                        <span class="pt-money @(fee.IsSelected ? "" : "text-muted")">@fee.Amount.ToString("N0") @Currency.Symbol</span>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (Model.Payments.Count > 0)
+        {
+            <h2 class="pt-section-title"><i class="bi bi-receipt"></i> دفعات هذه الدورة</h2>
+            <div class="pt-card">
+                @foreach (var payment in Model.Payments)
+                {
+                    <div class="pt-row">
+                        <div class="pt-row__main">
+                            <p class="pt-row__title">@payment.Method</p>
+                            <p class="pt-row__sub">@payment.Date.ToString("dd/MM/yyyy")@(string.IsNullOrWhiteSpace(payment.Reference) ? "" : $" · سند {payment.Reference}")</p>
+                        </div>
+                        <span class="pt-money is-paid">@payment.Amount.ToString("N0") @Currency.Symbol</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div>
+        <div class="pt-card">
+            <h2 class="pt-card__title mb-3"><i class="bi bi-wallet2"></i> الحساب</h2>
+            <div class="pt-row">
+                <p class="pt-row__title">إجمالي الفاتورة</p>
+                <span class="pt-money">@course.Total.ToString("N0") @Currency.Symbol</span>
+            </div>
+            <div class="pt-row">
+                <p class="pt-row__title">المدفوع</p>
+                <span class="pt-money is-paid">@course.Paid.ToString("N0") @Currency.Symbol</span>
+            </div>
+            <div class="pt-row">
+                <p class="pt-row__title">المتبقي</p>
+                <span class="pt-money @(course.Due > 0 ? "is-due" : "is-paid")">@course.Due.ToString("N0") @Currency.Symbol</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(course.InvoiceNumber))
+            {
+                <p class="pt-hint mt-3 mb-0">رقم الفاتورة: <span dir="ltr">@course.InvoiceNumber</span></p>
+            }
+        </div>
+
+        <div class="pt-card">
+            <h2 class="pt-card__title mb-3"><i class="bi bi-patch-check"></i> الشهادة</h2>
+            @if (course.CertificateValid && !string.IsNullOrWhiteSpace(course.CertificatePublicId))
+            {
+                <p class="pt-row__title mb-1">@course.CertificateNumber</p>
+                <p class="pt-row__sub mb-3">صدرت في @(course.CertificateIssueDate?.ToString("dd/MM/yyyy") ?? "—")</p>
+                <a class="pt-btn is-gold is-block" target="_blank" rel="noopener"
+                   asp-controller="Certificates" asp-action="PublicPdf"
+                   asp-route-publicId="@course.CertificatePublicId" asp-route-sig="@course.CertificateSignature">
+                    <i class="bi bi-download"></i> تحميل الشهادة PDF
+                </a>
+                <a class="pt-btn is-ghost is-block mt-2" target="_blank" rel="noopener"
+                   asp-controller="Certificates" asp-action="PublicVerify"
+                   asp-route-publicId="@course.CertificatePublicId" asp-route-sig="@course.CertificateSignature">
+                    <i class="bi bi-qr-code"></i> صفحة التحقق
+                </a>
+            }
+            else
+            {
+                <p class="pt-row__sub mb-0">تُصدر الشهادة بعد إتمام الدورة وسداد كامل الرسوم.</p>
+            }
+        </div>
+    </div>
+</div>

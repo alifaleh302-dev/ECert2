@@ -1,0 +1,95 @@
+@model List<ECert.Controllers.StudentsController.StudentListRow>
+@using ECert.Models
+@{
+    ViewData["Title"] = "الطلاب";
+    ViewData["PageIcon"] = "bi-people-fill";
+    ViewData["PageDesc"] = "سجل واحد لكل شخص، بكل طلباته وقيوده";
+    Layout = "_AdminLayout";
+
+    var search = (string?)ViewBag.Search ?? string.Empty;
+    int page = ViewBag.Page;
+    int pageSize = ViewBag.PageSize;
+    int total = ViewBag.Total;
+    var totalPages = (int)Math.Ceiling(total / (double)pageSize);
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+<form method="get" class="a-toolbar" role="search">
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
+        <div class="a-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input id="pageSearch" type="search" name="search" value="@search" class="form-control" placeholder="الاسم أو الهاتف أو رقم الطالب..." />
+        </div>
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
+        @if (!string.IsNullOrEmpty(search)) { <a asp-action="Index" class="btn btn-outline-secondary">مسح</a> }
+    </div>
+</form>
+
+<p class="text-muted small">@total طالب</p>
+
+<div class="a-card">
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>رقم الطالب</th>
+                        <th>الاسم</th>
+                        <th>الهاتف</th>
+                        <th>البريد</th>
+                        <th>القيود</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Any())
+                    {
+                        @foreach (var student in Model)
+                        {
+                            <tr>
+                                <td class="small" dir="ltr">@student.StudentNumber</td>
+                                <td><a asp-action="Details" asp-route-id="@student.StudentId" class="fw-semibold">@student.FullName</a></td>
+                                <td dir="ltr">@student.Phone</td>
+                                <td class="small" dir="ltr">@student.Email</td>
+                                <td class="small">
+                                    <span class="fw-semibold">@student.ActiveCount</span> نشط
+                                    <span class="text-muted">/ @student.EnrollmentCount إجمالي</span>
+                                </td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@StudentStatuses.Label(student.Status)</span></td>
+                                <td class="text-end">
+                                    <a asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-secondary">الملف</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="7" class="p-0">
+                            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-people", Title = "لا يوجد طلاب", Text = "يُنشَأ ملف الطالب تلقائياً عند أول طلب التحاق أو تسجيل." })" />
+                        </td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@if (totalPages > 1)
+{
+    <nav class="mt-3" aria-label="ترقيم الطلاب">
+        <ul class="pagination">
+            @for (var i = 1; i <= totalPages; i++)
+            {
+                <li class="page-item @(i == page ? "active" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-page="@i" asp-route-search="@search">@i</a>
+                </li>
+            }
+        </ul>
+    </nav>
+}

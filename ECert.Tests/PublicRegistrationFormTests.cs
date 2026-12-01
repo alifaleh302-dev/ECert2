@@ -1,5 +1,6 @@
 using System.Net;
 using ECert.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace ECert.Tests;
@@ -17,15 +18,15 @@ public class PublicRegistrationFormTests
     public PublicRegistrationFormTests(AppFixture fixture) => _fixture = fixture;
 
     [Fact]
-    public async Task Form_omits_email_heard_from_and_country_fields()
+    public async Task Form_collects_optional_email_and_fixes_country()
     {
         var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
         var client = AppClient.Create(_fixture.Factory);
 
         var html = await client.GetStringAsync($"/Registration/Register?courseId={courseId}");
 
-        // Removed fields: no country control at all, and no email / heard-from inputs.
-        Assert.DoesNotContain("name=\"Email\"", html);
+        // Email is optional and doubles as a portal sign-in; heard-from and country stay removed.
+        Assert.Contains("name=\"Email\"", html);
         Assert.DoesNotContain("name=\"HeardFrom\"", html);
         Assert.DoesNotContain("name=\"CountryId\"", html);
         Assert.DoesNotContain("id=\"countrySelect\"", html);
@@ -58,7 +59,7 @@ public class PublicRegistrationFormTests
     }
 
     [Fact]
-    public async Task Post_without_country_email_or_heardfrom_persists_registration_for_yemen()
+    public async Task Post_without_country_email_or_heardfrom_creates_a_yemeni_application()
     {
         var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
         var client = AppClient.Create(_fixture.Factory);
@@ -80,11 +81,21 @@ public class PublicRegistrationFormTests
         Assert.Contains("تم استلام طلبك", html);
 
         // The visitor never picked a country, yet the number is stored with the Yemeni dial code.
-        var registration = await _fixture.Factory.FindRegistrationByPhoneAsync("+967771234567");
-        Assert.NotNull(registration);
-        Assert.Equal("Pending", registration!.Status);
-        Assert.Null(registration.Email);
-        Assert.Null(registration.HeardFrom);
+        var student = await _fixture.Factory.WithDbAsync(db =>
+            db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == "+967771234567"));
+        Assert.NotNull(student);
+        Assert.Null(student!.Email);
+
+        var application = await _fixture.Factory.WithDbAsync(db =>
+            db.Applications.AsNoTracking().Include(a => a.Student)
+                .SingleOrDefaultAsync(a => a.Student!.Phone == "+967771234567"));
+        Assert.NotNull(application);
+        Assert.Equal(ECert.Models.ApplicationStages.Submitted, application!.Stage);
+        Assert.Equal(courseId, application.CourseId);
+        Assert.True(application.BatchId > 0);
+
+        // Public submissions no longer write directly into the enrollments table.
+        Assert.Null(await _fixture.Factory.FindRegistrationByPhoneAsync("+967771234567"));
     }
 
     [Fact]

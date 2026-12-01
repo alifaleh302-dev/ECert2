@@ -38,6 +38,12 @@ public class PublicRegistrationViewModel
     [Display(Name = "رقم الهاتف")]
     public string Phone { get; set; } = string.Empty;
 
+    /// <summary>Optional, but it is the second way to sign in to the student portal.</summary>
+    [EmailAddress(ErrorMessage = "صيغة البريد الإلكتروني غير صحيحة")]
+    [StringLength(150)]
+    [Display(Name = "البريد الإلكتروني (اختياري)")]
+    public string? Email { get; set; }
+
     [Required(ErrorMessage = "الجنس مطلوب")]
     [Display(Name = "الجنس")]
     public string? Gender { get; set; }
@@ -69,6 +75,17 @@ public class PublicRegistrationViewModel
     public string? CourseName { get; set; }
     public string? CourseNameEnglish { get; set; }
     public string? CourseNameArabic { get; set; }
+
+    /// <summary>The batch (intake) the applicant is applying to; set from the chosen card.</summary>
+    public int? BatchId { get; set; }
+    public string? BatchCode { get; set; }
+    public string? BatchName { get; set; }
+    public DateTime? BatchStartDate { get; set; }
+    public DateTime? BatchEndDate { get; set; }
+    public int? SeatsRemaining { get; set; }
+
+    /// <summary>True when the batch is full: the application is recorded on the waitlist.</summary>
+    public bool WaitlistOnly { get; set; }
 
     /// <summary>The applicant opted in to the course's certificate fee.</summary>
     [Display(Name = "أرغب في الحصول على شهادة")]

@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ECert.Data;
+using ECert.Models;
 using ECert.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -110,6 +112,22 @@ builder.Services.AddHttpClient<IWahaService, WahaService>(client => client.Timeo
 builder.Services.AddSingleton<IWhatsAppQueue, WhatsAppQueue>();
 builder.Services.AddHostedService<WhatsAppBackgroundService>();
 builder.Services.AddScoped<TurnstileService>();
+builder.Services.AddScoped<StudentDirectoryService>();
+builder.Services.AddScoped<StudentMergeService>();
+builder.Services.AddScoped<BatchCapacityService>();
+builder.Services.AddScoped<BatchReportService>();
+builder.Services.AddScoped<EnrollmentWorkflowService>();
+builder.Services.AddScoped<EnrollmentSchemaMigrationService>();
+builder.Services.AddHostedService<SeatHoldSweeperService>();
+
+// Student portal: one-time-code sign-in, its own cookie, and a mobile-ready JSON surface.
+builder.Services.AddScoped<StudentPortalSchemaMigrationService>();
+builder.Services.AddScoped<StudentPortalService>();
+builder.Services.AddScoped<StudentOtpService>();
+builder.Services.AddScoped<StudentAuthService>();
+builder.Services.AddScoped<StudentLoginService>();
+builder.Services.AddScoped<IStudentMessageSender, StudentMessageSender>();
+builder.Services.AddHttpClient("resend", client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -177,6 +195,76 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         };
     });
 
+builder.Services.AddAuthentication().AddCookie(StudentAuth.Scheme, options =>
+{
+    options.Cookie.Name = StudentAuth.CookieName;
+    options.LoginPath = StudentAuth.LoginPath;
+    options.LogoutPath = "/portal/logout";
+    options.AccessDeniedPath = StudentAuth.LoginPath;
+    options.ExpireTimeSpan = TimeSpan.FromDays(30);
+    options.SlidingExpiration = true;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.None
+        : CookieSecurePolicy.Always;
+    options.Events = new CookieAuthenticationEvents
+    {
+        // A portal cookie is valid only while the account still has a password and the password
+        // stamp in the ticket matches the database. This rejects pre-password cookies and every
+        // session issued before a password reset.
+        OnValidatePrincipal = async context =>
+        {
+            var studentId = context.Principal?.StudentId();
+            var stamp = context.Principal?.FindFirstValue(StudentAuth.PasswordStampClaim);
+            if (studentId is null || string.IsNullOrEmpty(stamp))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(StudentAuth.Scheme);
+                return;
+            }
+
+            var db = context.HttpContext.RequestServices.GetRequiredService<ECertDbContext>();
+            var student = await db.Students.AsNoTracking()
+                .Where(s => s.StudentId == studentId.Value)
+                .Select(s => new { s.PasswordHash, s.PasswordUpdatedAt, s.Status, s.MergedIntoStudentId })
+                .FirstOrDefaultAsync();
+
+            if (student is null ||
+                string.IsNullOrWhiteSpace(student.PasswordHash) ||
+                student.MergedIntoStudentId is not null ||
+                !string.Equals(student.Status, StudentStatuses.Active, StringComparison.Ordinal) ||
+                !string.Equals(stamp, StudentAuth.PasswordStamp(student.PasswordUpdatedAt), StringComparison.Ordinal))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(StudentAuth.Scheme);
+            }
+        },
+        OnRedirectToLogin = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return context.Response.WriteAsJsonAsync(new { success = false, message = "يجب تسجيل الدخول أولاً" });
+            }
+
+            context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        },
+        OnRedirectToAccessDenied = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return context.Response.WriteAsJsonAsync(new { success = false, message = "ليس لديك صلاحية الوصول" });
+            }
+
+            context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        }
+    };
+});
+
 builder.Services.AddAuthorization();
 
 // Protect anonymous, database-backed endpoints from automated abuse. The partition key is
@@ -199,6 +287,15 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("student-otp", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
@@ -311,6 +408,13 @@ using (var scope = app.Services.CreateScope())
         // loads the entity, so the table must exist before the host starts serving.
         var whatsAppSettingsMigration = scope.ServiceProvider.GetRequiredService<WhatsAppSettingsSchemaMigrationService>();
         await whatsAppSettingsMigration.EnsureAsync();
+        // Students, batches, applications and enrollment columns. Runs after the course and
+        // registration migrations because it reads their tables to backfill.
+        var enrollmentSchemaMigration = scope.ServiceProvider.GetRequiredService<EnrollmentSchemaMigrationService>();
+        await enrollmentSchemaMigration.EnsureAsync();
+        // The portal's one-time-code table; created after Students exists because it references it.
+        var studentPortalMigration = scope.ServiceProvider.GetRequiredService<StudentPortalSchemaMigrationService>();
+        await studentPortalMigration.EnsureAsync();
         DbSeeder.Seed(db, bootstrapLogger);
         DbSeeder.SeedHomepageCms(db);
         // Unique invoice numbers are a data guarantee, applied after the tables are seeded.

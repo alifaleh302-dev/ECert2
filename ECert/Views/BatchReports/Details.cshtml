@@ -1,0 +1,197 @@
+@model ECert.Models.ViewModels.BatchReportDetailViewModel
+@using ECert.Models
+@{
+    ViewData["Title"] = $"تقرير الدفعة {Model.BatchCode}";
+    ViewData["PageIcon"] = "bi-clipboard-data";
+    ViewData["PageDesc"] = Model.CourseName;
+    Layout = "_AdminLayout";
+
+    var capacityText = Model.Capacity > 0 ? Model.Capacity.ToString() : "بلا حد";
+    var availableText = Model.Available is int available ? available.ToString() : "بلا حد";
+    var occupancyText = Model.OccupancyPercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    var funnelTotal = Model.Stages.Sum(s => s.Count);
+    var registrationTotal = Model.RegistrationStatuses.Sum(s => s.Count);
+
+    decimal Pct(int part, int whole) => whole > 0 ? Math.Round(part * 100m / whole, 1) : 0m;
+    string Width(decimal pct) => pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل التقارير</a>
+        <a asp-controller="BatchesManage" asp-action="Details" asp-route-id="@Model.BatchId" class="btn btn-outline-primary">
+            <i class="bi bi-calendar3-range"></i> إدارة الدفعة
+        </a>
+        <a asp-action="Export" asp-route-id="@Model.BatchId" class="btn btn-success">
+            <i class="bi bi-file-earmark-spreadsheet"></i> تصدير CSV
+        </a>
+    </div>
+</div>
+
+<div class="a-note a-note--info mb-4">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <div>
+        <strong>@Model.BatchCode</strong>
+        @if (!string.IsNullOrWhiteSpace(Model.BatchName))
+        {
+            <span> — @Model.BatchName</span>
+        }
+        <span class="text-muted">
+            · الحالة: @BatchStatuses.Label(Model.Status)
+            · المواعيد: @(Model.StartDate?.ToString("yyyy-MM-dd") ?? "—") ← @(Model.EndDate?.ToString("yyyy-MM-dd") ?? "—")
+        </span>
+    </div>
+</div>
+
+<section class="a-kpis mb-4" aria-label="ملخص المقاعد">
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "السعة", Value = capacityText, Icon = "bi-people", Tone = "brand" })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المشغول", Value = Model.Occupied.ToString(), Icon = "bi-person-check", Tone = "info" })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المتاح", Value = availableText, Icon = "bi-person-plus", Tone = "success" })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "نسبة الإشغال", Value = $"{occupancyText}%", Icon = "bi-percent", Tone = "warning" })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المنتظرون", Value = Model.Waitlisted.ToString(), Icon = "bi-hourglass-split", Tone = "danger" })" />
+</section>
+
+<section class="a-kpis mb-4" aria-label="ملخص الفواتير">
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "إجمالي الفواتير", Value = Model.Finance.TotalInvoiced.ToString("N2"), Icon = "bi-receipt", Tone = "brand", Hint = Currency.Symbol })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المدفوع", Value = Model.Finance.Paid.ToString("N2"), Icon = "bi-cash-stack", Tone = "success", Hint = Currency.Symbol })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المتبقي", Value = Model.Finance.Remaining.ToString("N2"), Icon = "bi-exclamation-diamond", Tone = "danger", Hint = Currency.Symbol })" />
+    <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "عدد الفواتير", Value = Model.Finance.InvoiceCount.ToString(), Icon = "bi-receipt-cutoff", Tone = "neutral", Hint = $"ملغاة {Model.Finance.CancelledInvoiceCount} · مدفوعة {Model.Finance.PaidInvoiceCount}" })" />
+</section>
+
+<div class="a-grid-2 mb-4">
+    <section class="a-card">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-funnel" aria-hidden="true"></i> قمع الطلبات (@funnelTotal)</h2>
+        </div>
+        <div class="a-card__body @(Model.Stages.Any(s => s.Count > 0) ? "a-card__body--flush" : "")">
+            @if (Model.Stages.Any(s => s.Count > 0))
+            {
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead>
+                            <tr><th>المرحلة</th><th>العدد</th><th style="min-width:140px">النسبة</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var stage in Model.Stages)
+                            {
+                                var pct = Pct(stage.Count, funnelTotal);
+                                <tr>
+                                    <td>@stage.Label</td>
+                                    <td class="fw-semibold">@stage.Count</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="a-progress flex-grow-1" role="progressbar" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100">
+                                                <div class="a-progress__bar a-progress__bar--brand" style="width:@(Width(pct))%"></div>
+                                            </div>
+                                            <span class="small">@pct%</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-funnel", Title = "لا توجد طلبات", Text = "لم يتقدم أحد لهذه الدفعة بعد." })" />
+            }
+        </div>
+    </section>
+
+    <section class="a-card">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-people" aria-hidden="true"></i> توزيع حالات القيود (@registrationTotal)</h2>
+        </div>
+        <div class="a-card__body @(Model.RegistrationStatuses.Any() ? "a-card__body--flush" : "")">
+            @if (Model.RegistrationStatuses.Any())
+            {
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead>
+                            <tr><th>حالة القيد</th><th>العدد</th><th style="min-width:140px">النسبة</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var status in Model.RegistrationStatuses)
+                            {
+                                var pct = Pct(status.Count, registrationTotal);
+                                <tr>
+                                    <td>@status.Label</td>
+                                    <td class="fw-semibold">@status.Count</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="a-progress flex-grow-1" role="progressbar" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100">
+                                                <div class="a-progress__bar a-progress__bar--info" style="width:@(Width(pct))%"></div>
+                                            </div>
+                                            <span class="small">@pct%</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-people", Title = "لا توجد قيود", Text = "لا يوجد طلاب مقيدون في هذه الدفعة." })" />
+            }
+        </div>
+    </section>
+</div>
+
+<div class="a-card">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-list-check" aria-hidden="true"></i> الطلاب/القيود (@Model.Students.Count)</h2>
+    </div>
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>الطالب</th>
+                        <th>الهاتف</th>
+                        <th>حالة القيد</th>
+                        <th>الفاتورة</th>
+                        <th>المدفوع</th>
+                        <th>المتبقي</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Students.Any())
+                    {
+                        @foreach (var student in Model.Students)
+                        {
+                            <tr>
+                                <td>@student.Name</td>
+                                <td dir="ltr">@student.Phone</td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@student.RegistrationStatusLabel</span></td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(student.InvoiceNumber))
+                                    {
+                                        <span>@student.InvoiceNumber</span>
+                                        <span class="text-muted small">(@student.InvoiceStatusLabel)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td class="a-amount a-amount--in">@student.Paid.ToString("N2") @Currency.Symbol</td>
+                                <td class="a-amount @(student.Remaining > 0 ? "a-amount--out" : "")">@student.Remaining.ToString("N2") @Currency.Symbol</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="6" class="p-0">
+                                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-list-check", Title = "لا توجد قيود", Text = "لا يوجد طلاب مقيدون في هذه الدفعة." })" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -15,29 +15,47 @@ public class RegistrationController : Controller
 
     private readonly ECertDbContext _db;
     private readonly TurnstileService _turnstile;
+    private readonly EnrollmentWorkflowService _workflow;
+    private readonly BatchCapacityService _capacity;
 
-    public RegistrationController(ECertDbContext db, TurnstileService turnstile)
+    public RegistrationController(ECertDbContext db, TurnstileService turnstile,
+        EnrollmentWorkflowService workflow, BatchCapacityService capacity)
     {
         _db = db;
         _turnstile = turnstile;
+        _workflow = workflow;
+        _capacity = capacity;
     }
 
     [HttpGet]
-    public async Task<IActionResult> Register(int courseId)
+    public async Task<IActionResult> Register(int courseId, int? batchId)
     {
         var course = await _db.Courses.Include(c => c.Fees).FirstOrDefaultAsync(c => c.CourseId == courseId);
         if (course == null) return NotFound();
-        if (course.Status != "OpenForRegistration")
+
+        var batch = await ResolveOpenBatchAsync(courseId, batchId);
+        if (batch == null)
         {
             TempData["Error"] = "التسجيل غير متاح لهذه الدورة حالياً.";
             return RedirectToAction("Details", "PublicCourses", new { id = courseId });
         }
+
+        var hasSeat = await _capacity.HasCapacityAsync(batch.BatchId);
+        var occupied = await _capacity.OccupiedSeatsAsync(batch.BatchId);
+
         var vm = new PublicRegistrationViewModel
         {
             CourseId = courseId,
             CourseName = course.CourseNameArabic,
             CourseNameEnglish = course.CourseNameEnglish,
             CourseNameArabic = course.CourseNameArabic,
+            BatchId = batch.BatchId,
+            BatchCode = batch.BatchCode,
+            BatchName = batch.Name,
+            BatchStartDate = batch.StartDate,
+            BatchEndDate = batch.EndDate,
+            SeatsRemaining = batch.Capacity > 0 ? Math.Max(0, batch.Capacity - occupied) : null,
+            WaitlistOnly = !hasSeat,
             IncludeAcademicDetails = course.RequiresAcademicDetails
         };
         PopulateFeeOptions(vm, course);
@@ -53,11 +71,18 @@ public class RegistrationController : Controller
         var course = await _db.Courses.Include(c => c.Fees).FirstOrDefaultAsync(c => c.CourseId == model.CourseId);
         if (course == null) return NotFound();
 
-        if (course.Status != "OpenForRegistration")
+        var batch = await ResolveOpenBatchAsync(course.CourseId, model.BatchId);
+        if (batch == null)
         {
             TempData["Error"] = "التسجيل غير متاح لهذه الدورة حالياً.";
             return RedirectToAction("Details", "PublicCourses", new { id = model.CourseId });
         }
+
+        model.BatchId = batch.BatchId;
+        model.BatchCode = batch.BatchCode;
+        model.BatchName = batch.Name;
+        model.BatchStartDate = batch.StartDate;
+        model.BatchEndDate = batch.EndDate;
 
         if (!string.IsNullOrWhiteSpace(model.WebsiteUrl))
         {
@@ -106,16 +131,6 @@ public class RegistrationController : Controller
         }
 
         var normalizedPhone = $"{country.CountryCode}{phone}";
-        var duplicateExists = await _db.Registrations.AsNoTracking().AnyAsync(r =>
-            r.CourseId == model.CourseId &&
-            r.Phone == normalizedPhone &&
-            r.Status != "Rejected" &&
-            r.Status != "Archived");
-        if (duplicateExists)
-        {
-            ModelState.AddModelError(nameof(model.Phone), "يوجد تسجيل قائم بهذا الرقم لهذه الدورة بالفعل.");
-            return await ReturnFormAsync(model, course);
-        }
 
         var hasAnyAcademicValue = model.UniversityId.HasValue || model.CollegeId.HasValue ||
                                   model.AcademicSpecializationId.HasValue || !string.IsNullOrWhiteSpace(model.AcademicLevel);
@@ -127,39 +142,80 @@ public class RegistrationController : Controller
             if (academic == null) return await ReturnFormAsync(model, course);
         }
 
-        var requestNumber = $"REG-{DateTime.Now:yyyy}-{new Random().Next(10000, 99999)}";
-        var registration = new Registration
+        Application application;
+        try
         {
-            RequestNumber = requestNumber,
-            FullName = model.FullNameArabic!.Trim(),
-            FullNameArabic = model.FullNameArabic.Trim(),
-            FullNameEnglish = model.FullNameEnglish!.Trim(),
-            Gender = model.Gender,
-            Phone = normalizedPhone,
-            CourseId = model.CourseId,
-            Status = "Pending",
-            RegistrationDate = DateTime.Now,
-            UniversityId = academic?.University.UniversityId,
-            CollegeId = academic?.College.CollegeId,
-            AcademicSpecializationId = academic?.Specialization.AcademicSpecializationId,
-            AcademicLevel = academic?.AcademicLevel,
-            UniversityNameSnapshot = academic?.University.UniversityName,
-            CollegeNameSnapshot = academic?.College.CollegeName,
-            SpecializationNameSnapshot = academic?.Specialization.SpecializationName,
-            Fees = BuildRegistrationFees(model, course)
-        };
+            application = await _workflow.SubmitAsync(new ApplicationSubmission
+            {
+                BatchId = batch.BatchId,
+                Source = ApplicationSources.Public,
+                CertificateFeeSelected = model.WantsCertificate && course.CertificateFee != null,
+                Profile = new StudentProfile
+                {
+                    FullNameArabic = model.FullNameArabic!.Trim(),
+                    FullNameEnglish = model.FullNameEnglish!.Trim(),
+                    Gender = model.Gender,
+                    Phone = normalizedPhone,
+                    Email = string.IsNullOrWhiteSpace(model.Email) ? null : model.Email.Trim().ToLowerInvariant(),
+                    UniversityId = academic?.University.UniversityId,
+                    CollegeId = academic?.College.CollegeId,
+                    AcademicSpecializationId = academic?.Specialization.AcademicSpecializationId,
+                    AcademicLevel = academic?.AcademicLevel,
+                    UniversityNameSnapshot = academic?.University.UniversityName,
+                    CollegeNameSnapshot = academic?.College.CollegeName,
+                    SpecializationNameSnapshot = academic?.Specialization.SpecializationName
+                }
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await ReturnFormAsync(model, course);
+        }
 
-        _db.Registrations.Add(registration);
-        await _db.SaveChangesAsync();
-
-        ViewBag.RequestNumber = requestNumber;
+        ViewBag.RequestNumber = application.ApplicationNumber;
         ViewBag.FullName = model.FullNameArabic;
         ViewBag.FullNameArabic = model.FullNameArabic;
         ViewBag.FullNameEnglish = model.FullNameEnglish;
         ViewBag.CourseName = course.CourseNameArabic;
         ViewBag.CourseNameEnglish = course.CourseNameEnglish;
         ViewBag.CourseNameArabic = course.CourseNameArabic;
+        ViewBag.BatchCode = batch.BatchCode;
+        ViewBag.BatchStartDate = batch.StartDate;
+        ViewBag.Waitlisted = application.Stage == ApplicationStages.Waitlisted;
         return View("Success");
+    }
+
+    /// <summary>
+    /// The batch an applicant lands on: the one they picked, or the next open intake of the course.
+    /// A full intake still resolves (so the form can offer the waitlist) but a closed one does not.
+    /// </summary>
+    private async Task<CourseBatch?> ResolveOpenBatchAsync(int courseId, int? batchId)
+    {
+        if (batchId.HasValue)
+        {
+            var chosen = await _db.CourseBatches
+                .FirstOrDefaultAsync(b => b.BatchId == batchId.Value &&
+                                          b.CourseId == courseId &&
+                                          (b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open));
+
+            return chosen is { } batch && batch.IsAcceptingApplications ? batch : null;
+        }
+
+        var candidates = await _db.CourseBatches
+            .Where(b => b.CourseId == courseId &&
+                        (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.Published))
+            .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
+            .ThenBy(b => b.BatchId)
+            .ToListAsync();
+
+        foreach (var candidate in candidates.Where(c => c.IsAcceptingApplications))
+        {
+            if (await _capacity.HasCapacityAsync(candidate.BatchId))
+                return candidate;
+        }
+
+        return candidates.FirstOrDefault(c => c.IsAcceptingApplications);
     }
 
     private async Task<AcademicSelection?> ValidateAcademicSelectionAsync(PublicRegistrationViewModel model)
@@ -232,27 +288,6 @@ public class RegistrationController : Controller
         model.BasePrice = course.FinalPrice;
         model.CertificateFee = course.CertificateFee;
     }
-
-    private static List<RegistrationFee> BuildRegistrationFees(PublicRegistrationViewModel model, Course course)
-    {
-        var fees = new List<RegistrationFee>();
-
-        if (model.WantsCertificate && course.CertificateFee is { } certificateFee)
-            fees.Add(ToRegistrationFee(certificateFee));
-
-        return fees;
-    }
-
-    private static RegistrationFee ToRegistrationFee(CourseFee fee) => new()
-    {
-        CourseFeeId = fee.CourseFeeId,
-        Name = fee.Name,
-        FeeType = CourseFeeTypes.Certificate,
-        Description = fee.Description,
-        Amount = fee.Amount,
-        IsOptional = true,
-        IsSelected = true
-    };
 
     private async Task PopulateRegistrationFormAsync(Course course)
     {

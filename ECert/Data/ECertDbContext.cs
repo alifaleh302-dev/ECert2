@@ -21,6 +21,12 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
     public DbSet<CoursePartner> CoursePartners => Set<CoursePartner>();
     public DbSet<Registration> Registrations => Set<Registration>();
+    public DbSet<Student> Students => Set<Student>();
+    public DbSet<StudentOtpChallenge> StudentOtpChallenges => Set<StudentOtpChallenge>();
+    public DbSet<StudentRefreshToken> StudentRefreshTokens => Set<StudentRefreshToken>();
+    public DbSet<CourseBatch> CourseBatches => Set<CourseBatch>();
+    public DbSet<Application> Applications => Set<Application>();
+    public DbSet<ApplicationFee> ApplicationFees => Set<ApplicationFee>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -234,6 +240,130 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
             .HasOne(r => r.Course)
             .WithMany(c => c.Registrations)
             .HasForeignKey(r => r.CourseId);
+
+        modelBuilder.Entity<Registration>()
+            .HasOne(r => r.Student)
+            .WithMany(s => s.Enrollments)
+            .HasForeignKey(r => r.StudentId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Registration>()
+            .HasOne(r => r.Batch)
+            .WithMany(b => b.Enrollments)
+            .HasForeignKey(r => r.BatchId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Registration>()
+            .HasIndex(r => new { r.BatchId, r.Status });
+
+        // Student identity
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.University)
+            .WithMany()
+            .HasForeignKey(s => s.UniversityId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.College)
+            .WithMany()
+            .HasForeignKey(s => s.CollegeId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.AcademicSpecialization)
+            .WithMany()
+            .HasForeignKey(s => s.AcademicSpecializationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.User)
+            .WithMany()
+            .HasForeignKey(s => s.UserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Student>()
+            .HasOne(s => s.MergedInto)
+            .WithMany()
+            .HasForeignKey(s => s.MergedIntoStudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Student>().HasIndex(s => s.Phone).IsUnique();
+        modelBuilder.Entity<Student>().HasIndex(s => s.MergedIntoStudentId);
+        modelBuilder.Entity<Student>().HasIndex(s => s.StudentNumber).IsUnique();
+        modelBuilder.Entity<Student>().HasIndex(s => s.Email);
+
+        modelBuilder.Entity<StudentOtpChallenge>()
+            .HasOne(c => c.Student)
+            .WithMany()
+            .HasForeignKey(c => c.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<StudentOtpChallenge>()
+            .HasIndex(c => new { c.StudentId, c.Channel, c.CreatedAt });
+
+        modelBuilder.Entity<StudentOtpChallenge>().HasIndex(c => c.ExpiresAt);
+
+        modelBuilder.Entity<StudentRefreshToken>()
+            .HasOne(t => t.Student)
+            .WithMany(s => s.RefreshTokens)
+            .HasForeignKey(t => t.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<StudentRefreshToken>().HasIndex(t => t.TokenHash).IsUnique();
+        modelBuilder.Entity<StudentRefreshToken>().HasIndex(t => new { t.StudentId, t.ExpiresAt });
+
+        // Batches (intakes)
+        modelBuilder.Entity<CourseBatch>()
+            .HasOne(b => b.Course)
+            .WithMany(c => c.Batches)
+            .HasForeignKey(b => b.CourseId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<CourseBatch>().HasIndex(b => new { b.CourseId, b.BatchCode }).IsUnique();
+        modelBuilder.Entity<CourseBatch>().HasIndex(b => b.Status);
+
+        // Applications (intake workflow)
+        modelBuilder.Entity<Application>()
+            .HasOne(a => a.Student)
+            .WithMany(s => s.Applications)
+            .HasForeignKey(a => a.StudentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Application>()
+            .HasOne(a => a.Batch)
+            .WithMany(b => b.Applications)
+            .HasForeignKey(a => a.BatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Application>()
+            .HasOne(a => a.Course)
+            .WithMany()
+            .HasForeignKey(a => a.CourseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Application>()
+            .HasOne(a => a.Enrollment)
+            .WithOne()
+            .HasForeignKey<Application>(a => a.EnrollmentId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Application>().HasIndex(a => a.ApplicationNumber).IsUnique();
+        modelBuilder.Entity<Application>().HasIndex(a => new { a.BatchId, a.Stage });
+        modelBuilder.Entity<Application>().HasIndex(a => a.StudentId);
+
+        modelBuilder.Entity<ApplicationFee>()
+            .HasOne(f => f.Application)
+            .WithMany(a => a.Fees)
+            .HasForeignKey(f => f.ApplicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ApplicationFee>()
+            .HasOne(f => f.CourseFee)
+            .WithMany()
+            .HasForeignKey(f => f.CourseFeeId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ApplicationFee>().HasIndex(f => f.ApplicationId);
 
         modelBuilder.Entity<Registration>()
             .HasOne(r => r.University)

@@ -1,0 +1,338 @@
+# AGENTS.md — دليل الوكلاء لمستودع ECert
+
+هذا الملف ذاكرة تشغيلية للوكيل. اقرأه قبل أي تعديل، وحدّثه فقط عند تغيّر
+حقيقة معمارية أو أمر تشغيل أو قاعدة عمل. لا تنسخ README هنا.
+
+## 1. نظرة عامة
+
+- **ECert** نظام إدارة مراكز تدريب عربي بالكامل (RTL).
+- **ASP.NET Core MVC** على **.NET 10** (`net10.0`)، مع **EF Core 9** و**Pomelo.EntityFrameworkCore.MySql**.
+- **MySQL 8 / MariaDB** هي قاعدة البيانات الوحيدة المدعومة.
+- الواجهة: Razor Views + Bootstrap 5 RTL + Bootstrap Icons. الاتجاه `dir="rtl"` افتراضي.
+- المصادقة: كوكي إداري منفصل، وكوكي طالب منفصل (`StudentPortal`). لا كلمات مرور لبوابة الطالب؛ الدخول برمز OTP.
+- الإدارة المالية مبنية على دفاتر (Ledgers) قابلة للتوفيق، لا على حقول أرصدة قابلة للتعديل.
+- الشهادات والسندات لها تحقّق عام موقّع (HMAC) وQR/باركود.
+
+## 2. أوامر البناء والتشغيل والاختبار
+
+نفّذ من جذر المستودع:
+
+```bash
+# استعادة الحزم
+dotnet restore ECert.slnx
+
+# البناء
+dotnet build ECert.slnx
+
+# التشغيل المحلي (ينشئ المخطط والبيانات الأساسية عند أول إقلاع)
+dotnet run --project ECert/ECert.csproj
+
+# الاختبارات (تتطلب MySQL/MariaDB محلية)
+dotnet test ECert.slnx
+```
+
+- المشروع الرئيسي: `ECert/ECert.csproj`.
+- مشروع الاختبارات: `ECert.Tests/ECert.Tests.csproj`.
+- ملف الحل: `ECert.slnx`.
+- صحّة التطبيق: `GET /health`.
+- لا تستخدم `dotnet ef migrations` أو `dotnet ef database update`؛ المشروع لا يعتمد EF Migrations التقليدية.
+
+### متغيرات البيئة (أسماء فقط — لا تضع قيماً أو أسراراً هنا)
+
+- `ConnectionStrings__MySqlConnection` أو `DATABASE_URL` — اتصال قاعدة البيانات.
+- `CERT_HMAC_SECRET` — سر توقيع الشهادات/السندات. لا تغيّره بعد الإصدار.
+- `PUBLIC_BASE_URL` — العنوان العام لروابط التحقق وQR.
+- `ECERT_BOOTSTRAP_PASSWORD` — كلمة مرور حساب البذرة الأولية (تطوير فقط).
+- `ECERT_RESET_ADMIN_PASSWORD` — إعادة تعيين مؤقتة لكلمة مرور `admin`.
+- `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` — Cloudflare Turnstile.
+- `ASPNETCORE_ENVIRONMENT` — `Development` أو `Production`.
+- `ASPNETCORE_HTTP_PORTS` / `PORT` — منفذ الاستماع.
+- `Waha__Enabled` / `Waha__BaseUrl` / `Waha__ApiKey` / `Waha__Session` — قناة واتساب.
+- `Institution__Name` — اسم المركز على السندات.
+- اختبارات: `ECERT_TEST_MYSQL_SERVER`، `ECERT_TEST_MYSQL_PORT`، `ECERT_TEST_MYSQL_USER`، `ECERT_TEST_MYSQL_PASSWORD`.
+
+## 3. خريطة المعمارية والمجلدات
+
+```text
+ECert/
+├── Program.cs                 # DI، Middleware، إقلاع المخطط، ترتيب خدمات الترقية
+├── Controllers/               # وحدات MVC الإدارية والعامة
+│   └── Api/                   # واجهات JSON (منها بوابة الطالب)
+├── Models/                    # كيانات EF + ثوابت الحالات (EnrollmentWorkflow.cs)
+│   └── ViewModels/            # نماذج العرض
+├── Data/
+│   ├── ECertDbContext.cs      # DbSets والإعدادات والعلاقات
+│   └── DbSeeder.cs            # البيانات الأساسية (SuperAdmin، فئات، دورات، ...)
+├── Services/                  # منطق العمل، الأمان، المالية، الشهادات، ترقيات المخطط
+│   └── Excel/                 # قراءة/كتابة/تطبيع أعمدة Excel العربية
+├── Views/                     # Razor RTL
+├── wwwroot/                   # CSS/JS/الصور/المكتبات/uploads وقت التشغيل
+└── appsettings*.json          # إعدادات غير سرية؛ الأسرار عبر متغيرات البيئة
+
+ECert.Tests/                   # اختبارات تكامل حقيقية عبر WebApplicationFactory
+├── AppFixture.cs              # Fixture مشترك + AppCollection + خريطة الأقسام
+└── Infrastructure/            # TestAppFactory، AppClient، CapturingStudentMessageSender
+```
+
+### المسؤوليات
+
+- **Controllers**: استقبال HTTP، التحقق من الصلاحيات، استدعاء Services، إرجاع Views/JSON. لا تضع منطق دورة الحياة فيها.
+- **Services**: منطق العمل والمعاملات. `EnrollmentWorkflowService` هو مالك دورة القبول، و`BatchCapacityService` هو المصدر الوحيد لحساب المقاعد.
+- **Models**: الكيانات وثوابت الحالات. `EnrollmentWorkflow.cs` يحتوي `BatchStatuses` و`ApplicationStages` و`EnrollmentStatuses` و`PaymentPolicies`.
+- **Data**: `ECertDbContext` يعرّف المخطط. `DbSeeder` يزرع البيانات الأساسية دون الكتابة فوق الموجود.
+- **Views**: العرض فقط. إخفاء زر في الواجهة ليس حماية؛ الخادم يجب أن يرفض دائماً.
+
+## 4. إقلاع المخطط وترتيب الترقيات
+
+`Program.cs` هو نقطة الحقيقة لترتيب بدء التشغيل:
+
+1. `EnsureCreated()` لإنشاء المخطط فقط إذا كانت القاعدة فارغة (مع إعادة محاولة).
+2. إنشاء جدول `DataProtectionKeys`.
+3. تشغيل خدمات `*SchemaMigrationService` بترتيب صارم.
+4. `DbSeeder.Seed` ثم `DbSeeder.SeedHomepageCms`.
+5. فهارس ما بعد البذر: `InvoiceNumberIndexSchemaMigrationService` و`PerformanceIndexSchemaMigrationService`.
+
+قواعد إلزامية عند إضافة عمود أو جدول:
+
+- أضف خدمة ترقية idempotent جديدة (SQL آمن التكرار) ولا تعتمد على `EnsureCreated` لتعديل قاعدة قائمة.
+- شغّل خدمة إنشاء الأعمدة **قبل** أي خدمة أو استعلام يحمّل الكيان الذي يقرأ كل أعمدته. EF يختار كل الأعمدة، وخطأ الترتيب يظهر كـ `Unknown column ... in 'field list'`.
+- أضف الخدمة إلى DI في `Program.cs` واستدعها في الموضع الصحيح قبل `DbSeeder`.
+- الفهارس الفريدة تُضاف بعد البذر وبعد تنظيف/تضييق الأعمدة النصية.
+- `SchemaUpgradeOrderTests` يحرس هذا الترتيب؛ لا تكسره.
+
+## 5. دورة حياة الدفعة (Batch)
+
+الحالات في `BatchStatuses`:
+
+`Draft → Published → Open → InProgress → Completed` وأي حالة غير نهائية يمكن أن تنتقل إلى `Cancelled`.
+
+الانتقالات المسموحة فقط:
+
+- `Draft → Published`
+- `Draft → Cancelled`
+- `Published → Open`
+- `Published → Draft` (استثناء مقصود، وفقط إذا لم توجد طلبات أو قيود)
+- `Published → Cancelled`
+- `Open → InProgress`
+- `Open → Cancelled`
+- `InProgress → Completed`
+- `InProgress → Cancelled`
+
+- `Completed` و`Cancelled` نهائيتان؛ لا إعادة فتح ولا رجوع.
+- `BatchStatuses.CanTransition` هو الحاكم، و`BatchesManageController.ChangeStatus` يطبّقه.
+- `CourseBatch.IsAcceptingApplications` يتطلب `Published` أو `Open`، وداخل نافذة التسجيل، وغير ملغاة.
+- السعة `Capacity = 0` تعني غير محدودة. `IsFull` و`RemainingSeats` للعرض فقط؛ القرار من `BatchCapacityService`.
+
+## 6. دورة حياة الطلب (Application)
+
+الحالات في `ApplicationStages`:
+
+`Draft`, `Submitted`, `UnderReview`, `Waitlisted`, `Approved`, `Enrolled`, `Rejected`, `Withdrawn`, `Expired`, `Cancelled`.
+
+المسار الأساسي:
+
+`Submitted → UnderReview → Approved | Rejected | Waitlisted → Enrolled`
+
+- `SubmitAsync` ينشئ/يعيد استخدام `Student` ثم ينشئ طلباً. إذا كانت الدفعة ممتلئة يبدأ الطلب `Waitlisted`.
+- يمنع وجود طلب نشط مكرر لنفس الطالب ونفس الدفعة (المراحل: Submitted/UnderReview/Waitlisted/Approved/Enrolled).
+- `StartReviewAsync` مسموح من `Submitted` فقط.
+- `WaitlistAsync` مسموح من `Submitted` أو `UnderReview`.
+- `RejectAsync` مسموح من `Submitted` أو `UnderReview` أو `Waitlisted`، وممنوع إذا تحوّل الطلب إلى قيد (`EnrollmentId != null`).
+- `ApproveAsync` ينشئ `Registration` بحالة `PendingPayment` وفاتورة، ويضبط `SeatHeldUntil` حسب `CourseBatch.SeatHoldHours`.
+- `ReopenAsync` مسموح للطلبات `Rejected` أو `Expired` أو `Cancelled` فقط، ويعيدها إلى `UnderReview`، وممنوع داخل دفعة `Cancelled` أو `Completed`.
+- `ExpireOverdueHoldsAsync` ينتهي الطلبات المقبولة غير المدفوعة بعد انتهاء المهلة، ويحوّل القيد إلى `Cancelled`، ويلغي الفاتورة غير المدفوعة، ويرقّي قائمة الانتظار.
+
+## 7. دورة حياة القيد (Enrollment / Registration)
+
+الحالات في `EnrollmentStatuses`:
+
+`PendingPayment`, `Accepted`, `Suspended`, `Completed`, `Withdrawn`, `Cancelled`, `Rejected`, `Archived`.
+
+- `OccupiesSeat` = `PendingPayment` أو `Accepted` أو `Suspended`.
+- `PendingPayment`: مقعد محجوز وفاتورة صادرة، لكن التسجيل غير مؤكد.
+- `Accepted`: مقعد مؤكد نهائياً.
+- التفعيل يتم عبر `TryActivateForInvoiceAsync` بعد الدفع:
+  - سياسة `AnyPayment`: أول دفعة تكفي.
+  - سياسة `FullPayment`: يجب أن يصبح `RemainingAmount <= 0`.
+  - عند التفعيل: القيد `Accepted` والطلب `Enrolled`.
+- `CompleteBatchAsync` يحوّل القيود `Accepted` إلى `Completed` ويغلق الدفعة.
+- `WithdrawAsync` يسحب القيد والطلب المرتبط، ويحرر المقعد، ويلغي الفاتورة غير المدفوعة، ويرقّي قائمة الانتظار.
+
+## 8. السعة وقائمة الانتظار
+
+- `BatchCapacityService` هو المصدر الوحيد: `OccupiedSeatsAsync` يعد القيود التي تشغل مقعداً.
+- `HasCapacityAsync` يقارن المشغول بالسعة، والسعة صفر = غير محدودة.
+- `WaitlistCountAsync` يعد الطلبات بحالة `Waitlisted`.
+- الترقية في `PromoteWaitlistCoreAsync`:
+  - مرتبة بـ `WaitlistedAt` ثم `SubmittedAt` ثم `ApplicationId`.
+  - تستمر ما دامت هناك سعة، بحد أقصى 25 في الدفعة الواحدة.
+  - تُستدعى عند الإلغاء/الانسحاب/انتهاء المهلة/النقل، ويدوياً من `PromoteWaitlistAsync`.
+- كل قرار مقعد داخل معاملة، مع قفل صف الدفعة عبر `SELECT ... FOR UPDATE` على `CourseBatches` لمنع البيع الزائد.
+- `SeatHoldSweeperService` يعمل كل 5 دقائق لتحرير الحجوزات المنتهية.
+
+## 9. هوية الطالب والدمج
+
+- `Student` يمثل الإنسان مرة واحدة، والمفتاح هو الهاتف المطبع عبر `PhoneNumbers.Normalize` (والبريد كبديل عند غياب الهاتف).
+- `StudentDirectoryService.FindOrCreateAsync` يعيد استخدام السجل ويحدّث الحقول غير الفارغة فقط، ولا يمسح بيانات موجودة.
+- `StudentNumber` بصيغة `STU-YYYY-NNNNN`، ويُطبع على الفواتير والشهادات والبوابة.
+- `Student.MergedIntoStudentId` و`Status = Merged` يجعلان السجل القديم alias للقراءة فقط.
+- `StudentDirectoryService` يتبع سلسلة الدمج حتى 5 قفزات.
+- `StudentMergeService.MergeAsync`:
+  - ينقل القيود والطلبات إلى السجل الباقي.
+  - يملأ الحقول الناقصة من المكرر.
+  - يستهلك رموز OTP غير المستخدمة للمكرر حتى لا تفتح جلسة لهوية متقاعدة.
+  - يمنع الدمج إذا كان لكلا الهويتين طلب نشط أو قيد يشغل مقعداً في **نفس الدفعة**.
+  - يمنع الدمج في هوية مدموجة أو دمج سجل مدموج مسبقاً.
+
+## 10. بوابة الطالب: كلمة المرور وOTP
+
+- البوابة تستخدم مخطط مصادقة مستقلاً `StudentAuth.Scheme = "StudentPortal"` وكوكي `ecert_student`.
+- جلسة الطالب لا تُرضي `[Authorize]` الإداري، والعكس صحيح. الكوكي HttpOnly، SlidingExpiration، وصلاحيته 30 يوماً.
+- **الدخول اليومي**: `/portal/login` برقم الواتساب أو البريد + كلمة المرور. الهاش BCrypt فقط في `Students.PasswordHash`.
+- **أول دخول / حساب بلا كلمة مرور**: OTP إلزامي ثم تحويل إلزامي إلى `/portal/set-password`. لا يُصدر كوكي البوابة قبل ضبط كلمة المرور.
+- مسارات OTP:
+  - `/portal/otp` للتفعيل أو الدخول البديل برمز.
+  - `/portal/forgot-password` لطلب إعادة التعيين.
+  - `/portal/verify` للتحقق ثم التوجيه إلى تعيين/إعادة تعيين كلمة المرور.
+- خصائص OTP:
+  - 6 أرقام، صلاحية 5 دقائق، HMAC فقط، يُستهلك عند أول استخدام.
+  - حد أقصى 5 محاولات، و5 إرسالات لكل نافذة 15 دقيقة.
+  - رمز جديد يُبطل السابق، والمعرف غير الموجود يحصل على ticket وهمي.
+  - `StudentOtpChallenge.Purpose` يحدد: `Login` أو `Setup` أو `Reset` أو `Change`.
+- تغيير كلمة المرور من `/portal/profile` يتطلب كلمة المرور الحالية + OTP قبل الحفظ، ثم يعيد إصدار كوكي الجهاز الحالي ويبطل جلسات الأجهزة الأخرى عبر `PasswordUpdatedAt`.
+- `OnValidatePrincipal` يرفض أي كوكي بلا `PasswordStampClaim` مطابق أو لحساب بلا كلمة مرور/غير نشط/مدموج.
+- القنوات: `Email` أو `WhatsApp` عبر `IStudentMessageSender`. البريد مُفضل لتغيير كلمة المرور إن وُجد.
+- API `/api/portal/auth`: `request-code` و`verify-code` و`login` و`set-password` و`refresh` و`logout`.
+  - `refresh` يدوّر الرمز: يبطل القديم ويصدر جديداً، ويُخزن SHA-256 فقط في `StudentRefreshTokens`.
+  - صلاحية refresh token 60 يوماً. لا يصدر refresh token قبل ضبط كلمة المرور.
+- الطالب لا يرى إلا بياناته: تحقق من `StudentId` في كل استعلام بوابة.
+
+## 11. الثوابت التي يجب عدم كسرها
+
+1. **لا انتقالات عكسية**: `Completed` و`Cancelled` للدفعة نهائيتان. الاستثناء الوحيد `Published → Draft` وبشرط عدم وجود طلبات أو قيود.
+2. **إغلاق الدفعة ممنوع** إذا وُجد أي قيد `PendingPayment` أو أي طلب مفتوح (`Submitted`/`UnderReview`/`Waitlisted`/`Approved` بلا قيد أو بقيد `PendingPayment`).
+3. **إلغاء الدفعة ممنوع** إذا وُجد قيد يشغل مقعداً أو أي طلب مفتوح.
+4. **الإلغاء/الانسحاب يحرر المقعد** ويلغي الفاتورة **فقط** إذا كانت `PaidAmount == 0`. لا تُلغِ فاتورة مدفوعة؛ استخدم مسار الاسترداد/الانسحاب المناسب.
+5. **الترقية بعد تحرير المقعد** تحدث في نفس المعاملة، بعد قفل صف الدفعة، وبالترتيب الزمني لقائمة الانتظار.
+6. **الدمج ممنوع** عند تعارض طلب نشط أو مقعد مشغول في نفس الدفعة.
+7. **الطلب المقبول ليس تسجيلاً نشطاً**: يبقى `Approved` حتى يتحقق شرط الدفع، ثم `Enrolled`.
+8. **الطلب المرفوض/المنتهي/الملغى** لا يُرفض مرة أخرى ولا يُقبل مباشرة؛ أعد فتحه أولاً.
+9. **النقل بين الدفعات** مسموح داخل نفس الدورة فقط، إلى دفعة ليست `Draft`/`Cancelled`/`Completed`، وبعد فحص السعة وقفل الدفعة الهدف.
+10. **كل عملية مقعد داخل معاملة** مع قفل صف الدفعة؛ لا تعتمد على عدّ سابق خارج المعاملة.
+11. **نموذج التسجيل العام لا يملك هوية الطالب**: يملأ الحقول الفارغة فقط، ولا يستبدل الاسم أو البريد أو أي حقل هوية قائم؛ ملكية الهاتف لا تثبت ملكية البريد.
+12. **سعر الدفعة الفعّال** (`CourseBatch.PriceOverride` أو سعر الدورة) هو ما تُسعَّر به فاتورة القبول؛ لا تعِد حساب السعر من نموذج العميل.
+13. **دليل الطلاب محكوم بنطاق الدورات** في القائمة والتفاصيل والتعديل والدمج؛ لا تعرض طالباً لا يشترك مع الموظف في دورة.
+14. **إعادة التوجيه بعد POST محلية فقط**: استخدم `Url.IsLocalUrl` قبل أي `returnUrl` قادم من النموذج.
+
+## 12. الصلاحيات والأمان
+
+- الصلاحيات أكواد نصية في `AdminPermissions`، وليست أدواراً ثابتة. الدور المدمج الوحيد `SuperAdmin`.
+- عند إضافة Controller أو شاشة:
+  - أضف الصلاحية إلى `AdminPermissions.Catalog`.
+  - أضف القسم إلى `AdminPermissions.SectionAccess`.
+  - أي Controller بلا مدخل في `SectionAccess` يصبح **SuperAdmin-only** تلقائياً.
+- المستويات: `view-*` قراءة، `manage-*` كتابة، `approve-*` اعتماد. لا تخلط بينها.
+- الواجهة تخفي الأزرار غير المصرّح بها، لكن **الخادم يجب أن يرفض** كل طلب غير مصرّح به.
+- نطاق الدورات: استخدم `User.CanAccessCourse(...)` و`CourseScopeQueries` قبل أي وصول لكيان مرتبط بدورة، بما في ذلك قوائم الطلاب.
+- `Enrollments` تفتح بصلاحيات التسجيلات (`manage-registrations`/`view-registrations`) فقط؛ صلاحيات الطلبات لا تمنح سحب قيد أو نقله أو إغلاق دفعة.
+- التسجيل العام لا يحدّث هوية طالب قائم؛ راجع `StudentDirectoryService.ApplyProfile` قبل أي تغيير.
+- رمز OTP لا يوضع في عنوان البريد، والرمز المستهلك/المنتهي لا يُعاد وصفه لإعادة الإرسال.
+- تقارير الدفعات للقراءة فقط: `/BatchReports` و`/BatchReports/Details/{id}` و`/BatchReports/Export/{id}`، وتستخدم `manage-batches`/`view-batches`.
+- حافظ على `[ValidateAntiForgeryToken]` في كل POST، وعلى Rate Limiting للمسارات العامة (`public-registration`، `public-verification`، `student-otp`، `admin-login`).
+- لا تضع أسراراً في `appsettings*.json` أو في الكود أو في هذا الملف.
+- لا ترفع `.env` أو `wwwroot/uploads` أو قواعد البيانات أو النسخ الاحتياطية إلى Git.
+
+## 13. واجهة RTL
+
+- كل صفحة عربية `dir="rtl"`، وتستخدم Bootstrap 5 RTL والتخطيطات `_Layout` و`_AdminLayout`.
+- لا تفترض اتجاه LTR في CSS أو الأيقونات أو ترتيب الأعمدة أو الحشو.
+- استخدم تسميات عربية واضحة، وحافظ على المصطلحات الحالية: دفعة، طلب التحاق، قيد، مقعد، قائمة انتظار.
+- النماذج المترابطة (جامعة/كلية/تخصص) تعتمد AJAX؛ لا تغيّر عقود الحقول دون تحديث الاختبارات.
+
+## 14. أنماط الاختبار
+
+- `TestAppFactory : WebApplicationFactory<Program>` يشغّل التطبيق الحقيقي (Program، Middleware، Controllers، MySQL schema) على قاعدة مؤقتة.
+- اسم القاعدة `ecert_test_<12 hex>`، وتُنشأ ثم تُحذف عند التخلص. لا Mocks للطبقات الأساسية.
+- `AppFixture : IAsyncLifetime` يشغّل نسخة واحدة لكل collection، ويستدعي `EnsureAdminPasswordAsync`.
+- جميع اختبارات التكامل ذات قاعدة البيانات تنضم إلى `[Collection(AppCollection.Name)]` لتتشارك fixture واحداً وتتجنب تكرار الإقلاع.
+- `AppClient` يدير الكوكيز ورمز antiforgery ويعيد توجيه المتصفح. يضيف `X-Forwarded-For` عشوائياً لتجنب Rate Limit أثناء الاختبار.
+- `CapturingStudentMessageSender` يستبدل `IStudentMessageSender` فقط لالتقاط رمز OTP؛ بقية مسار الدخول (التجزئة، الصلاحية، الحدود، الكوكي) حقيقي.
+- `WithDbAsync` يفتح scope جديداً للاستعلام المباشر. استخدم `CreateCourseAsync` و`CreateInvoiceAsync` و`SeedPortalStudentAsync` بدل تكرار الإعداد.
+- **عزل البيانات**: كل اختبار ينشئ دورة/دفعة خاصة به بأسماء و`Guid` وهواتف فريدة. لا تعتمد على ترتيب الاختبارات أو على صف قابل للتعديل في البيانات المزروعة.
+- لا تحذف قاعدة الاختبار يدوياً أثناء التشغيل؛ الـ fixture يتولى التنظيف.
+
+### تشغيل الاختبارات
+
+```bash
+export ECERT_TEST_MYSQL_SERVER=127.0.0.1
+export ECERT_TEST_MYSQL_PORT=3306
+export ECERT_TEST_MYSQL_USER=<user>
+export ECERT_TEST_MYSQL_PASSWORD=<password>
+dotnet test ECert.slnx
+```
+
+- يجب أن يملك مستخدم الاختبار صلاحية إنشاء وحذف قواعد باسم `ecert_test_%`.
+- **لا تشغّل الاختبارات بالتوازي**: لا تُطلق أكثر من عملية `dotnet test` في وقت واحد، ولا تشغّل مجموعات قاعدة البيانات جنباً إلى جنب. الاختبارات تشارك خادم MySQL وتُنشئ قواعد متعددة؛ التوازي يسبب تداخلاً في الموارد وفشلاً غير حتمي.
+- شغّل المجموعة كاملة بعد أي تغيير في المخطط أو دورة الحياة أو الصلاحيات. آخر تشغيل موثق: **360 ناجحاً، 0 فاشل، 0 متجاوز**.
+- استخدم المسار الكامل لـ`dotnet` إذا لم يكن في `PATH` (مثلاً `$HOME/.dotnet/dotnet`).
+
+## 15. محاذير EF Core مع MySQL
+
+- استخدم `List<int>` مع `Contains` في استعلامات EF؛ بعض overloads الخاصة بالمصفوفات في .NET 10 لا تُترجم إلى SQL.
+- EF يختار كل الأعمدة المُعرَّفة في النموذج؛ أي عمود ناقص في قاعدة قديمة يُسقط الاستعلام. رتّب الترقيات كما في القسم 4.
+- استخدم `DATETIME(6)` و`utf8mb4` كما في خدمات الترقية الحالية.
+- لا تفترض أن `EnsureCreated` يعدّل مخططاً قائماً؛ هو ينشئ قاعدة فارغة فقط.
+- احذر من `DateTime.Now` في المقارنات الحساسة للتوقيت؛ الاختبارات تستخدم نوافذ زمنية (`InRange`) لتجنب الهشاشة.
+- عند إضافة علاقة، حدّد `DeleteBehavior` صراحةً وتأكد من عدم كسر حذف الدورة/الدفعة.
+- لا تضف `HasQueryFilter` عاماً على `Student` أو `Registration` دون مراجعة كل الاستعلامات والاختبارات.
+- المعاملات المالية يجب أن تمر عبر خدمات الدفاتر الحالية، لا عبر تحديث حقول الرصيد مباشرة.
+
+## 16. ملفات مهمة
+
+| الملف | لماذا يهم |
+|------|-----------|
+| `ECert/Program.cs` | DI، المصادقة، Rate Limiting، ترتيب إقلاع المخطط |
+| `ECert/Models/EnrollmentWorkflow.cs` | ثوابت الحالات والانتقالات |
+| `ECert/Services/EnrollmentWorkflowService.cs` | دورة القبول والمقاعد وقائمة الانتظار |
+| `ECert/Services/BatchCapacityService.cs` | المصدر الوحيد لحساب السعة |
+| `ECert/Services/StudentDirectoryService.cs` | هوية الطالب الواحدة ومطابقة الهاتف |
+| `ECert/Services/StudentMergeService.cs` | الدمج وقيود التعارض |
+| `ECert/Services/StudentOtpService.cs` | إصدار/التحقق من OTP وأغراضه |
+| `ECert/Services/StudentAuthService.cs` | كلمة المرور، رموز الإعداد، refresh tokens |
+| `ECert/Services/StudentAuth.cs` | مخطط كوكي بوابة الطالب وبصمة كلمة المرور |
+| `ECert/Services/AdminPermissions.cs` | كتالوج الصلاحيات وخريطة الأقسام |
+| `ECert/Services/EnrollmentSchemaMigrationService.cs` | إنشاء وترقية جداول الطلاب/الدفعات/الطلبات |
+| `ECert/Data/ECertDbContext.cs` | DbSets والعلاقات |
+| `ECert/Controllers/ApplicationsController.cs` | مراجعة الطلبات وقراراتها |
+| `ECert/Controllers/BatchesManageController.cs` | إدارة الدفعات وتغيير الحالة |
+| `ECert/Controllers/EnrollmentsController.cs` | الانسحاب والنقل وإغلاق الدفعة |
+| `ECert/Controllers/StudentsController.cs` | سجل الطلاب والدمج |
+| `ECert/Controllers/BatchReportsController.cs` | تقارير الدفعات وتصدير CSV |
+| `ECert/Services/BatchReportService.cs` | قمع الطلبات وملخص الفواتير وروستر الدفعة |
+| `ECert/Controllers/StudentAuthController.cs` | دخول البوابة بكلمة المرور وOTP |
+| `ECert/Controllers/Api/StudentPortalAuthApiController.cs` | دخول API وrefresh token |
+| `ECert/Models/StudentRefreshToken.cs` | refresh tokens المجزأة |
+| `ECert/Views/StudentAuth/SetPassword.cshtml` | تعيين/إعادة تعيين كلمة المرور |
+| `ECert.Tests/AppFixture.cs` | fixture المشترك وخريطة الأقسام |
+| `ECert.Tests/Infrastructure/TestAppFactory.cs` | قاعدة مؤقتة وإعداد الاختبار |
+| `ECert.Tests/Infrastructure/AppClient.cs` | عميل HTTP واعٍ للكوكيز وCSRF |
+| `ECert.Tests/EnrollmentLifecycleTests.cs` | اختبارات دورة الحياة والثوابت |
+| `ECert.Tests/EnrollmentWorkflowTests.cs` | القبول والدفع وقائمة الانتظار |
+| `ECert.Tests/StudentPortalTests.cs` | OTP وعزل بيانات الطالب |
+| `ECert.Tests/StudentPasswordAuthTests.cs` | التفعيل، كلمة المرور، الاستعادة وrefresh |
+| `ECert.Tests/BatchReportsTests.cs` | تقارير الدفعات والتصدير |
+| `ECert.Tests/SchemaUpgradeOrderTests.cs` | حارس ترتيب ترقيات المخطط |
+
+## 17. سياسة Git والتسليم
+
+- **لا ترفع إلى GitHub ولا تفتح PR قبل نجاح 100% من الاختبارات.**
+- لا تدفع مباشرة إلى `main` أو `master`. استخدم فرعاً وPR عند الطلب فقط.
+- لا تنشئ commit/branch/push من تلقاء نفسك إن لم يُطلب ذلك صراحةً.
+- لا تعِد تشغيل أو تسترجع تغييرات موجودة في شجرة عمل متسخة؛ احترم تعديلات الآخرين.
+- لا تُعدّل ملفات غير مطلوبة، ولا تُضف ملفات توثيق أو مخرجات build إلى Git.
+- عند تعديل السلوك، حدّث الاختبار المقابل وأضف حالة تغطي القاعدة الجديدة.
+- قبل التسليم تحقق من:
+  - `dotnet build ECert.slnx` ينجح.
+  - `dotnet test ECert.slnx` ينجح بالكامل.
+  - لا أسرار جديدة في الملفات.
+  - لا تغييرات غير مقصودة خارج النطاق.

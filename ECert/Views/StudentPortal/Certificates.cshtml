@@ -1,0 +1,56 @@
+@model IReadOnlyList<PortalCertificateRow>
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "شهاداتي";
+}
+
+<div class="pt-page-head">
+    <h1>شهاداتي</h1>
+    <p>حمّل نسخة PDF أو شارك رابط التحقق الرسمي.</p>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="pt-card pt-empty">
+        <div class="pt-empty__icon"><i class="bi bi-patch-check"></i></div>
+        <h3>لا توجد شهادات بعد</h3>
+        <p>تُصدر الشهادة بعد إتمام الدورة وسداد كامل الرسوم.</p>
+        <a class="pt-btn is-ghost" asp-action="Courses">عرض دوراتي</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var certificate in Model)
+        {
+            <div class="col-12 col-md-6">
+                <div class="pt-card h-100">
+                    <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                        <span class="pt-chip @(certificate.IsValid ? "is-success" : "is-danger")">@certificate.StatusLabel</span>
+                        <span class="pt-row__sub" dir="ltr">@certificate.CertificateNumber</span>
+                    </div>
+                    <h2 class="pt-card__title mb-1">@certificate.CourseName</h2>
+                    <p class="pt-row__sub mb-3">صدرت في @certificate.IssueDate.ToString("dd/MM/yyyy")</p>
+
+                    @if (certificate.IsValid)
+                    {
+                        <a class="pt-btn is-gold is-block" target="_blank" rel="noopener"
+                           asp-controller="Certificates" asp-action="PublicPdf"
+                           asp-route-publicId="@certificate.PublicId" asp-route-sig="@certificate.Signature">
+                            <i class="bi bi-download"></i> تحميل PDF
+                        </a>
+                        <a class="pt-btn is-ghost is-block mt-2" target="_blank" rel="noopener"
+                           asp-controller="Certificates" asp-action="PublicVerify"
+                           asp-route-publicId="@certificate.PublicId" asp-route-sig="@certificate.Signature">
+                            <i class="bi bi-qr-code"></i> صفحة التحقق
+                        </a>
+                    }
+                    else
+                    {
+                        <p class="pt-row__sub mb-0">هذه الشهادة غير سارية. تواصل مع الإدارة لمزيد من التفاصيل.</p>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}

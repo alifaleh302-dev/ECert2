@@ -114,6 +114,9 @@ public class Course
     public ICollection<Registration> Registrations { get; set; } = new List<Registration>();
     public ICollection<CourseInstructor> CourseInstructors { get; set; } = new List<CourseInstructor>();
 
+    /// <summary>The intakes (batches) of this course, each with its own dates, seats and roster.</summary>
+    public ICollection<CourseBatch> Batches { get; set; } = new List<CourseBatch>();
+
     /// <summary>Supporting organisations credited on this course's certificates, each with a logo and signature.</summary>
     public ICollection<CoursePartner> Partners { get; set; } = new List<CoursePartner>();
 

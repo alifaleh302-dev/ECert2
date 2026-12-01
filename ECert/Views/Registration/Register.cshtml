@@ -9,11 +9,32 @@
             <div class="card-body p-4 p-md-5">
                 <h3 class="text-center mb-2"><i class="bi bi-pencil-square"></i> التسجيل في الدورة</h3>
                 <p class="text-center text-muted mb-1"><span dir="ltr">@Model.CourseNameEnglish</span></p>
-                <p class="text-center text-muted mb-4">@Model.CourseNameArabic</p>
+                <p class="text-center text-muted mb-3">@Model.CourseNameArabic</p>
+                <div class="alert @(Model.WaitlistOnly ? "alert-warning" : "alert-info") text-center small mb-4">
+                    <strong>الدفعة: @Model.BatchCode</strong>
+                    @if (Model.BatchStartDate.HasValue)
+                    {
+                        <span> — تبدأ @Model.BatchStartDate.Value.ToString("yyyy-MM-dd")</span>
+                    }
+                    @if (Model.SeatsRemaining.HasValue)
+                    {
+                        <span class="d-block">
+                            @if (Model.WaitlistOnly)
+                            {
+                                <text>الدفعة مكتملة العدد — سيُسجَّل طلبك في قائمة الانتظار.</text>
+                            }
+                            else
+                            {
+                                <text>المقاعد المتبقية: @Model.SeatsRemaining</text>
+                            }
+                        </span>
+                    }
+                </div>
                 <div asp-validation-summary="All" class="text-danger"></div>
                 <form asp-action="Register" method="post" id="regForm" novalidate>
                     @Html.AntiForgeryToken()
                     <input type="hidden" asp-for="CourseId" />
+                    <input type="hidden" asp-for="BatchId" />
                                         <div class="mb-3">
                         <label asp-for="FullNameArabic" class="form-label"></label>
                             <input asp-for="FullNameArabic" class="form-control" placeholder="الاسم بالعربية" dir="rtl" autocomplete="name" />
@@ -47,6 +68,14 @@
                         </div>
                         <span asp-validation-for="Phone" class="text-danger"></span>
                         <small class="text-muted" id="phoneHint"></small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label"></label>
+                        <input asp-for="Email" class="form-control" type="email" dir="ltr"
+                               placeholder="name@example.com" autocomplete="email" />
+                        <span asp-validation-for="Email" class="text-danger"></span>
+                        <small class="text-muted">يمكنك لاحقًا الدخول إلى بوابة الطالب بهذا البريد أو برقم الواتساب.</small>
                     </div>
 
                     @if (courseRequiresAcademic)

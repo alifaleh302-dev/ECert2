@@ -1,0 +1,185 @@
+@model PortalDashboard
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "نظرة عامة";
+
+    string ChipClass(string status) => status switch
+    {
+        ECert.Models.EnrollmentStatuses.Accepted => "is-success",
+        ECert.Models.EnrollmentStatuses.PendingPayment => "is-warning",
+        ECert.Models.EnrollmentStatuses.Suspended => "is-danger",
+        ECert.Models.EnrollmentStatuses.Completed => "is-muted",
+        _ => "is-muted"
+    };
+}
+
+<section class="pt-hero">
+    <span class="pt-hero__eyebrow"><i class="bi bi-person-badge"></i> البطاقة الأكاديمية</span>
+    <h2>أهلًا، @Model.Profile.FullName</h2>
+    <p class="pt-hero__meta">
+        <span class="pt-hero__id">@Model.Profile.StudentNumber</span>
+        @if (!string.IsNullOrWhiteSpace(Model.Profile.University))
+        {
+            <span> · @Model.Profile.University</span>
+        }
+    </p>
+    <div class="pt-hero__stats">
+        <div class="pt-hero__stat"><span>@Model.Stats.ActiveCourses</span><small>دورة نشطة</small></div>
+        <div class="pt-hero__stat"><span>@Model.Stats.Certificates</span><small>شهادة سارية</small></div>
+        <div class="pt-hero__stat"><span>@Model.Stats.Outstanding.ToString("N0")</span><small>مستحق (@Currency.Symbol)</small></div>
+    </div>
+</section>
+
+<div class="pt-stat-grid">
+    <div class="pt-stat">
+        <div class="pt-stat__icon"><i class="bi bi-journal-bookmark"></i></div>
+        <div class="pt-stat__value">@Model.Stats.ActiveCourses</div>
+        <div class="pt-stat__label">دورات قائمة</div>
+    </div>
+    <div class="pt-stat">
+        <div class="pt-stat__icon is-gold"><i class="bi bi-patch-check"></i></div>
+        <div class="pt-stat__value">@Model.Stats.Certificates</div>
+        <div class="pt-stat__label">شهادات</div>
+    </div>
+    <div class="pt-stat">
+        <div class="pt-stat__icon"><i class="bi bi-mortarboard"></i></div>
+        <div class="pt-stat__value">@Model.Stats.CompletedCourses</div>
+        <div class="pt-stat__label">دورات مكتملة</div>
+    </div>
+    <div class="pt-stat">
+        <div class="pt-stat__icon is-gold"><i class="bi bi-wallet2"></i></div>
+        <div class="pt-stat__value">@Model.Stats.Paid.ToString("N0")</div>
+        <div class="pt-stat__label">إجمالي المدفوع (@Currency.Symbol)</div>
+    </div>
+</div>
+
+<div class="pt-two-col">
+    <div>
+        <h2 class="pt-section-title"><i class="bi bi-journal-bookmark"></i> دوراتي</h2>
+
+        @if (Model.Courses.Count == 0)
+        {
+            <div class="pt-card pt-empty">
+                <div class="pt-empty__icon"><i class="bi bi-journal-plus"></i></div>
+                <h3>لم تُسجّل في دورة بعد</h3>
+                <p>تصفّح الدورات المتاحة واختر الدفعة المناسبة لك.</p>
+                <a class="pt-btn is-primary" asp-controller="PublicCourses" asp-action="Index">استعرض الدورات</a>
+            </div>
+        }
+        else
+        {
+            foreach (var course in Model.Courses.Take(3))
+            {
+                <a class="pt-course" asp-action="Course" asp-route-id="@course.RegistrationId">
+                    <div class="pt-course__thumb">
+                        @if (!string.IsNullOrWhiteSpace(course.ImageUrl))
+                        {
+                            <img src="@course.ImageUrl" alt="@course.CourseName" loading="lazy" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-mortarboard"></i>
+                        }
+                    </div>
+                    <div class="pt-course__body">
+                        <h3 class="pt-course__title">@course.CourseName</h3>
+                        <div class="pt-course__meta">
+                            @if (!string.IsNullOrWhiteSpace(course.BatchCode))
+                            {
+                                <span><i class="bi bi-collection"></i> @course.BatchCode</span>
+                            }
+                            @if (course.StartDate is not null)
+                            {
+                                <span><i class="bi bi-calendar3"></i> @course.StartDate.Value.ToString("dd/MM/yyyy")</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(course.DeliveryLabel))
+                            {
+                                <span><i class="bi bi-geo-alt"></i> @course.DeliveryLabel</span>
+                            }
+                        </div>
+                        <div class="pt-course__foot">
+                            <span class="pt-chip @ChipClass(course.Status)">@course.StatusLabel</span>
+                            @if (course.Due > 0)
+                            {
+                                <span class="pt-money is-due">@course.Due.ToString("N0") @Currency.Symbol</span>
+                            }
+                            else
+                            {
+                                <span class="pt-money is-paid">مسددة</span>
+                            }
+                        </div>
+                    </div>
+                </a>
+            }
+
+            @* Only offer "all courses" when there are more than the three shown above. *@
+            @if (Model.Courses.Count > 3)
+            {
+                <a class="pt-btn is-ghost is-block mt-3" asp-action="Courses">عرض جميع الدورات (@Model.Courses.Count)</a>
+            }
+        }
+
+        @if (Model.Applications.Count > 0)
+        {
+            <h2 class="pt-section-title"><i class="bi bi-hourglass-split"></i> طلبات الالتحاق</h2>
+            <div class="pt-card">
+                <ul class="pt-timeline">
+                    @foreach (var application in Model.Applications.Take(4))
+                    {
+                        <li>
+                            <p class="pt-row__title">@application.CourseName</p>
+                            <p class="pt-row__sub">@application.ApplicationNumber@(string.IsNullOrWhiteSpace(application.BatchCode) ? "" : $" · {application.BatchCode}")</p>
+                            <div class="d-flex align-items-center gap-2 mt-1">
+                                <span class="pt-chip @(application.IsTerminal ? "is-muted" : "is-warning")">@application.StageLabel</span>
+                                <time>@application.SubmittedAt.ToString("dd/MM/yyyy")</time>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+
+    <div>
+        @if (Model.NextSession is not null)
+        {
+            <h2 class="pt-section-title"><i class="bi bi-calendar-event"></i> المحاضرة القادمة</h2>
+            <div class="pt-card">
+                <p class="pt-row__title mb-1">@Model.NextSession.CourseName</p>
+                <p class="pt-row__sub mb-3">
+                    @Model.NextSession.StartDate.ToString("dddd dd/MM/yyyy")
+                    @if (!string.IsNullOrWhiteSpace(Model.NextSession.DeliveryLabel))
+                    {
+                        <span> · @Model.NextSession.DeliveryLabel</span>
+                    }
+                </p>
+                @if (!string.IsNullOrWhiteSpace(Model.NextSession.BatchCode))
+                {
+                    <span class="pt-chip is-warning"><i class="bi bi-collection"></i> @Model.NextSession.BatchCode</span>
+                }
+            </div>
+        }
+
+        <h2 class="pt-section-title"><i class="bi bi-receipt"></i> أحدث المدفوعات</h2>
+        <div class="pt-card">
+            @if (Model.RecentPayments.Count == 0)
+            {
+                <p class="pt-row__sub mb-0">لا توجد مدفوعات مسجّلة حتى الآن.</p>
+            }
+            else
+            {
+                foreach (var payment in Model.RecentPayments)
+                {
+                    <div class="pt-row">
+                        <div class="pt-row__main">
+                            <p class="pt-row__title">@payment.CourseName</p>
+                            <p class="pt-row__sub">@payment.Date.ToString("dd/MM/yyyy") · @payment.Method</p>
+                        </div>
+                        <span class="pt-money is-paid">@payment.Amount.ToString("N0") @Currency.Symbol</span>
+                    </div>
+                }
+                <a class="pt-btn is-ghost is-block mt-3" asp-action="Payments">كل المدفوعات</a>
+            }
+        </div>
+    </div>
+</div>

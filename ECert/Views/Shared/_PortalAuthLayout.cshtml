@@ -1,0 +1,68 @@
+@{
+    var settings = ViewBag.SiteSettings as List<ECert.Models.SiteSetting> ?? new();
+    string Get(string key) => settings.FirstOrDefault(s => s.Key == key)?.Value ?? "";
+    var siteName = Get("SiteName");
+    if (string.IsNullOrWhiteSpace(siteName)) siteName = "منصة التدريب";
+    var logo = Get("LogoUrl");
+    var favicon = Get("FaviconUrl");
+    if (string.IsNullOrWhiteSpace(favicon)) favicon = logo;
+    var initial = siteName.Trim().Length > 0 ? siteName.Trim()[0].ToString() : "ب";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#08322c" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>@ViewData["Title"] — بوابة الطالب</title>
+    @if (!string.IsNullOrWhiteSpace(favicon))
+    {
+        <link rel="icon" href="@favicon" />
+    }
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet" />
+    <link href="~/lib/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" asp-append-version="true" />
+    <link href="~/css/portal.css" rel="stylesheet" asp-append-version="true" />
+</head>
+<body class="pt-body">
+    <div class="pt-auth">
+        <aside class="pt-auth__brand">
+            <a class="pt-brand" href="/portal">
+                <span class="pt-brand__mark">
+                    @if (!string.IsNullOrWhiteSpace(logo))
+                    {
+                        <img src="@logo" alt="@siteName" style="width:100%;height:100%;object-fit:contain;border-radius:12px" />
+                    }
+                    else
+                    {
+                        @initial
+                    }
+                </span>
+                <span class="pt-brand__text">
+                    <small>@siteName</small>
+                    <span>بوابة الطالب</span>
+                </span>
+            </a>
+
+            <h1 class="pt-auth__headline">مساحتك التعليمية<br />في مكان واحد</h1>
+            <p class="pt-auth__lead">تابع دوراتك، وراجع مدفوعاتك، وحمّل شهاداتك — بحساب موحّد وآمن عبر رقم واتساب أو بريدك الإلكتروني.</p>
+            <ul class="pt-auth__points">
+                <li><i class="bi bi-shield-check"></i><span>حساب موحّد وآمن: فعّل حسابك برمز تحقق لمرة واحدة، ثم ادخل بكلمة مرورك في أي وقت.</span></li>
+                <li><i class="bi bi-whatsapp"></i><span>يصلك الرمز على واتساب أو بريدك الإلكتروني.</span></li>
+                <li><i class="bi bi-phone"></i><span>واجهة مصممة للجوال أولاً، وتعمل على أي شاشة.</span></li>
+            </ul>
+        </aside>
+
+        <main class="pt-auth__panel">
+            <div class="pt-auth__card">
+                @RenderBody()
+            </div>
+        </main>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

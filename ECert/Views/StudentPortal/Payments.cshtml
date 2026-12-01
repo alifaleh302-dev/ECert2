@@ -1,0 +1,75 @@
+@model IReadOnlyList<PortalPaymentRow>
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "مدفوعاتي";
+    var invoices = ViewData["Invoices"] as IReadOnlyList<PortalInvoiceRow> ?? Array.Empty<PortalInvoiceRow>();
+}
+
+<div class="pt-page-head">
+    <h1>مدفوعاتي</h1>
+    <p>فواتيرك وأرصدة كل دورة، مع سجل الدفعات المسجلة.</p>
+</div>
+
+<h2 class="pt-section-title"><i class="bi bi-file-earmark-text"></i> الفواتير</h2>
+@if (invoices.Count == 0)
+{
+    <div class="pt-card"><p class="pt-row__sub mb-0">لا توجد فواتير مرتبطة بحسابك.</p></div>
+}
+else
+{
+    <div class="pt-card">
+        @foreach (var invoice in invoices)
+        {
+            <div class="pt-row">
+                <div class="pt-row__main">
+                    <p class="pt-row__title">@invoice.CourseName</p>
+                    <p class="pt-row__sub">
+                        فاتورة <span dir="ltr">@invoice.InvoiceNumber</span>
+                        @if (invoice.DueDate.HasValue)
+                        {
+                            <span> · استحقاق @invoice.DueDate.Value.ToString("dd/MM/yyyy")</span>
+                        }
+                    </p>
+                </div>
+                <div class="text-end">
+                    <span class="pt-chip @(invoice.IsPaid ? "is-success" : invoice.Paid > 0 ? "is-warning" : "is-danger")">@invoice.StatusLabel</span>
+                    <p class="pt-money @(invoice.Due > 0 ? "is-due" : "is-paid") mb-0 mt-1">
+                        @invoice.Due.ToString("N0") @Currency.Symbol
+                    </p>
+                    <p class="pt-row__sub mb-0">من أصل @invoice.Total.ToString("N0")</p>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<h2 class="pt-section-title"><i class="bi bi-receipt"></i> سجل الدفعات</h2>
+@if (Model.Count == 0)
+{
+    <div class="pt-card pt-empty">
+        <div class="pt-empty__icon"><i class="bi bi-wallet2"></i></div>
+        <h3>لا توجد دفعات مسجّلة</h3>
+        <p>ستظهر هنا كل دفعة بعد تسجيلها من قبل الإدارة.</p>
+    </div>
+}
+else
+{
+    <div class="pt-card">
+        @foreach (var payment in Model)
+        {
+            <div class="pt-row">
+                <div class="pt-row__main">
+                    <p class="pt-row__title">@payment.CourseName</p>
+                    <p class="pt-row__sub">
+                        @payment.Date.ToString("dd/MM/yyyy") · @payment.Method
+                        @if (!string.IsNullOrWhiteSpace(payment.Reference))
+                        {
+                            <span> · سند <span dir="ltr">@payment.Reference</span></span>
+                        }
+                    </p>
+                </div>
+                <span class="pt-money is-paid">@payment.Amount.ToString("N0") @Currency.Symbol</span>
+            </div>
+        }
+    </div>
+}

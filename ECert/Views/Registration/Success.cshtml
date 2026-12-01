@@ -1,21 +1,38 @@
 @{
     ViewData["Title"] = "تم التسجيل بنجاح";
+    var waitlisted = ViewBag.Waitlisted is bool w && w;
 }
 <div class="row justify-content-center">
     <div class="col-md-7">
         <div class="card shadow-sm border-0 text-center">
             <div class="card-body p-5">
-                <i class="bi bi-check-circle-fill text-success" style="font-size: 5rem;"></i>
-                <h3 class="text-success mt-3">تم استلام طلبك بنجاح!</h3>
+                <i class="bi @(waitlisted ? "bi-hourglass-split text-warning" : "bi-check-circle-fill text-success")" style="font-size: 5rem;"></i>
+                <h3 class="@(waitlisted ? "text-warning" : "text-success") mt-3">
+                    @(waitlisted ? "تم إدراجك في قائمة الانتظار" : "تم استلام طلبك بنجاح!")
+                </h3>
                 <p class="lead mt-3">
-                    شكراً <strong>@ViewBag.FullNameArabic</strong> / <strong dir="ltr">@ViewBag.FullNameEnglish</strong>! تم استلام طلب تسجيلك في دورة <strong dir="ltr">@ViewBag.CourseNameEnglish</strong> / <strong>@ViewBag.CourseNameArabic</strong>.
+                    شكراً <strong>@ViewBag.FullNameArabic</strong> / <strong dir="ltr">@ViewBag.FullNameEnglish</strong>! تم استلام طلبك في دورة <strong dir="ltr">@ViewBag.CourseNameEnglish</strong> / <strong>@ViewBag.CourseNameArabic</strong>.
                 </p>
-                <p>ستتم مراجعة طلبك وسيتم إبلاغك بقبوله عبر رسالة نصية على هاتفك.</p>
+                @if (!string.IsNullOrEmpty(ViewBag.BatchCode as string))
+                {
+                    <p class="mb-1"><strong>الدفعة:</strong> @ViewBag.BatchCode</p>
+                }
+                @if (waitlisted)
+                {
+                    <p class="text-muted">الدفعة مكتملة العدد حالياً. سنتواصل معك فور توفر مقعد شاغر.</p>
+                }
+                else
+                {
+                    <p>ستتم مراجعة طلبك وسيتم إبلاغك بالقرار عبر رسالة نصية على هاتفك. عند القبول يصلك رابط دفع الفاتورة لحجز مقعدك.</p>
+                }
                 <div class="alert alert-info mt-4">
                     <h5>رقم طلبك للتتبع:</h5>
                     <h3 class="fw-bold text-primary">@ViewBag.RequestNumber</h3>
                 </div>
-                <a asp-controller="PublicCourses" asp-action="Index" class="btn btn-outline-primary mt-3">تصفح دورات أخرى</a>
+                <div class="d-flex flex-wrap gap-2 justify-content-center mt-3">
+                    <a asp-controller="StudentAuth" asp-action="Login" class="btn btn-primary">الدخول إلى بوابة الطالب</a>
+                    <a asp-controller="PublicCourses" asp-action="Index" class="btn btn-outline-primary">تصفح دورات أخرى</a>
+                </div>
             </div>
         </div>
     </div>

@@ -1,0 +1,219 @@
+@model ECert.Models.Student
+@using ECert.Models
+@{
+    ViewData["Title"] = "ملف الطالب";
+    ViewData["PageIcon"] = "bi-person-vcard";
+    ViewData["PageDesc"] = Model.StudentNumber;
+    ViewData["BreadcrumbParent"] = "الطلاب";
+    ViewData["BreadcrumbParentController"] = "Students";
+    Layout = "_AdminLayout";
+
+    bool canManage = ViewBag.CanManage is bool cm && cm;
+    var enrollments = Model.Enrollments.OrderByDescending(r => r.RegistrationDate).ToList();
+    var applications = Model.Applications.OrderByDescending(a => a.SubmittedAt).ToList();
+    var mergedDuplicates = ViewBag.MergedDuplicates as List<Student> ?? new();
+    var isMerged = Model.Status == StudentStatuses.Merged;
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل الطلاب</a>
+        @if (canManage && !isMerged)
+        {
+            <a asp-action="Edit" asp-route-id="@Model.StudentId" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل البيانات</a>
+            <a asp-action="Merge" asp-route-id="@Model.StudentId" class="btn btn-outline-danger"><i class="bi bi-people"></i> دمج هوية مكررة</a>
+        }
+    </div>
+</div>
+
+@if (isMerged)
+{
+    <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2" role="alert">
+        <i class="bi bi-signpost-split" aria-hidden="true"></i>
+        <span>هذا الملف مدموج في هوية أخرى ولا يمكن تسجيل الدخول به أو تعديله.</span>
+        @if (Model.MergedInto != null)
+        {
+            <a asp-action="Details" asp-route-id="@Model.MergedInto.StudentId" class="fw-semibold">
+                الانتقال إلى @Model.MergedInto.FullName (@Model.MergedInto.StudentNumber)
+            </a>
+        }
+        @if (Model.MergedAt.HasValue)
+        {
+            <span class="text-muted small">@Model.MergedAt.Value.ToString("yyyy-MM-dd HH:mm")</span>
+        }
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-person" aria-hidden="true"></i> الهوية</h2>
+            </div>
+            <div class="a-card__body">
+                <div class="mb-2">
+                    <div class="text-muted small">الاسم</div>
+                    <div class="fw-semibold">@Model.FullName</div>
+                    <div class="text-muted small" dir="ltr">@Model.StudentNumber</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">الهاتف</div>
+                    <div dir="ltr">@Model.Phone</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">البريد</div>
+                    <div dir="ltr">@(Model.Email ?? "—")</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">الجنس</div>
+                    <div>@(Model.Gender == "Male" ? "ذكر" : Model.Gender == "Female" ? "أنثى" : "—")</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">البيانات الأكاديمية</div>
+                    <div>@(Model.UniversityNameSnapshot ?? Model.University?.UniversityName ?? "—")</div>
+                    <div class="text-muted small">@(Model.CollegeNameSnapshot ?? Model.College?.CollegeName ?? "") @(Model.SpecializationNameSnapshot ?? Model.AcademicSpecialization?.SpecializationName ?? "")</div>
+                    <div class="text-muted small">@Model.AcademicLevel</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">الحالة</div>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis">@StudentStatuses.Label(Model.Status)</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.Notes))
+                {
+                    <div class="mb-0">
+                        <div class="text-muted small">ملاحظات</div>
+                        <div>@Model.Notes</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="a-card mb-3">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-journal-check" aria-hidden="true"></i> القيود (@enrollments.Count)</h2>
+            </div>
+            <div class="a-card__body a-card__body--flush">
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead>
+                            <tr><th>الدورة</th><th>الدفعة</th><th>الحالة</th><th>الفاتورة</th><th>الشهادة</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @if (enrollments.Any())
+                            {
+                                @foreach (var enrollment in enrollments)
+                                {
+                                    <tr>
+                                        <td>@enrollment.Course?.CourseNameArabic</td>
+                                        <td class="small">@(enrollment.Batch?.BatchCode ?? "—")</td>
+                                        <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@EnrollmentStatuses.Label(enrollment.Status)</span></td>
+                                        <td class="small">
+                                            @if (enrollment.Invoice != null)
+                                            {
+                                                <a asp-controller="Invoices" asp-action="Details" asp-route-id="@enrollment.Invoice.InvoiceId">@enrollment.Invoice.InvoiceNumber</a>
+                                            }
+                                            else { <span class="text-muted">—</span> }
+                                        </td>
+                                        <td class="small">
+                                            @if (enrollment.Certificate != null)
+                                            {
+                                                <span class="badge bg-success-subtle text-success-emphasis">صادرة</span>
+                                            }
+                                            else { <span class="text-muted">—</span> }
+                                        </td>
+                                        <td class="text-end">
+                                            <a asp-controller="Registrations" asp-action="Details" asp-route-id="@enrollment.RegistrationId" class="btn btn-sm btn-outline-secondary">تفاصيل</a>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr><td colspan="6" class="p-0">
+                                    <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-journal-x", Title = "لا توجد قيود", Text = "لم يُسجَّل الطالب في أي دفعة بعد." })" />
+                                </td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-inbox" aria-hidden="true"></i> الطلبات (@applications.Count)</h2>
+            </div>
+            <div class="a-card__body a-card__body--flush">
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead>
+                            <tr><th>الطلب</th><th>الدفعة</th><th>المرحلة</th><th>التقديم</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @if (applications.Any())
+                            {
+                                @foreach (var application in applications)
+                                {
+                                    <tr>
+                                        <td class="small">@application.ApplicationNumber</td>
+                                        <td class="small">@(application.Batch?.BatchCode ?? "—") — @application.Course?.CourseNameArabic</td>
+                                        <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@ApplicationStages.Label(application.Stage)</span></td>
+                                        <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd")</td>
+                                        <td class="text-end">
+                                            <a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr><td colspan="5" class="p-0">
+                                    <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-inbox", Title = "لا توجد طلبات" })" />
+                                </td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (mergedDuplicates.Any())
+{
+    <div class="a-card mt-3">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-diagram-3" aria-hidden="true"></i> هويات دُمجت في هذا الملف (@mergedDuplicates.Count)</h2>
+        </div>
+        <div class="a-card__body a-card__body--flush">
+            <div class="a-table-wrap">
+                <table class="table a-table align-middle mb-0">
+                    <thead>
+                        <tr><th>الطالب</th><th>الهاتف / البريد</th><th>تاريخ الدمج</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var duplicate in mergedDuplicates)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@duplicate.FullName</div>
+                                    <div class="text-muted small" dir="ltr">@duplicate.StudentNumber</div>
+                                </td>
+                                <td class="small">
+                                    <div dir="ltr">@duplicate.Phone</div>
+                                    <div class="text-muted" dir="ltr">@(duplicate.Email ?? "—")</div>
+                                </td>
+                                <td class="small">@(duplicate.MergedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
+                                <td class="text-end">
+                                    <a asp-action="Details" asp-route-id="@duplicate.StudentId" class="btn btn-sm btn-outline-secondary">عرض السجل</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}

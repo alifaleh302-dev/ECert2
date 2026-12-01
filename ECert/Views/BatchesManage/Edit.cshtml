@@ -1,0 +1,19 @@
+@model ECert.Models.CourseBatch
+@{
+    ViewData["Title"] = "تعديل الدفعة";
+    ViewData["PageIcon"] = "bi-pencil-square";
+    ViewData["PageDesc"] = Model.BatchCode;
+    Layout = "_AdminLayout";
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Details" asp-route-id="@Model.BatchId" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للدفعة</a>
+    </div>
+</div>
+
+<div class="a-card">
+    <div class="a-card__body">
+        <partial name="_Form" model="Model" />
+    </div>
+</div>

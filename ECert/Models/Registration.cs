@@ -66,10 +66,28 @@ public class Registration
     public int CourseId { get; set; }
     public Course? Course { get; set; }
 
-    [Display(Name = "حالة الطلب")]
+    /// <summary>The person this enrollment belongs to. Nullable only for pre-migration rows.</summary>
+    public int? StudentId { get; set; }
+    public Student? Student { get; set; }
+
+    /// <summary>The batch (intake) this enrollment belongs to. Nullable only for pre-migration rows.</summary>
+    public int? BatchId { get; set; }
+    public CourseBatch? Batch { get; set; }
+
+    [Display(Name = "حالة القيد")]
     [StringLength(40)]
     public string Status { get; set; } = "Pending";
-    // Pending, Accepted, Rejected, Archived
+    // PendingPayment, Accepted, Suspended, Completed, Withdrawn, Rejected, Archived
+
+    [Display(Name = "تاريخ الإتمام")]
+    public DateTime? CompletedAt { get; set; }
+
+    [Display(Name = "تاريخ الانسحاب")]
+    public DateTime? WithdrawnAt { get; set; }
+
+    [StringLength(500)]
+    [Display(Name = "سبب الانسحاب")]
+    public string? WithdrawalReason { get; set; }
 
     [Display(Name = "تاريخ التسجيل")]
     public DateTime RegistrationDate { get; set; } = DateTime.Now;
@@ -112,4 +130,6 @@ public class Registration
 
     public Invoice? Invoice { get; set; }
     public Certificate? Certificate { get; set; }
+
+    public string StatusLabel => EnrollmentStatuses.Label(Status);
 }
