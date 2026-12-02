@@ -505,7 +505,7 @@ main { flex: 1; }
 .table td { vertical-align: middle; }
 
 /* ===== NAVBAR ===== */
-.navbar { backdrop-filter: blur(12px); transition: box-shadow 0.3s ease; }
+.navbar { transition: box-shadow 0.3s ease; }
 .navbar.navbar-scrolled { box-shadow: 0 4px 20px rgba(0,0,0,0.25); }
 .navbar-brand {
     max-width: 78vw;
@@ -973,7 +973,7 @@ main { flex: 1; }
 }
 .site-footer__back i { color: var(--accent-light); }
 
-@media (max-width: 991.98px) {
+@media (max-width: 767.98px) {
     .site-navbar { padding-block: 0.45rem; }
     .site-navbar__inner { min-height: 52px; }
     .site-navbar__toggler {
@@ -1029,4 +1029,217 @@ main { flex: 1; }
     .site-navbar__portal,
     .site-footer__links a,
     .site-footer__links a i { transition: none; }
+}
+
+/* =====================================================================
+   PUBLIC SHELL + PWA
+   Solid, high-contrast public header, app-mode top bar, responsive footer
+   grid, mobile bottom navigation and install prompt.
+   ===================================================================== */
+html, body.site-body { max-width: 100%; }
+body.site-body { overflow-x: clip; }
+
+.site-navbar {
+    background: var(--navbar-color, #0f172a);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding-top: calc(0.5rem + env(safe-area-inset-top));
+}
+.site-navbar > .site-navbar__inner { max-width: 100%; }
+
+/* Compact account/portal action for the phone header and standalone app mode. */
+.site-navbar__app-action {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    margin-inline-start: auto;
+    min-height: 42px;
+    padding: 0.5rem 0.95rem;
+    border-radius: 999px;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.85rem;
+    font-weight: 800;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 10px 24px -16px rgba(2, 6, 23, 0.9);
+}
+.site-navbar__app-action i { color: var(--primary); font-size: 1.05rem; }
+.site-navbar__app-action:hover,
+.site-navbar__app-action:focus-visible { color: #0f172a; background: var(--primary-50); }
+
+/* Keep the portal pill prominent and readable on the solid header */
+.site-navbar__portal { background: #fff; color: #0f172a; font-weight: 800; }
+.site-navbar__portal:hover,
+.site-navbar__portal:focus-visible { color: #0f172a; }
+
+/* Phones use the fixed bottom navigation instead of the collapsible menu. */
+@media (max-width: 767.98px) {
+    .site-navbar__toggler,
+    .site-navbar__menu { display: none !important; }
+    .site-navbar__app-action { display: inline-flex; }
+    .site-navbar > .site-navbar__inner { flex-wrap: nowrap; gap: 0.65rem; }
+    .site-navbar .navbar-brand { max-width: 62vw; }
+}
+
+/* Clean mobile drawer: solid surface, no translucency */
+@media (max-width: 767.98px) {
+    .site-navbar__menu {
+        background: #0b1220;
+        box-shadow: 0 26px 42px -30px rgba(2, 6, 23, 0.95);
+    }
+}
+
+/* Standalone / installed app: compact top bar, no marketing or staff links */
+html.is-standalone .site-navbar__toggler,
+html.is-standalone .site-navbar__menu { display: none !important; }
+html.is-standalone .site-navbar__app-action { display: inline-flex; }
+html.is-standalone .site-navbar > .site-navbar__inner { flex-wrap: nowrap; }
+html.is-standalone .navbar-brand { max-width: 62vw; }
+
+@media (display-mode: standalone) {
+    .site-navbar__toggler,
+    .site-navbar__menu { display: none !important; }
+    .site-navbar__app-action { display: inline-flex; }
+    .site-navbar > .site-navbar__inner { flex-wrap: nowrap; }
+    .navbar-brand { max-width: 62vw; }
+}
+
+/* --- Footer: coherent responsive grid --- */
+.site-footer__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) repeat(auto-fit, minmax(150px, 1fr));
+    gap: clamp(1.6rem, 4vw, 3.2rem);
+    align-items: start;
+}
+.site-footer__column { min-width: 0; }
+.site-footer__brand { min-width: 0; }
+.site-footer__brand p { max-width: 46ch; }
+.site-footer__contact span { overflow-wrap: anywhere; }
+
+@media (max-width: 767.98px) {
+    .site-footer__grid { grid-template-columns: 1fr 1fr; }
+    .site-footer__brand { grid-column: 1 / -1; }
+}
+@media (max-width: 479.98px) {
+    .site-footer__grid { grid-template-columns: 1fr; }
+}
+
+/* Hide the marketing footer inside the installed app */
+html.is-standalone .site-footer { display: none !important; }
+@media (display-mode: standalone) {
+    .site-footer { display: none !important; }
+}
+
+/* --- Public mobile bottom navigation --- */
+.public-bottom-nav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 950;
+    display: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: #0f172a;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 -12px 30px -20px rgba(2, 6, 23, 0.9);
+    -webkit-tap-highlight-color: transparent;
+}
+.public-bottom-nav__link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 6px 4px;
+    border-radius: 12px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s ease, background 0.2s ease;
+}
+.public-bottom-nav__link i { font-size: 20px; line-height: 1; }
+.public-bottom-nav__link:hover,
+.public-bottom-nav__link:focus-visible { color: #fff; }
+.public-bottom-nav__link.is-active { color: #fff; background: rgba(255, 255, 255, 0.12); }
+
+@media (max-width: 767.98px) {
+    .public-bottom-nav { display: grid; }
+    body.site-body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
+
+/* --- Install banner / iOS hint --- */
+.pwa-install {
+    position: fixed;
+    inset-inline: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    z-index: 960;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 460px;
+    margin-inline: auto;
+    padding: 10px 12px;
+    background: #fff;
+    color: #0f172a;
+    border: 1px solid var(--gray-200, #e5e7eb);
+    border-radius: 16px;
+    box-shadow: 0 18px 40px -18px rgba(2, 6, 23, 0.35);
+}
+.pwa-install[hidden] { display: none !important; }
+.pwa-install__icon {
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--primary-50, #eff6ff);
+    color: var(--primary, #2563eb);
+    font-size: 1.1rem;
+}
+.pwa-install__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.pwa-install__text strong { font-size: 0.9rem; font-weight: 800; }
+.pwa-install__text span { font-size: 0.76rem; color: var(--gray-500, #6b7280); line-height: 1.5; }
+.pwa-install__action {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0.5rem 0.95rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--primary, #2563eb);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.pwa-install__action:hover { background: var(--primary-dark, #1d4ed8); }
+.pwa-install__action[hidden] { display: none !important; }
+.pwa-install__close {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--gray-100, #f3f4f6);
+    color: var(--gray-500, #6b7280);
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.pwa-install__close:hover { background: var(--gray-200, #e5e7eb); color: #111827; }
+
+@media (max-width: 767.98px) {
+    .pwa-install { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+
+/* Never show install UI in the installed app */
+html.is-standalone .pwa-install { display: none !important; }
+@media (display-mode: standalone) {
+    .pwa-install { display: none !important; }
 }

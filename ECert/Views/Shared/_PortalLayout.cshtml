@@ -12,17 +12,33 @@
     var studentNumber = User.FindFirst(ECert.Services.StudentAuth.StudentNumberClaim)?.Value ?? "";
     var avatarInitial = displayName.Trim().Length > 0 ? displayName.Trim()[0].ToString() : "ط";
 
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
-    bool IsActive(params string[] actions) => actions.Contains(action);
+    bool IsActive(string controller, params string[] actions)
+        => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+           && (actions.Length == 0 || actions.Contains(action));
 
-    var tabs = new (string Action, string Controller, string Label, string Icon)[]
+    // Desktop keeps the full set; the mobile app bar exposes the four primary destinations.
+    // Profile lives in the top bar on mobile, so it is intentionally absent from the bottom bar.
+    var desktopTabs = new (string Controller, string Action, string Label, string Icon)[]
     {
-        ("Index", "StudentPortal", "نظرة عامة", "bi-grid-1x2"),
-        ("Courses", "StudentPortal", "دوراتي", "bi-journal-bookmark"),
-        ("Certificates", "StudentPortal", "شهاداتي", "bi-patch-check"),
-        ("Payments", "StudentPortal", "مدفوعاتي", "bi-wallet2"),
-        ("Profile", "StudentPortal", "ملفي", "bi-person")
+        ("StudentPortal", "Index", "نظرة عامة", "bi-grid-1x2"),
+        ("StudentPortal", "Courses", "دوراتي", "bi-journal-bookmark"),
+        ("StudentPortal", "Certificates", "شهاداتي", "bi-patch-check"),
+        ("StudentPortal", "Payments", "مدفوعاتي", "bi-wallet2"),
+        ("StudentPortal", "Profile", "ملفي", "bi-person")
     };
+    var mobileTabs = new (string Controller, string Action, string Label, string Icon)[]
+    {
+        ("StudentPortal", "Index", "نظرة عامة", "bi-grid-1x2"),
+        ("StudentPortal", "Courses", "دوراتي", "bi-journal-bookmark"),
+        ("StudentPortal", "Certificates", "شهاداتي", "bi-patch-check"),
+        ("StudentPortal", "Payments", "مدفوعاتي", "bi-wallet2")
+    };
+    bool TabActive(string controller, string tabAction)
+        => tabAction == "Courses" && controller == "StudentPortal"
+            ? IsActive("StudentPortal", "Courses", "Course")
+            : IsActive(controller, tabAction);
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -31,6 +47,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#08322c" />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="~/icons/student/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="~/icons/student/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="~/icons/student/icon-512.png" />
+    <script>
+        // Runs before paint so the portal shell renders as an app bar without a flash.
+        (function () {
+            try {
+                var standalone = false;
+                try { standalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); } catch (e) { standalone = false; }
+                if (!standalone) { try { standalone = !!(window.navigator && window.navigator.standalone === true); } catch (e) { standalone = false; } }
+                if (standalone) { document.documentElement.classList.add('is-standalone'); }
+            } catch (e) { }
+        })();
+    </script>
     <title>@ViewData["Title"] — بوابة الطالب</title>
     @if (!string.IsNullOrWhiteSpace(favicon))
     {
@@ -65,29 +96,25 @@
 
             <span class="pt-topbar__spacer"></span>
 
-            <span class="pt-user">
-                <span class="pt-user__avatar">@avatarInitial</span>
-                <span class="d-none d-sm-flex flex-column">
+            <a class="pt-user" asp-controller="StudentPortal" asp-action="Profile"
+               title="فتح الملف الشخصي" aria-label="ملفي — فتح الملف الشخصي">
+                <span class="pt-user__avatar" aria-hidden="true">@avatarInitial</span>
+                <span class="pt-user__label d-sm-none">ملفي</span>
+                <span class="pt-user__meta d-none d-sm-flex flex-column">
                     <span class="pt-user__name">@displayName</span>
                     <span class="pt-user__id">@studentNumber</span>
                 </span>
-            </span>
-
-            <form asp-controller="StudentAuth" asp-action="Logout" method="post" class="m-0">
-                <button type="submit" class="pt-icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
-                    <i class="bi bi-box-arrow-left"></i>
-                </button>
-            </form>
+                <i class="bi bi-chevron-left pt-user__chevron d-none d-sm-inline" aria-hidden="true"></i>
+            </a>
         </div>
     </header>
 
     <nav class="pt-tabs" aria-label="أقسام البوابة">
-        @foreach (var tab in tabs)
+        @foreach (var tab in desktopTabs)
         {
-            var active = IsActive(tab.Action) ||
-                         (tab.Action == "Courses" && IsActive("Course"));
-            <a class="@(active ? "is-active" : "")" asp-controller="@tab.Controller" asp-action="@tab.Action">
-                <i class="bi @tab.Icon"></i> @tab.Label
+            var active = TabActive(tab.Controller, tab.Action);
+            <a class="@(active ? "is-active" : "")" asp-controller="@tab.Controller" asp-action="@tab.Action" aria-current="@(active ? "page" : "false")">
+                <i class="bi @tab.Icon" aria-hidden="true"></i> @tab.Label
             </a>
         }
     </nav>
@@ -98,18 +125,28 @@
     </main>
 
     <nav class="pt-bottom-nav" aria-label="التنقل السريع">
-        @foreach (var tab in tabs)
+        @foreach (var tab in mobileTabs)
         {
-            var active = IsActive(tab.Action) ||
-                         (tab.Action == "Courses" && IsActive("Course"));
-            <a class="@(active ? "is-active" : "")" asp-controller="@tab.Controller" asp-action="@tab.Action">
-                <i class="bi @tab.Icon"></i>
+            var active = TabActive(tab.Controller, tab.Action);
+            <a class="@(active ? "is-active" : "")" asp-controller="@tab.Controller" asp-action="@tab.Action" aria-current="@(active ? "page" : "false")">
+                <i class="bi @tab.Icon" aria-hidden="true"></i>
                 <span>@tab.Label</span>
             </a>
         }
     </nav>
 
+    <div id="pwaInstall" class="pwa-install" hidden role="region" aria-label="تثبيت التطبيق">
+        <span class="pwa-install__icon" aria-hidden="true"><i class="bi bi-phone"></i></span>
+        <div class="pwa-install__text">
+            <strong>ثبّت بوابة الطالب</strong>
+            <span id="pwaInstallHint">أضف التطبيق إلى شاشتك الرئيسية للوصول السريع.</span>
+        </div>
+        <button type="button" class="pwa-install__action" id="pwaInstallBtn">تثبيت</button>
+        <button type="button" class="pwa-install__close" id="pwaInstallClose" aria-label="إغلاق">×</button>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/pwa-public.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

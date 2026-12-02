@@ -1800,3 +1800,232 @@ a.a-kpi:focus-visible {
 .camera-modal__stage video { width: 100%; max-height: 60vh; display: block; }
 .camera-modal__error { color: #fecaca; padding: 1rem; margin: 0; }
 .camera-modal__foot { display: flex; justify-content: flex-end; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--a-border, #e2e8f0); }
+
+/* --------------------------------------------------------------------------
+   21. Admin PWA — safe areas, standalone app bar, install button, bottom nav
+   -------------------------------------------------------------------------- */
+:root {
+    --a-bottomnav-h: 64px;
+    --z-bottomnav: 1029;
+}
+
+/* Solid, safe-area aware top bar. Chrome must stay legible under an installed
+   app status bar and never let content bleed through the notch. */
+.admin-topbar {
+    background: var(--a-surface);
+    backdrop-filter: none;
+    padding-top: calc(var(--a-3) + env(safe-area-inset-top, 0px));
+    padding-bottom: var(--a-3);
+}
+
+.admin-topbar__start { min-width: 0; }
+.admin-topbar__start > .admin-iconbtn { flex-shrink: 0; }
+.admin-topbar__end { flex-shrink: 0; }
+
+html.is-standalone .admin-topbar {
+    box-shadow: 0 1px 0 var(--a-border), 0 8px 22px -20px rgba(15, 23, 42, 0.55);
+}
+
+/* Compact app identity — only inside the installed app on a phone, where the
+   breadcrumb trail is hidden. */
+.admin-app-identity { display: none; }
+
+/* Install button */
+.admin-install-app {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 13px;
+    border: 1px solid var(--a-border);
+    border-color: color-mix(in srgb, var(--a-brand) 35%, var(--a-border));
+    border-radius: var(--a-r-sm);
+    background: var(--a-brand-soft);
+    color: var(--a-brand);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--a-t-fast), color var(--a-t-fast), border-color var(--a-t-fast), transform var(--a-t-fast);
+}
+
+.admin-install-app:hover {
+    background: var(--a-brand);
+    border-color: var(--a-brand);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.admin-install-app:focus-visible {
+    outline: 3px solid var(--a-brand-ring);
+    outline-offset: 2px;
+}
+
+.admin-install-app[hidden] { display: none !important; }
+.admin-install-app i { font-size: 1rem; line-height: 1; }
+
+/* Bottom navigation — mobile only. */
+.admin-bottom-nav { display: none; }
+
+.admin-ios-hint {
+    position: fixed;
+    inset-inline: 12px;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 1060;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: auto;
+    max-width: 520px;
+    margin-inline: auto;
+    padding: 12px 14px;
+    border-radius: var(--a-r);
+    background: #0f172a;
+    color: #f8fafc;
+    box-shadow: var(--a-e4);
+    font-size: 0.82rem;
+    line-height: 1.65;
+}
+
+.admin-ios-hint__icon {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.14);
+    font-size: 0.95rem;
+}
+
+.admin-ios-hint__text { flex: 1 1 auto; min-width: 0; }
+.admin-ios-hint__text i { font-size: 0.9rem; vertical-align: -1px; }
+
+.admin-ios-hint__close {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.admin-ios-hint__close:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+.admin-ios-hint__close:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.55);
+    outline-offset: 1px;
+}
+
+@media (max-width: 767.98px) {
+    .admin-bottom-nav {
+        position: fixed;
+        inset-inline: 0;
+        bottom: 0;
+        z-index: var(--z-bottomnav);
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 2px;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+        background: var(--a-surface);
+        background: color-mix(in srgb, var(--a-surface) 97%, transparent);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        border-top: 1px solid var(--a-border);
+        box-shadow: 0 -10px 26px -22px rgba(15, 23, 42, 0.65);
+    }
+
+    .admin-bottom-nav__item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        min-height: 52px;
+        padding: 5px 2px;
+        border: 0;
+        border-radius: var(--a-r-sm);
+        background: transparent;
+        color: var(--a-text-3);
+        font-family: inherit;
+        font-size: 0.68rem;
+        font-weight: 700;
+        line-height: 1.15;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: color var(--a-t-fast), background var(--a-t-fast);
+    }
+
+    .admin-bottom-nav__item i { font-size: 1.25rem; line-height: 1; }
+
+    .admin-bottom-nav__item:hover {
+        color: var(--a-text);
+        background: var(--a-surface-3);
+    }
+
+    .admin-bottom-nav__item:focus-visible {
+        outline: 3px solid var(--a-brand-ring);
+        outline-offset: -2px;
+    }
+
+    .admin-bottom-nav__item.is-active {
+        color: var(--a-brand);
+        background: var(--a-brand-soft);
+    }
+
+    /* Never let the fixed nav cover the last content row. */
+    .admin-content {
+        padding-bottom: calc(var(--a-4) + var(--a-bottomnav-h) + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Lift the iOS install hint clear of the bottom navigation. */
+    .admin-ios-hint {
+        bottom: calc(var(--a-bottomnav-h) + 16px + env(safe-area-inset-bottom, 0px));
+    }
+
+    html.is-standalone .admin-app-identity {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        max-width: 46vw;
+    }
+
+    .admin-app-identity__mark {
+        width: 30px;
+        height: 30px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+        background: linear-gradient(135deg, var(--a-brand), var(--a-brand-strong));
+        color: #fff;
+        font-size: 0.9rem;
+    }
+
+    .admin-app-identity__text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: var(--a-text);
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-install-app { padding: 0 10px; }
+    .admin-install-app__label { display: none; }
+}

@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.StaticFiles;
 using System.Threading.RateLimiting;
 using Microsoft.Net.Http.Headers;
 
@@ -460,12 +461,26 @@ if (!app.Environment.IsDevelopment())
 app.UseResponseCompression();
 app.UseOutputCache();
 
+var staticContentTypes = new FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+
 app.UseStaticFiles(new StaticFileOptions
 {
+    ContentTypeProvider = staticContentTypes,
     OnPrepareResponse = ctx =>
     {
         var path = ctx.File.PhysicalPath ?? string.Empty;
-        if (path.EndsWith(".js") || path.EndsWith(".css") || path.EndsWith(".woff2"))
+        if (path.EndsWith("sw.js", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers[HeaderNames.CacheControl] = "no-cache, no-store, must-revalidate";
+            ctx.Context.Response.Headers["Service-Worker-Allowed"] = "/";
+        }
+        else if (path.EndsWith(".webmanifest", StringComparison.OrdinalIgnoreCase) ||
+                 path.EndsWith("assetlinks.json", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers[HeaderNames.CacheControl] = "no-cache";
+        }
+        else if (path.EndsWith(".js") || path.EndsWith(".css") || path.EndsWith(".woff2"))
             ctx.Context.Response.Headers[HeaderNames.CacheControl] = "public,max-age=604800";
         else if (path.EndsWith(".jpg") || path.EndsWith(".png") || path.EndsWith(".webp") || path.EndsWith(".svg") || path.EndsWith(".ico"))
             ctx.Context.Response.Headers[HeaderNames.CacheControl] = "public,max-age=2592000";
@@ -509,6 +524,28 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+
+// The admin PWA starts at /Admin. Keep that URL stable and send anonymous visitors
+// through the normal login flow instead of exposing a 404.
+app.MapGet("/Admin", (HttpContext context) =>
+    Results.Redirect(context.User.Identity?.IsAuthenticated == true
+        ? "/Dashboard"
+        : "/Auth/Login"));
+
+// Serve the Digital Asset Links template even if the static-file middleware skips dot-directories.
+app.MapGet("/.well-known/assetlinks.json", async (HttpContext context) =>
+{
+    var path = Path.Combine(app.Environment.WebRootPath ?? "wwwroot", ".well-known", "assetlinks.json");
+    if (!File.Exists(path))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    context.Response.ContentType = "application/json";
+    context.Response.Headers[HeaderNames.CacheControl] = "no-cache";
+    await context.Response.SendFileAsync(path);
+});
 
 app.MapControllerRoute(
     name: "default",
