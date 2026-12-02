@@ -390,8 +390,8 @@ public class StudentPortalOfflineTests
         Assert.Contains($"إعلان هام عن {setup.CategoryName}", html);
         Assert.Contains(setup.CategoryName, html);
         Assert.Contains("لأنك مهتم بفئة", html);
-        Assert.Contains($"/Registration/Register?courseId={setup.CourseBId}", html);
-        Assert.DoesNotContain($"/Registration/Register?courseId={setup.CourseAId}", html);
+        Assert.Contains($"/portal/registration/{setup.CourseBId}", html);
+        Assert.DoesNotContain($"/portal/registration/{setup.CourseAId}", html);
         Assert.DoesNotContain("href=\"/\"", html);
     }
 

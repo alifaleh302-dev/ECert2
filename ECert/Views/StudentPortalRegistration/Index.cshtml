@@ -1,0 +1,130 @@
+@model PortalRegistrationViewModel
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "التسجيل في دورة";
+    var hasBatches = Model.Batches.Count > 0;
+}
+<div class="pt-page-head">
+    <h1>التسجيل في دورة</h1>
+    <p>@Model.CourseName@(string.IsNullOrWhiteSpace(Model.CourseNameEnglish) ? "" : $" — {Model.CourseNameEnglish}")</p>
+</div>
+
+<a class="pt-btn is-ghost" asp-controller="StudentPortal" asp-action="Events">
+    <i class="bi bi-arrow-right"></i> العودة إلى الدورات المقترحة
+</a>
+
+<div class="mt-3">
+    @await Html.PartialAsync("_IdentitySummary", Model)
+</div>
+
+<form method="post" asp-controller="StudentPortalRegistration" asp-action="Submit"
+      asp-route-courseId="@Model.CourseId" data-requires-network novalidate>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Step" value="Review" />
+
+    <div asp-validation-summary="All" class="pt-alert is-error"></div>
+
+    <div class="pt-card">
+        <h2 class="pt-card__title"><i class="bi bi-collection"></i> الدفعة</h2>
+
+        @if (!hasBatches)
+        {
+            <div class="pt-alert is-error">
+                <i class="bi bi-exclamation-circle"></i>
+                <span>لا توجد دفعة مفتوحة للتسجيل في هذه الدورة حالياً. حاول لاحقاً أو تواصل مع المركز.</span>
+            </div>
+        }
+        else if (Model.Batches.Count == 1)
+        {
+            var batch = Model.Batches[0];
+            <input type="hidden" name="BatchId" value="@batch.BatchId" />
+            <div class="pt-row">
+                <p class="pt-row__title">@batch.BatchCode@(string.IsNullOrWhiteSpace(batch.Name) ? "" : $" — {batch.Name}")</p>
+                <span class="pt-row__sub">
+                    @if (batch.StartDate.HasValue)
+                    {
+                        <text>تبدأ @batch.StartDate.Value.ToString("dd/MM/yyyy")</text>
+                    }
+                </span>
+            </div>
+            @if (batch.WaitlistOnly)
+            {
+                <div class="pt-alert is-error">
+                    <i class="bi bi-info-circle"></i>
+                    <span>الدفعة مكتملة العدد — سيُسجَّل طلبك في قائمة الانتظار.</span>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="pt-field">
+                <label for="BatchId">اختر الدفعة</label>
+                <select id="BatchId" name="BatchId" class="pt-input" required>
+                    <option value="">اختر الدفعة</option>
+                    @foreach (var batch in Model.Batches)
+                    {
+                        <option value="@batch.BatchId" selected="@(Model.SelectedBatchId == batch.BatchId ? "selected" : null)">
+                            @batch.BatchCode@(string.IsNullOrWhiteSpace(batch.Name) ? "" : $" — {batch.Name}")
+                            @(batch.WaitlistOnly ? " (قائمة انتظار)" : "")
+                        </option>
+                    }
+                </select>
+            </div>
+        }
+    </div>
+
+    @await Html.PartialAsync("_MissingIdentityFields", Model)
+
+    <div class="pt-card">
+        <h2 class="pt-card__title"><i class="bi bi-receipt"></i> الرسوم</h2>
+        <div class="pt-row">
+            <p class="pt-row__title">رسوم الدورة</p>
+            <span class="pt-money">@(Model.BasePrice <= 0 ? "مجانية" : $"{Model.BasePrice.ToString("N0")} {Currency.Symbol}")</span>
+        </div>
+        @if (Model.HasCertificateFee)
+        {
+            <div class="pt-field mt-3">
+                <label class="d-flex align-items-start gap-2" for="WantsCertificate">
+                    <input class="form-check-input mt-1" type="checkbox" id="WantsCertificate"
+                           name="WantsCertificate" value="true" checked="@Model.WantsCertificate" />
+                    <span>
+                        <strong>@Model.CertificateFee!.Name</strong>
+                        <span class="pt-hint d-block">
+                            @Model.CertificateFee.Amount.ToString("N0") @Currency.Symbol
+                            @if (!string.IsNullOrWhiteSpace(Model.CertificateFee.Description))
+                            {
+                                <text> — @Model.CertificateFee.Description</text>
+                            }
+                        </span>
+                    </span>
+                </label>
+            </div>
+        }
+        <div class="pt-row">
+            <p class="pt-row__title">الإجمالي المتوقع</p>
+            <span class="pt-money">
+                @((Model.WantsCertificate ? Model.TotalWithCertificate : Model.BasePrice).ToString("N0")) @Currency.Symbol
+            </span>
+        </div>
+    </div>
+
+    <div class="pt-card">
+        <div class="pt-field">
+            <label for="HeardFrom">كيف عرفت عنا؟ (اختياري)</label>
+            <input id="HeardFrom" name="HeardFrom" type="text" class="pt-input"
+                   value="@Model.HeardFrom" maxlength="80" />
+        </div>
+
+        <div class="pt-field">
+            <label class="d-flex align-items-start gap-2" for="AcceptTerms">
+                <input class="form-check-input mt-1" type="checkbox" id="AcceptTerms"
+                       name="AcceptTerms" value="true" checked="@Model.AcceptTerms" required />
+                <span>أوافق على شروط التسجيل وعلى التواصل معي عبر رقم الواتساب المسجّل في حسابي.</span>
+            </label>
+        </div>
+
+        <button type="submit" class="pt-btn is-primary is-block" disabled="@(!hasBatches)">
+            <i class="bi bi-clipboard-check"></i> مراجعة الطلب
+        </button>
+    </div>
+</form>
