@@ -284,7 +284,7 @@
             async function post(action, body) {
                 const response = await fetch(action, {
                     method: 'POST',
-                    headers: { 'RequestVerificationToken': token, 'Accept': 'application/json' },
+                    headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json' },
                     body: new URLSearchParams(body || {})
                 });
                 if (!response.ok) return { ok: false, message: 'تعذر تنفيذ الطلب (' + response.status + ').' };

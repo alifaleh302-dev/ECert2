@@ -239,6 +239,7 @@ ECert.Tests/                   # اختبارات تكامل حقيقية عبر
 - رمز OTP لا يوضع في عنوان البريد، والرمز المستهلك/المنتهي لا يُعاد وصفه لإعادة الإرسال.
 - تقارير الدفعات للقراءة فقط: `/BatchReports` و`/BatchReports/Details/{id}` و`/BatchReports/Export/{id}`، وتستخدم `manage-batches`/`view-batches`.
 - حافظ على `[ValidateAntiForgeryToken]` في كل POST، وعلى Rate Limiting للمسارات العامة (`public-registration`، `public-verification`، `student-otp`، `admin-login`).
+- `AntiforgeryOptions.HeaderName` مضبوط على `X-CSRF-TOKEN`؛ أي `fetch` يرسل الرمز يجب أن يستخدم هذا الاسم (وليس `RequestVerificationToken`) وإلا يعيد الخادم 400.
 - لا تضع أسراراً في `appsettings*.json` أو في الكود أو في هذا الملف.
 - لا ترفع `.env` أو `wwwroot/uploads` أو قواعد البيانات أو النسخ الاحتياطية إلى Git.
 

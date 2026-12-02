@@ -2012,7 +2012,7 @@
         try {
             const res = await fetch('@Url.Action("UploadImage", "CertificateDesigns")', {
                 method: 'POST',
-                headers: { 'RequestVerificationToken': token },
+                headers: { 'X-CSRF-TOKEN': token },
                 body
             });
             if (!res.ok) {
