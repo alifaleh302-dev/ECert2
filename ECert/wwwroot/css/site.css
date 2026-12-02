@@ -973,7 +973,7 @@ main { flex: 1; }
 }
 .site-footer__back i { color: var(--accent-light); }
 
-@media (max-width: 991.98px) {
+@media (max-width: 767.98px) {
     .site-navbar { padding-block: 0.45rem; }
     .site-navbar__inner { min-height: 52px; }
     .site-navbar__toggler {
@@ -1047,7 +1047,7 @@ body.site-body { overflow-x: clip; }
 }
 .site-navbar > .site-navbar__inner { max-width: 100%; }
 
-/* Compact account/portal action that only appears in standalone/app mode */
+/* Compact account/portal action for the phone header and standalone app mode. */
 .site-navbar__app-action {
     display: none;
     align-items: center;
@@ -1075,8 +1075,17 @@ body.site-body { overflow-x: clip; }
 .site-navbar__portal:hover,
 .site-navbar__portal:focus-visible { color: #0f172a; }
 
+/* Phones use the fixed bottom navigation instead of the collapsible menu. */
+@media (max-width: 767.98px) {
+    .site-navbar__toggler,
+    .site-navbar__menu { display: none !important; }
+    .site-navbar__app-action { display: inline-flex; }
+    .site-navbar > .site-navbar__inner { flex-wrap: nowrap; gap: 0.65rem; }
+    .site-navbar .navbar-brand { max-width: 62vw; }
+}
+
 /* Clean mobile drawer: solid surface, no translucency */
-@media (max-width: 991.98px) {
+@media (max-width: 767.98px) {
     .site-navbar__menu {
         background: #0b1220;
         box-shadow: 0 26px 42px -30px rgba(2, 6, 23, 0.95);
