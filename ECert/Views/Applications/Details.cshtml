@@ -364,7 +364,17 @@
                                 <button type="submit" class="btn btn-success w-100" aria-label="قبول الطلب @Model.ApplicationNumber وحجز مقعد">
                                     <i class="bi bi-check-circle" aria-hidden="true"></i> قبول وحجز مقعد
                                 </button>
-                                <div class="a-hint mt-1">يُنشئ القيد والفاتورة ويحجز المقعد لمدة @(batch?.SeatHoldHours ?? 72) ساعة.</div>
+                                <div class="a-hint mt-1">
+                                    يُنشئ القيد والفاتورة ويحجز المقعد لمدة @(batch?.SeatHoldHours ?? 72) ساعة.
+                                    @if (stage == ApplicationStages.Waitlisted)
+                                    {
+                                        <span class="d-block text-warning mt-1">الطلب في قائمة الانتظار؛ إذا كانت الدفعة ممتلئة فسيبقى في القائمة دون إصدار فاتورة.</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="d-block mt-1">إذا كانت الدفعة ممتلئة فسيبقى الطلب في قائمة الانتظار دون إصدار فاتورة.</span>
+                                    }
+                                </div>
                             </form>
 
                             <form asp-action="Waitlist" asp-route-id="@Model.ApplicationId" method="post" class="mb-2">

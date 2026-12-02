@@ -97,8 +97,17 @@
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm sticky-top" style="background: var(--navbar-color, #0f172a);">
-        <div class="container">
+    @{
+        string currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+        string NavClass(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+            ? "nav-link is-active"
+            : "nav-link";
+        string NavCurrent(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+            ? "page"
+            : "false";
+    }
+    <nav class="navbar navbar-expand-lg navbar-dark site-navbar sticky-top">
+        <div class="container site-navbar__inner">
             <a class="navbar-brand fw-bold d-flex align-items-center gap-2 @brandSizeClass" asp-controller="Home" asp-action="Index">
                 <span class="brand-icon" aria-hidden="true"><i class="bi bi-mortarboard-fill"></i></span>
                 @if (!string.IsNullOrEmpty(logoUrl))
@@ -107,27 +116,30 @@
                 }
                 <span class="brand-name @(string.IsNullOrEmpty(logoUrl) ? "brand-text-only" : "")" title="@siteName">@siteName</span>
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-label="فتح قائمة التنقل">
+            <button class="navbar-toggler site-navbar__toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="فتح قائمة التنقل">
                 <span class="navbar-toggler-icon"></span>
             </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
-                    <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> الرئيسية</a></li>
-                    <li class="nav-item"><a class="nav-link" asp-controller="PublicCourses" asp-action="Index"><i class="bi bi-book"></i> الدورات</a></li>
-                    <li class="nav-item"><a class="nav-link" asp-controller="Posts" asp-action="Index"><i class="bi bi-newspaper"></i> الأخبار</a></li>
-                    <li class="nav-item"><a class="nav-link" asp-controller="Certificates" asp-action="Verify"><i class="bi bi-shield-check"></i> التحقق من شهادة</a></li>
-                    <li class="nav-item"><a class="nav-link" asp-controller="StudentAuth" asp-action="Login"><i class="bi bi-person-badge"></i> بوابة الطالب</a></li>
+            <div class="collapse navbar-collapse site-navbar__menu" id="navbarNav">
+                <ul class="navbar-nav site-navbar__links me-auto">
+                    <li class="nav-item"><a class="@NavClass("Home")" aria-current="@NavCurrent("Home")" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i><span>الرئيسية</span></a></li>
+                    <li class="nav-item"><a class="@NavClass("PublicCourses")" aria-current="@NavCurrent("PublicCourses")" asp-controller="PublicCourses" asp-action="Index"><i class="bi bi-book"></i><span>الدورات</span></a></li>
+                    <li class="nav-item"><a class="@NavClass("Posts")" aria-current="@NavCurrent("Posts")" asp-controller="Posts" asp-action="Index"><i class="bi bi-newspaper"></i><span>الأخبار</span></a></li>
+                    <li class="nav-item"><a class="@NavClass("Certificates")" aria-current="@NavCurrent("Certificates")" asp-controller="Certificates" asp-action="Verify"><i class="bi bi-shield-check"></i><span>التحقق من شهادة</span></a></li>
                 </ul>
-                <ul class="navbar-nav">
+                <div class="site-navbar__actions">
+                    <a class="site-navbar__portal" asp-controller="StudentAuth" asp-action="Login">
+                        <i class="bi bi-person-badge" aria-hidden="true"></i>
+                        <span>بوابة الطالب</span>
+                    </a>
                     @if (User.Identity != null && User.Identity.IsAuthenticated)
                     {
-                        <li class="nav-item"><a class="nav-link" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-speedometer2"></i> لوحة التحكم</a></li>
-                        <li class="nav-item">
-                            <span class="nav-link text-light"><i class="bi bi-person-circle"></i> @User.Identity.Name</span>
-                        </li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="Auth" asp-action="Logout"><i class="bi bi-box-arrow-left"></i> خروج</a></li>
+                        <div class="site-navbar__staff">
+                            <a class="site-navbar__staff-link" asp-controller="Dashboard" asp-action="Index"><i class="bi bi-speedometer2"></i><span>لوحة التحكم</span></a>
+                            <span class="site-navbar__user"><i class="bi bi-person-circle"></i><span>@User.Identity.Name</span></span>
+                            <a class="site-navbar__logout" asp-controller="Auth" asp-action="Logout"><i class="bi bi-box-arrow-left"></i><span>خروج</span></a>
+                        </div>
                     }
-                </ul>
+                </div>
             </div>
         </div>
     </nav>
@@ -149,12 +161,12 @@
     <!-- ===== Footer ===== -->
     @if (footerEnabled)
     {
-        <footer class="site-footer pt-5 pb-3 mt-auto" style="background: var(--footer-color, #111827);">
+        <footer class="site-footer mt-auto">
             <div class="container">
-                <div class="row g-4">
-                    <div class="col-lg-4">
-                        <h5 class="text-white fw-bold mb-3"><i class="bi bi-mortarboard-fill"></i> @siteName</h5>
-                        <p class="mb-3" style="line-height:1.9;">@aboutSummary</p>
+                <div class="row g-4 g-lg-5 site-footer__grid">
+                    <div class="col-12 col-lg-4 site-footer__brand">
+                        <h5><span class="site-footer__brand-mark" aria-hidden="true"><i class="bi bi-mortarboard-fill"></i></span> @siteName</h5>
+                        <p>@aboutSummary</p>
                         @if (footerShowSocial && socialLinks.Any())
                         {
                             <div class="footer-social d-flex gap-2 flex-wrap">
@@ -168,67 +180,68 @@
 
                     @if (footerShowQuickLinks)
                     {
-                        <div class="col-lg-2 col-md-4">
-                            <h6>روابط سريعة</h6>
-                            <ul class="list-unstyled">
-                                <li class="mb-2"><a asp-controller="Home" asp-action="Index"><i class="bi bi-chevron-left small"></i> الرئيسية</a></li>
-                                <li class="mb-2"><a asp-controller="PublicCourses" asp-action="Index"><i class="bi bi-chevron-left small"></i> الدورات</a></li>
-                                <li class="mb-2"><a asp-controller="Posts" asp-action="Index"><i class="bi bi-chevron-left small"></i> الأخبار</a></li>
-                                <li class="mb-2"><a asp-controller="Certificates" asp-action="Verify"><i class="bi bi-chevron-left small"></i> التحقق من شهادة</a></li>
-                            </ul>
-                        </div>
-                    }
-
-                    @if (footerShowContact)
-                    {
-                        <div class="col-lg-3 col-md-4">
-                            <h6>تواصل معنا</h6>
-                            <ul class="list-unstyled">
-                                @if (contactInfo != null)
-                                {
-                                    @if (contactInfo.ShowPhone && !string.IsNullOrEmpty(contactInfo.Phone))
-                                    {
-                                        <li class="mb-2"><i class="bi bi-telephone me-2"></i> @contactInfo.Phone</li>
-                                    }
-                                    @if (contactInfo.ShowMobile && !string.IsNullOrEmpty(contactInfo.Mobile))
-                                    {
-                                        <li class="mb-2"><i class="bi bi-phone me-2"></i> @contactInfo.Mobile</li>
-                                    }
-                                    @if (contactInfo.ShowEmail && !string.IsNullOrEmpty(contactInfo.Email))
-                                    {
-                                        <li class="mb-2"><i class="bi bi-envelope me-2"></i> @contactInfo.Email</li>
-                                    }
-                                    @if (contactInfo.ShowAddress && !string.IsNullOrEmpty(contactInfo.Address))
-                                    {
-                                        <li class="mb-2"><i class="bi bi-geo-alt me-2"></i> @contactInfo.Address</li>
-                                    }
-                                    @if (contactInfo.ShowWorkingHours && !string.IsNullOrEmpty(contactInfo.WorkingHours))
-                                    {
-                                        <li class="mb-2"><i class="bi bi-clock me-2"></i> @contactInfo.WorkingHours</li>
-                                    }
-                                }
+                        <div class="col-6 col-lg-2 site-footer__column">
+                            <h6 class="site-footer__heading">روابط سريعة</h6>
+                            <ul class="list-unstyled site-footer__links">
+                                <li><a asp-controller="Home" asp-action="Index"><i class="bi bi-chevron-left" aria-hidden="true"></i> الرئيسية</a></li>
+                                <li><a asp-controller="PublicCourses" asp-action="Index"><i class="bi bi-chevron-left" aria-hidden="true"></i> الدورات</a></li>
+                                <li><a asp-controller="Posts" asp-action="Index"><i class="bi bi-chevron-left" aria-hidden="true"></i> الأخبار</a></li>
+                                <li><a asp-controller="Certificates" asp-action="Verify"><i class="bi bi-chevron-left" aria-hidden="true"></i> التحقق من شهادة</a></li>
+                                <li><a asp-controller="StudentAuth" asp-action="Login"><i class="bi bi-person-badge" aria-hidden="true"></i> بوابة الطالب</a></li>
                             </ul>
                         </div>
                     }
 
                     @if (footerShowAboutLinks)
                     {
-                        <div class="col-lg-3 col-md-4">
-                            <h6>عن المركز</h6>
-                            <ul class="list-unstyled">
-                                <li class="mb-2"><a asp-controller="Home" asp-action="About"><i class="bi bi-chevron-left small"></i> من نحن</a></li>
-                                <li class="mb-2"><a asp-controller="Home" asp-action="Contact"><i class="bi bi-chevron-left small"></i> اتصل بنا</a></li>
+                        <div class="col-6 col-lg-3 site-footer__column">
+                            <h6 class="site-footer__heading">عن المركز</h6>
+                            <ul class="list-unstyled site-footer__links">
+                                <li><a asp-controller="Home" asp-action="About"><i class="bi bi-chevron-left" aria-hidden="true"></i> من نحن</a></li>
+                                <li><a asp-controller="Home" asp-action="Contact"><i class="bi bi-chevron-left" aria-hidden="true"></i> اتصل بنا</a></li>
                                 @if (contactInfo != null && contactInfo.ShowWebsite && !string.IsNullOrWhiteSpace(contactInfo.Website))
                                 {
-                                    <li class="mb-2"><a href="@(contactInfo.Website.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? contactInfo.Website : $"https://{contactInfo.Website}")" target="_blank" rel="noopener noreferrer"><i class="bi bi-globe2 small"></i> الموقع الإلكتروني</a></li>
+                                    <li><a href="@(contactInfo.Website.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? contactInfo.Website : $"https://{contactInfo.Website}")" target="_blank" rel="noopener noreferrer"><i class="bi bi-globe2" aria-hidden="true"></i> الموقع الإلكتروني</a></li>
+                                }
+                            </ul>
+                        </div>
+                    }
+
+                    @if (footerShowContact)
+                    {
+                        <div class="col-12 col-md-6 col-lg-3 site-footer__column">
+                            <h6 class="site-footer__heading">تواصل معنا</h6>
+                            <ul class="list-unstyled site-footer__links site-footer__contact">
+                                @if (contactInfo != null)
+                                {
+                                    @if (contactInfo.ShowPhone && !string.IsNullOrEmpty(contactInfo.Phone))
+                                    {
+                                        <li><i class="bi bi-telephone" aria-hidden="true"></i><span dir="ltr">@contactInfo.Phone</span></li>
+                                    }
+                                    @if (contactInfo.ShowMobile && !string.IsNullOrEmpty(contactInfo.Mobile))
+                                    {
+                                        <li><i class="bi bi-phone" aria-hidden="true"></i><span dir="ltr">@contactInfo.Mobile</span></li>
+                                    }
+                                    @if (contactInfo.ShowEmail && !string.IsNullOrEmpty(contactInfo.Email))
+                                    {
+                                        <li><i class="bi bi-envelope" aria-hidden="true"></i><span dir="ltr">@contactInfo.Email</span></li>
+                                    }
+                                    @if (contactInfo.ShowAddress && !string.IsNullOrEmpty(contactInfo.Address))
+                                    {
+                                        <li><i class="bi bi-geo-alt" aria-hidden="true"></i><span>@contactInfo.Address</span></li>
+                                    }
+                                    @if (contactInfo.ShowWorkingHours && !string.IsNullOrEmpty(contactInfo.WorkingHours))
+                                    {
+                                        <li><i class="bi bi-clock" aria-hidden="true"></i><span>@contactInfo.WorkingHours</span></li>
+                                    }
                                 }
                             </ul>
                         </div>
                     }
                 </div>
-                <hr class="border-secondary mt-4 mb-3" />
-                <div class="text-center">
-                    <p class="mb-0 small">@copyrightText</p>
+                <div class="site-footer__bottom">
+                    <p class="mb-0">@copyrightText</p>
+                    <span class="site-footer__back"><i class="bi bi-mortarboard" aria-hidden="true"></i> تدريب يصنع فرقاً</span>
                 </div>
             </div>
         </footer>

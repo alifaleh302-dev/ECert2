@@ -915,7 +915,7 @@ a.a-kpi:focus-visible {
 /* --------------------------------------------------------------------------
    9. Tables
    -------------------------------------------------------------------------- */
-.a-table-wrap { overflow-x: auto; }
+.a-table-wrap { overflow-x: auto; contain: paint; }
 
 .a-table {
     width: 100%;

@@ -54,7 +54,7 @@
                 </select>
             </div>
 
-            <button type="button" class="btn btn-light registration-filter-toggle @(selectedCourseId.HasValue || activeDateFrom.HasValue || activeDateTo.HasValue ? "is-active" : "")" id="toggleAdvancedFilters" aria-expanded="@(selectedCourseId.HasValue || activeDateFrom.HasValue || activeDateTo.HasValue ? "true" : "false")" aria-controls="advancedFilters">
+            <button type="button" class="btn btn-light registration-filter-toggle @(selectedCourseId.HasValue || activeDateFrom.HasValue || activeDateTo.HasValue ? "is-active" : "")" id="toggleAdvancedFilters" aria-expanded="@(selectedCourseId.HasValue || activeDateFrom.HasValue || activeDateTo.HasValue ? "true" : "false")" aria-controls="advancedFilters" aria-label="تصفية متقدمة">
                 <i class="bi bi-sliders2" aria-hidden="true"></i><span>تصفية</span>
                 @if (selectedCourseId.HasValue || activeDateFrom.HasValue || activeDateTo.HasValue)
                 {
@@ -62,27 +62,27 @@
                 }
             </button>
 
-            <button type="submit" class="btn btn-primary registration-search-submit" title="تطبيق البحث والفلاتر">
-                <i class="bi bi-arrow-left-short" aria-hidden="true"></i><span>بحث</span>
+            <button type="submit" class="btn btn-primary registration-search-submit" title="تطبيق البحث والفلاتر" aria-label="تطبيق البحث والفلاتر">
+                <i class="bi bi-search" aria-hidden="true"></i><span>بحث</span>
             </button>
 
             @if (canManage)
             {
-                <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary registration-export-button" title="إضافة متدرب جديد">
+                <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary registration-export-button" title="إضافة متدرب جديد" aria-label="إضافة متدرب جديد">
                     <i class="bi bi-person-plus" aria-hidden="true"></i><span>متدرب جديد</span>
                 </a>
-                <a asp-action="Import" class="btn btn-outline-primary registration-export-button" title="استيراد متدربين من Excel">
+                <a asp-action="Import" class="btn btn-outline-primary registration-export-button" title="استيراد متدربين من Excel" aria-label="استيراد متدربين من Excel">
                     <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i><span>استيراد</span>
                 </a>
             }
 
-            <a asp-action="ExportXlsx" asp-route-status="@activeStatus" asp-route-search="@activeSearch" asp-route-courseId="@selectedCourseId" asp-route-dateFrom="@(activeDateFrom?.ToString("yyyy-MM-dd"))" asp-route-dateTo="@(activeDateTo?.ToString("yyyy-MM-dd"))" class="btn btn-outline-success registration-export-button" title="تصدير النتائج الحالية إلى Excel">
+            <a asp-action="ExportXlsx" asp-route-status="@activeStatus" asp-route-search="@activeSearch" asp-route-courseId="@selectedCourseId" asp-route-dateFrom="@(activeDateFrom?.ToString("yyyy-MM-dd"))" asp-route-dateTo="@(activeDateTo?.ToString("yyyy-MM-dd"))" class="btn btn-outline-success registration-export-button" title="تصدير النتائج الحالية إلى Excel" aria-label="تصدير النتائج الحالية إلى Excel">
                 <i class="bi bi-file-earmark-excel" aria-hidden="true"></i><span>Excel</span>
             </a>
 
             @if (hasActiveFilters)
             {
-                <a asp-action="Index" class="btn btn-link registration-reset-button" title="مسح كل الفلاتر">
+                <a asp-action="Index" class="btn btn-link registration-reset-button" title="مسح كل الفلاتر" aria-label="مسح كل الفلاتر">
                     <i class="bi bi-x-circle" aria-hidden="true"></i><span>مسح</span>
                 </a>
             }
@@ -128,7 +128,7 @@
             </div>
             @if (pendingCount > 0 && canManage)
             {
-                <button type="button" class="btn btn-sm btn-outline-primary selection-helper" id="selectAllPending">
+                <button type="button" class="btn btn-sm btn-outline-primary selection-helper" id="selectAllPending" aria-label="تحديد كل الطلبات المعلقة الظاهرة">
                     <i class="bi bi-check2-square" aria-hidden="true"></i><span>تحديد المعلقة الظاهرة</span>
                 </button>
             }

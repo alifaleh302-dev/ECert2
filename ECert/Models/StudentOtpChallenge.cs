@@ -16,6 +16,8 @@ public class StudentOtpChallenge
     public const string PurposeSetup = "Setup";
     public const string PurposeReset = "Reset";
     public const string PurposeChange = "Change";
+    public const string PurposeEmailVerify = "EmailVerify";
+    public const string PurposePhoneChange = "PhoneChange";
 
     [Key]
     public int StudentOtpChallengeId { get; set; }

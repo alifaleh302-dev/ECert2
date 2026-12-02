@@ -17,6 +17,10 @@ public sealed class StudentPortalSchemaMigrationService
     {
         await EnsureStudentMergeColumnsAsync();
         await EnsureStudentPasswordColumnsAsync();
+        await EnsureStudentEmailColumnsAsync();
+        await EnsureStudentProfileChangeRequestsAsync();
+        await NormalizeStudentEmailsAsync();
+        await EnsureStudentEmailKeyAsync();
 
         await _db.Database.ExecuteSqlRawAsync(@"
 CREATE TABLE IF NOT EXISTS `StudentOtpChallenges` (
@@ -85,6 +89,106 @@ CREATE TABLE IF NOT EXISTS `StudentRefreshTokens` (
         if (!await IndexExistsAsync("Students", "IX_Students_MergedIntoStudentId"))
             await _db.Database.ExecuteSqlRawAsync(
                 "CREATE INDEX `IX_Students_MergedIntoStudentId` ON `Students` (`MergedIntoStudentId`);");
+    }
+
+    /// <summary>Records when a student's email was verified; null means unverified applicant data.</summary>
+    private async Task EnsureStudentEmailColumnsAsync()
+    {
+        if (!await ColumnExistsAsync("Students", "EmailVerifiedAt"))
+            await _db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE `Students` ADD COLUMN `EmailVerifiedAt` DATETIME(6) NULL;");
+    }
+
+    private async Task EnsureStudentProfileChangeRequestsAsync()
+    {
+        await _db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS `StudentProfileChangeRequests` (
+    `StudentProfileChangeRequestId` INT NOT NULL AUTO_INCREMENT,
+    `StudentId` INT NOT NULL,
+    `Kind` VARCHAR(20) NOT NULL DEFAULT 'Name',
+    `RequestedFullNameArabic` VARCHAR(100) NULL,
+    `RequestedFullNameEnglish` VARCHAR(100) NULL,
+    `RequestedPhone` VARCHAR(30) NULL,
+    `Status` VARCHAR(20) NOT NULL DEFAULT 'Pending',
+    `RequestedAt` DATETIME(6) NOT NULL,
+    `DecidedAt` DATETIME(6) NULL,
+    `DecidedBy` VARCHAR(100) NULL,
+    `DecisionNote` VARCHAR(500) NULL,
+    PRIMARY KEY (`StudentProfileChangeRequestId`),
+    KEY `IX_StudentProfileChangeRequests_StudentId_Status_RequestedAt` (`StudentId`, `Status`, `RequestedAt`),
+    CONSTRAINT `FK_StudentProfileChangeRequests_Students_StudentId`
+        FOREIGN KEY (`StudentId`) REFERENCES `Students` (`StudentId`) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+    }
+
+    private async Task NormalizeStudentEmailsAsync()
+    {
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE `Students` SET `Email` = LOWER(TRIM(`Email`)) WHERE `Email` IS NOT NULL;");
+    }
+
+    /// <summary>
+    /// Adds the generated email key and its unique index. Merged rows contribute NULL so they never
+    /// block the index; legacy duplicate emails are cleaned before the index is created.
+    /// </summary>
+    private async Task EnsureStudentEmailKeyAsync()
+    {
+        if (!await ColumnExistsAsync("Students", "EmailKey"))
+            await _db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE `Students` ADD COLUMN `EmailKey` VARCHAR(150) " +
+                "GENERATED ALWAYS AS (CASE WHEN `Email` IS NULL OR `Status` = 'Merged' THEN NULL " +
+                "ELSE LOWER(TRIM(`Email`)) END) STORED;");
+
+        // A retired identity never keeps an email; clearing it also clears the generated key.
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE `Students` SET `Email` = NULL, `EmailVerifiedAt` = NULL WHERE `Status` = 'Merged';");
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE `Students` SET `Phone` = CONCAT('MERGED-', `StudentId`) " +
+            "WHERE `Status` = 'Merged' AND `Phone` NOT LIKE 'MERGED-%';");
+
+        if (await IndexExistsAsync("Students", "UX_Students_EmailKey"))
+            return;
+
+        await CleanDuplicateStudentEmailsAsync();
+        try
+        {
+            await _db.Database.ExecuteSqlRawAsync(
+                "CREATE UNIQUE INDEX `UX_Students_EmailKey` ON `Students` (`EmailKey`);");
+        }
+        catch (Exception)
+        {
+            await CleanDuplicateStudentEmailsAsync();
+            try
+            {
+                await _db.Database.ExecuteSqlRawAsync(
+                    "CREATE UNIQUE INDEX `UX_Students_EmailKey` ON `Students` (`EmailKey`);");
+            }
+            catch (Exception)
+            {
+                // A concurrent start may have created it; only rethrow if it is still missing.
+                if (!await IndexExistsAsync("Students", "UX_Students_EmailKey"))
+                    throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Keeps the lowest StudentId per normalized email and blanks the email on the rest, so the
+    /// unique EmailKey index can be created over legacy data. Merged rows are excluded.
+    /// </summary>
+    private async Task CleanDuplicateStudentEmailsAsync()
+    {
+        await _db.Database.ExecuteSqlRawAsync(@"
+UPDATE `Students` s
+JOIN (
+    SELECT `EmailKey`, MIN(`StudentId`) AS `KeepId`
+    FROM `Students`
+    WHERE `EmailKey` IS NOT NULL
+    GROUP BY `EmailKey`
+    HAVING COUNT(*) > 1
+) d ON s.`EmailKey` = d.`EmailKey`
+SET s.`Email` = NULL, s.`EmailVerifiedAt` = NULL
+WHERE s.`StudentId` <> d.`KeepId`;");
     }
 
     private async Task<bool> ColumnExistsAsync(string table, string column)

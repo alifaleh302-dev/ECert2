@@ -2,102 +2,131 @@
 @{
     ViewData["Title"] = "التسجيل في الدورة";
     var courseRequiresAcademic = ViewBag.RequiresAcademicDetails as bool? ?? false;
+    var studentAuthenticated = ViewBag.IsStudentAuthenticated as bool? ?? false;
+    var returnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    var courseTitle = string.IsNullOrWhiteSpace(Model.CourseNameArabic) ? Model.CourseName : Model.CourseNameArabic;
+    var courseIsFree = Model.BasePrice <= 0;
+    var certificateFee = Model.CertificateFee;
 }
-<div class="row justify-content-center">
-    <div class="col-lg-7 col-xl-6">
-        <div class="card shadow-sm border-0">
-            <div class="card-body p-4 p-md-5">
-                <h3 class="text-center mb-2"><i class="bi bi-pencil-square"></i> التسجيل في الدورة</h3>
-                <p class="text-center text-muted mb-1"><span dir="ltr">@Model.CourseNameEnglish</span></p>
-                <p class="text-center text-muted mb-3">@Model.CourseNameArabic</p>
-                <div class="alert @(Model.WaitlistOnly ? "alert-warning" : "alert-info") text-center small mb-4">
-                    <strong>الدفعة: @Model.BatchCode</strong>
-                    @if (Model.BatchStartDate.HasValue)
-                    {
-                        <span> — تبدأ @Model.BatchStartDate.Value.ToString("yyyy-MM-dd")</span>
-                    }
-                    @if (Model.SeatsRemaining.HasValue)
-                    {
-                        <span class="d-block">
-                            @if (Model.WaitlistOnly)
-                            {
-                                <text>الدفعة مكتملة العدد — سيُسجَّل طلبك في قائمة الانتظار.</text>
-                            }
-                            else
-                            {
-                                <text>المقاعد المتبقية: @Model.SeatsRemaining</text>
-                            }
-                        </span>
-                    }
-                </div>
-                <div asp-validation-summary="All" class="text-danger"></div>
-                <form asp-action="Register" method="post" id="regForm" novalidate>
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" asp-for="CourseId" />
-                    <input type="hidden" asp-for="BatchId" />
-                                        <div class="mb-3">
-                        <label asp-for="FullNameArabic" class="form-label"></label>
-                            <input asp-for="FullNameArabic" class="form-control" placeholder="الاسم بالعربية" dir="rtl" autocomplete="name" />
-                            <span asp-validation-for="FullNameArabic" class="text-danger"></span>
-                        </div>
-                    <div class="mb-3">
-                        <label asp-for="FullNameEnglish" class="form-label"></label>
-                        <input asp-for="FullNameEnglish" class="form-control" placeholder="Full name in English" dir="ltr" autocomplete="name" />
-                        <span asp-validation-for="FullNameEnglish" class="text-danger"></span>
-                    </div>
-                    <fieldset class="mb-3">
-                        <legend class="form-label fs-6 mb-2">الجنس</legend>
-                        <div class="d-flex gap-4" role="radiogroup" aria-label="الجنس">
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" asp-for="Gender" value="Male" id="genderMale" />
-                                <label class="form-check-label" for="genderMale">ذكر</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" asp-for="Gender" value="Female" id="genderFemale" />
-                                <label class="form-check-label" for="genderFemale">أنثى</label>
-                            </div>
-                        </div>
-                        <span asp-validation-for="Gender" class="text-danger"></span>
-                    </fieldset>
+<div class="registration-page">
+    <header class="registration-page__intro">
+        <span class="registration-page__eyebrow"><i class="bi bi-pencil-square" aria-hidden="true"></i> طلب التحاق</span>
+        <h1 class="registration-page__title">التسجيل في الدورة</h1>
+        <p class="registration-page__subtitle">أكمل بياناتك وسنتواصل معك لإتمام إجراءات القبول.</p>
+    </header>
 
-                    <div class="mb-3">
-                        <label asp-for="Phone" class="form-label"></label>
-                        <div class="input-group">
-                            <span class="input-group-text">@ViewBag.CountryCode</span>
-                            <input asp-for="Phone" class="form-control" placeholder="أدخل رقم الهاتف" id="phoneInput" inputmode="numeric" autocomplete="tel-national" />
+    <form asp-action="Register" method="post" id="regForm" class="registration-layout row g-4" novalidate>
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="CourseId" />
+        <input type="hidden" asp-for="BatchId" />
+
+        <div class="col-12 col-lg-7 col-xl-8">
+            <div class="registration-card">
+                @if (!studentAuthenticated)
+                {
+                    <div class="registration-account-note" role="note">
+                        <span class="registration-account-note__icon" aria-hidden="true"><i class="bi bi-person-check"></i></span>
+                        <div class="registration-account-note__copy">
+                            <strong>لديك حساب طالب؟</strong>
+                            <span>سجّل الدخول لتعبئة بياناتك تلقائياً ومتابعة طلباتك من البوابة.</span>
                         </div>
-                        <span asp-validation-for="Phone" class="text-danger"></span>
-                        <small class="text-muted" id="phoneHint"></small>
+                        <a class="btn btn-sm registration-account-note__action" asp-controller="StudentAuth" asp-action="Login" asp-route-returnUrl="@returnUrl">دخول البوابة</a>
+                    </div>
+                }
+
+                <div asp-validation-summary="All" class="registration-validation text-danger"></div>
+
+                <section class="registration-section" aria-labelledby="personalSectionTitle">
+                    <div class="registration-section__head">
+                        <span class="registration-step" aria-hidden="true">01</span>
+                        <div>
+                            <h2 class="registration-section__title" id="personalSectionTitle">البيانات الشخصية</h2>
+                            <p class="registration-section__hint">اكتب اسمك كما يظهر في وثيقة الهوية.</p>
+                        </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label asp-for="Email" class="form-label"></label>
-                        <input asp-for="Email" class="form-control" type="email" dir="ltr"
-                               placeholder="name@example.com" autocomplete="email" />
-                        <span asp-validation-for="Email" class="text-danger"></span>
-                        <small class="text-muted">يمكنك لاحقًا الدخول إلى بوابة الطالب بهذا البريد أو برقم الواتساب.</small>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="registration-field">
+                                <label asp-for="FullNameArabic" class="form-label"></label>
+                                <input asp-for="FullNameArabic" class="form-control" placeholder="الاسم بالعربية" dir="rtl" autocomplete="name" />
+                                <span asp-validation-for="FullNameArabic" class="text-danger small"></span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="registration-field">
+                                <label asp-for="FullNameEnglish" class="form-label"></label>
+                                <input asp-for="FullNameEnglish" class="form-control" placeholder="Full name in English" dir="ltr" autocomplete="name" />
+                                <span asp-validation-for="FullNameEnglish" class="text-danger small"></span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <fieldset class="registration-field registration-gender">
+                                <legend>الجنس</legend>
+                                <div class="gender-options" role="radiogroup" aria-label="الجنس">
+                                    <label class="gender-option">
+                                        <input class="form-check-input" type="radio" asp-for="Gender" value="Male" id="genderMale" />
+                                        <span>ذكر</span>
+                                    </label>
+                                    <label class="gender-option">
+                                        <input class="form-check-input" type="radio" asp-for="Gender" value="Female" id="genderFemale" />
+                                        <span>أنثى</span>
+                                    </label>
+                                </div>
+                                <span asp-validation-for="Gender" class="text-danger small"></span>
+                            </fieldset>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="registration-field">
+                                <label asp-for="Phone" class="form-label"></label>
+                                <div class="phone-control" dir="ltr">
+                                    <span class="phone-control__prefix" aria-hidden="true">@ViewBag.CountryCode</span>
+                                    <input asp-for="Phone" class="form-control phone-control__input" placeholder="7XX XXX XXX" id="phoneInput" inputmode="tel" autocomplete="tel-national" aria-describedby="phoneHint" />
+                                </div>
+                                <small class="registration-hint" id="phoneHint" aria-live="polite">أرقام فقط، دون رمز الاتصال.</small>
+                                <span asp-validation-for="Phone" class="text-danger small"></span>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="registration-field">
+                                <label asp-for="Email" class="form-label"></label>
+                                <input asp-for="Email" class="form-control" type="email" dir="ltr" placeholder="name@example.com" autocomplete="email" />
+                                <small class="registration-hint">لتفعيل الحساب واستعادة كلمة المرور في بوابة الطالب.</small>
+                                <span asp-validation-for="Email" class="text-danger small"></span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="registration-section" aria-labelledby="academicSectionTitle">
+                    <div class="registration-section__head">
+                        <span class="registration-step" aria-hidden="true">02</span>
+                        <div>
+                            <h2 class="registration-section__title" id="academicSectionTitle">البيانات الأكاديمية</h2>
+                            <p class="registration-section__hint">مطلوبة فقط للدورات الجامعية أو عند رغبتك بإضافتها.</p>
+                        </div>
                     </div>
 
                     @if (courseRequiresAcademic)
                     {
                         <input type="hidden" asp-for="IncludeAcademicDetails" value="true" />
-                        <div class="alert alert-primary d-flex gap-2 align-items-start mb-3" role="note">
+                        <div class="alert alert-primary d-flex gap-2 align-items-start mb-0" role="note">
                             <i class="bi bi-mortarboard-fill fs-5"></i>
                             <div><strong>هذه دورة جامعية.</strong><br /><small>يرجى استكمال بياناتك الأكاديمية قبل إرسال الطلب.</small></div>
                         </div>
                     }
                     else
                     {
-                        <div class="border rounded-3 p-3 mb-3 bg-light">
+                        <div class="academic-opt">
                             <div class="form-check form-switch">
                                 <input asp-for="IncludeAcademicDetails" class="form-check-input" id="includeAcademicDetails" />
                                 <label asp-for="IncludeAcademicDetails" class="form-check-label fw-semibold">إضافة بياناتي الجامعية</label>
                             </div>
-                            <small class="text-muted">اختياري لهذه الدورة؛ فعّله إذا رغبت في إدخال بياناتك الأكاديمية.</small>
+                            <small class="registration-hint">فعّل الخيار إذا رغبت بإدخال الجامعة والكلية والتخصص.</small>
                         </div>
                     }
 
-                    <section id="academicDetails" class="border rounded-3 p-3 p-md-4 mb-4" aria-labelledby="academicDetailsTitle" hidden>
+                    <section id="academicDetails" class="academic-panel border rounded-3 p-3 p-md-4 mt-3" aria-labelledby="academicDetailsTitle" hidden>
                         <div class="d-flex align-items-start gap-2 mb-3">
                             <i class="bi bi-mortarboard fs-4 text-primary"></i>
                             <div>
@@ -135,88 +164,126 @@
                             <select asp-for="AcademicLevel" class="form-select" id="academicLevel" data-selected="@Model.AcademicLevel" disabled>
                                 <option value="">اختر التخصص أولاً</option>
                             </select>
-                            <div class="form-text">تظهر المستويات المتاحة وفقاً للتخصص الذي اخترته.</div>
+                            <div class="registration-hint">تظهر المستويات المتاحة وفقاً للتخصص الذي اخترته.</div>
                             <span asp-validation-for="AcademicLevel" class="text-danger"></span>
                         </div>
                     </section>
+                </section>
 
-                    @{
-                        var certificateFee = Model.CertificateFee;
-                    }
-                    @if (Model.BasePrice > 0 || certificateFee != null)
-                    {
-                        <section class="mb-4" id="feesSection">
-                            <h5 class="mb-2"><i class="bi bi-receipt"></i> الرسوم</h5>
-                            <div class="border rounded-3 p-3 bg-light">
-                                <div class="d-flex justify-content-between small mb-2">
-                                    <span>رسوم الدورة</span>
-                                    <strong>@(Model.BasePrice <= 0 ? "مجانية" : $"{Model.BasePrice.ToString("N0")} {Currency.Symbol}")</strong>
-                                </div>
-                                @if (certificateFee != null)
-                                {
-                                    <div class="form-check border-top pt-2 mt-2">
-                                        <input class="form-check-input fee-choice" type="checkbox" asp-for="WantsCertificate"
-                                               id="wantsCertificate" data-amount="@certificateFee.Amount" />
-                                        <label class="form-check-label" for="wantsCertificate">
-                                            <strong>@certificateFee.Name</strong>
-                                            <span class="badge text-bg-secondary">اختياري</span>
-                                            <span class="d-block small text-muted">
-                                                أرغب في استلام شهادة الدورة — @certificateFee.Amount.ToString("N0") @Currency.Symbol.
-                                                @if (!string.IsNullOrWhiteSpace(certificateFee.Description))
-                                                {
-                                                    <span class="d-block">@certificateFee.Description</span>
-                                                }
-                                                لن تُصدر الشهادة إلا بعد سداد كامل الفاتورة.
-                                            </span>
-                                        </label>
-                                    </div>
-                                }
-                                <hr class="my-2" />
-                                <div class="d-flex justify-content-between fw-bold">
-                                    <span>الإجمالي المتوقع</span>
-                                    <span id="expectedTotal" data-base="@Model.BasePrice" data-currency="@Currency.Symbol">
-                                        @Model.BasePrice.ToString("N0") @Currency.Symbol
-                                    </span>
-                                </div>
-                                <small class="text-muted d-block mt-1">
-                                    @if (certificateFee != null)
-                                    {
-                                        <span>تُضاف رسوم الشهادة فقط عند تحديدها. يمكنك تعديل قرار الشهادة لاحقاً في مقر الدورة قبل سدادها.</span>
-                                    }
-                                    else
-                                    {
-                                        <span>تُسدد رسوم الدورة عند اعتماد التسجيل.</span>
-                                    }
-                                </small>
-                            </div>
-                        </section>
-                    }
-
-                    <div class="d-none" aria-hidden="true">
-                        <label asp-for="WebsiteUrl">موقع الويب</label>
-                        <input asp-for="WebsiteUrl" tabindex="-1" autocomplete="off" />
-                    </div>
-                    @if (!string.IsNullOrWhiteSpace(ViewBag.TurnstileSiteKey as string))
-                    {
-                        <div class="cf-turnstile mb-3" data-sitekey="@ViewBag.TurnstileSiteKey" data-action="registration"></div>
-                    }
-                    <button type="submit" class="btn btn-primary w-100 btn-lg">إرسال طلب التسجيل</button>
-                </form>
+                <div class="d-none" aria-hidden="true">
+                    <label asp-for="WebsiteUrl">موقع الويب</label>
+                    <input asp-for="WebsiteUrl" tabindex="-1" autocomplete="off" />
+                </div>
+                @if (!string.IsNullOrWhiteSpace(ViewBag.TurnstileSiteKey as string))
+                {
+                    <div class="cf-turnstile mt-3" data-sitekey="@ViewBag.TurnstileSiteKey" data-action="registration"></div>
+                }
             </div>
         </div>
-    </div>
+
+        <aside class="col-12 col-lg-5 col-xl-4" aria-label="ملخص الطلب">
+            <div class="registration-summary">
+                <div class="registration-summary__head">
+                    <span class="registration-summary__eyebrow"><i class="bi bi-journal-bookmark-fill" aria-hidden="true"></i> ملخص الطلب</span>
+                    <h2>@courseTitle</h2>
+                    @if (!string.IsNullOrWhiteSpace(Model.CourseNameEnglish))
+                    {
+                        <p class="registration-summary__english" dir="ltr">@Model.CourseNameEnglish</p>
+                    }
+                    <div class="registration-summary__batch">
+                        <span>الدفعة <strong>@Model.BatchCode</strong></span>
+                        @if (Model.BatchStartDate.HasValue)
+                        {
+                            <span class="registration-summary__chip"><i class="bi bi-calendar3" aria-hidden="true"></i> تبدأ @Model.BatchStartDate.Value.ToString("yyyy-MM-dd")</span>
+                        }
+                        @if (Model.SeatsRemaining.HasValue)
+                        {
+                            <span class="registration-summary__chip">
+                                <i class="bi bi-people" aria-hidden="true"></i>
+                                @if (Model.WaitlistOnly)
+                                {
+                                    <text>قائمة انتظار</text>
+                                }
+                                else
+                                {
+                                    <text>متبقي @Model.SeatsRemaining مقعد</text>
+                                }
+                            </span>
+                        }
+                    </div>
+                </div>
+
+                <div class="registration-summary__body">
+                    @if (Model.WaitlistOnly)
+                    {
+                        <div class="registration-summary__notice" role="note">
+                            <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                            <span>الدفعة مكتملة العدد — سيُسجَّل طلبك في قائمة الانتظار.</span>
+                        </div>
+                    }
+
+                    <section class="registration-fees" id="feesSection" aria-labelledby="feesTitle">
+                        <h5 class="registration-fees__title" id="feesTitle"><i class="bi bi-receipt" aria-hidden="true"></i> الرسوم</h5>
+                        <div class="registration-fee-line">
+                            <span>رسوم الدورة</span>
+                            <strong>@(courseIsFree ? "مجانية" : $"{Model.BasePrice.ToString("N0")} {Currency.Symbol}")</strong>
+                        </div>
+
+                        @if (certificateFee is not null)
+                        {
+                            <div class="registration-certificate">
+                                <div class="form-check">
+                                    <input class="form-check-input fee-choice" type="checkbox" asp-for="WantsCertificate"
+                                           id="wantsCertificate" data-amount="@certificateFee.Amount" />
+                                    <label class="form-check-label" for="wantsCertificate">
+                                        <span class="d-flex flex-wrap align-items-center gap-1">
+                                            <strong>@certificateFee.Name</strong>
+                                            <span class="badge text-bg-secondary">اختياري</span>
+                                        </span>
+                                        <span class="registration-certificate__meta">
+                                            @certificateFee.Amount.ToString("N0") @Currency.Symbol
+                                            @if (!string.IsNullOrWhiteSpace(certificateFee.Description))
+                                            {
+                                                <text> — @certificateFee.Description</text>
+                                            }
+                                            <span class="d-block">تُضاف عند اختيارها فقط، وتُصدر بعد سداد الفاتورة.</span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        }
+
+                        <div class="registration-total">
+                            <span>
+                                الإجمالي المتوقع
+                                <small>@(certificateFee is not null ? "يتغير تلقائياً عند اختيار الشهادة." : "تُسدد رسوم الدورة عند اعتماد التسجيل.")</small>
+                            </span>
+                            <span id="expectedTotal" data-base="@Model.BasePrice" data-currency="@Currency.Symbol">
+                                @Model.BasePrice.ToString("N0") @Currency.Symbol
+                            </span>
+                        </div>
+                    </section>
+
+                    <button type="submit" class="btn btn-primary w-100 btn-lg registration-submit">
+                        <i class="bi bi-send-check" aria-hidden="true"></i>
+                        إرسال طلب التسجيل
+                    </button>
+                    <p class="registration-consent">بإرسال الطلب أنت توافق على التواصل معك عبر رقم الهاتف المدخل.</p>
+                </div>
+            </div>
+        </aside>
+    </form>
 </div>
+
+@section Styles {
+    <link href="~/css/registration.css" rel="stylesheet" asp-append-version="true" />
+}
 
 @section Scripts {
 @if (!string.IsNullOrWhiteSpace(ViewBag.TurnstileSiteKey as string))
 {
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 }
-<style>
-    .search-select { position: relative; }
-    .search-results { z-index: 1050; max-height: 220px; overflow-y: auto; }
-    .search-results .list-group-item { text-align: right; }
-</style>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const courseRequiresAcademic = @courseRequiresAcademic.ToString().ToLowerInvariant();
@@ -236,10 +303,11 @@
         const specialization = createSearchSelect('specialization', '/AcademicCatalog/Specializations', () => college.idInput.value);
 
         function updatePhoneHint() {
-            let hint = `الرقم يجب أن يكون ${country.min === country.max ? country.min + ' أرقام' : 'بين ' + country.min + ' و ' + country.max + ' أرقام'}`;
+            const length = country.min === country.max ? `${country.min}` : `${country.min}–${country.max}`;
             const prefixes = (country.prefixes || '').split(',').map(p => p.trim()).filter(Boolean);
-            if (prefixes.length) hint += ` | يبدأ بـ: ${prefixes.join(', ')}`;
-            phoneHint.textContent = hint;
+            const preview = prefixes.slice(0, 4).join('، ');
+            const more = prefixes.length > 4 ? '…' : '';
+            phoneHint.textContent = `${length} أرقام فقط${preview ? ` · تبدأ بـ ${preview}${more}` : ''}`;
         }
 
         function setAcademicVisibility() {

@@ -330,6 +330,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
                 FullNameEnglish = "Portal Test Student",
                 Phone = ECert.Services.PhoneNumbers.Normalize(phone)!,
                 Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant(),
+                EmailVerifiedAt = string.IsNullOrWhiteSpace(email) ? null : DateTime.Now,
                 Status = ECert.Models.StudentStatuses.Active,
                 PasswordHash = password is null ? null : BCrypt.Net.BCrypt.HashPassword(password),
                 PasswordUpdatedAt = password is null ? null : DateTime.Now,

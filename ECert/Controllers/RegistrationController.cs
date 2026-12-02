@@ -2,6 +2,7 @@ using ECert.Models;
 using ECert.Data;
 using ECert.Models.ViewModels;
 using ECert.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -17,14 +18,27 @@ public class RegistrationController : Controller
     private readonly TurnstileService _turnstile;
     private readonly EnrollmentWorkflowService _workflow;
     private readonly BatchCapacityService _capacity;
+    private readonly StudentPortalService _portal;
+    private readonly StudentEnrollmentStatusService _enrollmentStatus;
+    private readonly NotificationService _notifications;
+    private readonly IStudentMessageSender _studentMessages;
+    private readonly ILogger<RegistrationController> _logger;
 
     public RegistrationController(ECertDbContext db, TurnstileService turnstile,
-        EnrollmentWorkflowService workflow, BatchCapacityService capacity)
+        EnrollmentWorkflowService workflow, BatchCapacityService capacity,
+        StudentPortalService portal, StudentEnrollmentStatusService enrollmentStatus,
+        NotificationService notifications, IStudentMessageSender studentMessages,
+        ILogger<RegistrationController> logger)
     {
         _db = db;
         _turnstile = turnstile;
         _workflow = workflow;
         _capacity = capacity;
+        _portal = portal;
+        _enrollmentStatus = enrollmentStatus;
+        _notifications = notifications;
+        _studentMessages = studentMessages;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -59,6 +73,28 @@ public class RegistrationController : Controller
             IncludeAcademicDetails = course.RequiresAcademicDetails
         };
         PopulateFeeOptions(vm, course);
+
+        // Guests can always register; a signed-in portal student simply gets the form pre-filled.
+        var portalStudent = await LoadPortalStudentAsync();
+        ViewBag.IsStudentAuthenticated = portalStudent != null;
+        if (portalStudent != null)
+        {
+            var existingEnrollment = await _enrollmentStatus.FindActiveAsync(portalStudent.StudentId, batch.BatchId);
+            if (existingEnrollment is not null)
+            {
+                return View("AlreadyRegistered", new RegistrationBlockedViewModel
+                {
+                    CourseId = course.CourseId,
+                    CourseName = course.CourseNameArabic ?? course.CourseName,
+                    BatchCode = batch.BatchCode,
+                    Enrollment = existingEnrollment
+                });
+            }
+
+            ApplyPortalStudentPrefill(vm, portalStudent, course);
+            await PopulateAcademicDisplayNamesAsync(vm);
+        }
+
         await PopulateRegistrationFormAsync(course);
         return View(vm);
     }
@@ -74,8 +110,11 @@ public class RegistrationController : Controller
         var batch = await ResolveOpenBatchAsync(course.CourseId, model.BatchId);
         if (batch == null)
         {
-            TempData["Error"] = "التسجيل غير متاح لهذه الدورة حالياً.";
-            return RedirectToAction("Details", "PublicCourses", new { id = model.CourseId });
+            var message = model.BatchId.HasValue
+                ? "الدفعة المختارة لم تعد متاحة للتسجيل: أُغلق التسجيل أو انتهت النافذة الزمنية أو اكتمل العدد. اختر دفعة أخرى إن توفرت."
+                : "لا توجد دفعة مفتوحة للتسجيل في هذه الدورة حالياً.";
+            ModelState.AddModelError(nameof(model.BatchId), message);
+            return await ReturnFormAsync(model, course);
         }
 
         model.BatchId = batch.BatchId;
@@ -142,6 +181,15 @@ public class RegistrationController : Controller
             if (academic == null) return await ReturnFormAsync(model, course);
         }
 
+        // Resolve an existing identity before submitting so the security alert can fire and so a
+        // match by email reuses the account without touching its stored phone. This lookup never
+        // changes the response: an anonymous caller cannot tell whether the phone/email is known.
+        var portalStudentId = await CurrentPortalStudentIdAsync();
+        var existingStudent = await FindExistingStudentAsync(normalizedPhone, model.Email);
+        // Reuse the existing identity's phone so the directory finds it and ApplyProfile only fills
+        // blanks; the public form never rewrites a stored phone (SEC-01).
+        var submissionPhone = PhoneNumbers.Normalize(existingStudent?.Phone) ?? normalizedPhone;
+
         Application application;
         try
         {
@@ -155,7 +203,7 @@ public class RegistrationController : Controller
                     FullNameArabic = model.FullNameArabic!.Trim(),
                     FullNameEnglish = model.FullNameEnglish!.Trim(),
                     Gender = model.Gender,
-                    Phone = normalizedPhone,
+                    Phone = submissionPhone,
                     Email = string.IsNullOrWhiteSpace(model.Email) ? null : model.Email.Trim().ToLowerInvariant(),
                     UniversityId = academic?.University.UniversityId,
                     CollegeId = academic?.College.CollegeId,
@@ -173,6 +221,8 @@ public class RegistrationController : Controller
             return await ReturnFormAsync(model, course);
         }
 
+        await SendExistingAccountSecurityAlertAsync(application, existingStudent, portalStudentId, course, batch);
+
         ViewBag.RequestNumber = application.ApplicationNumber;
         ViewBag.FullName = model.FullNameArabic;
         ViewBag.FullNameArabic = model.FullNameArabic;
@@ -183,6 +233,9 @@ public class RegistrationController : Controller
         ViewBag.BatchCode = batch.BatchCode;
         ViewBag.BatchStartDate = batch.StartDate;
         ViewBag.Waitlisted = application.Stage == ApplicationStages.Waitlisted;
+        ViewBag.UsedExistingProfile = application.ReusedExistingStudent;
+        ViewBag.PortalProfileUrl = "/portal/profile";
+        ViewBag.PortalLoginUrl = "/portal/login";
         return View("Success");
     }
 
@@ -276,6 +329,7 @@ public class RegistrationController : Controller
         PopulateFeeOptions(model, course);
         await PopulateAcademicDisplayNamesAsync(model);
         await PopulateRegistrationFormAsync(course);
+        ViewBag.IsStudentAuthenticated = await CurrentPortalStudentIdAsync() is not null;
         return View(model);
     }
 
@@ -309,6 +363,110 @@ public class RegistrationController : Controller
             model.CollegeName = await _db.Colleges.Where(c => c.CollegeId == model.CollegeId).Select(c => c.CollegeName).FirstOrDefaultAsync();
         if (model.AcademicSpecializationId.HasValue)
             model.SpecializationName = await _db.AcademicSpecializations.Where(s => s.AcademicSpecializationId == model.AcademicSpecializationId).Select(s => s.SpecializationName).FirstOrDefaultAsync();
+    }
+
+    private async Task<int?> CurrentPortalStudentIdAsync()
+    {
+        var auth = await HttpContext.AuthenticateAsync(StudentAuth.Scheme);
+        return auth.Succeeded ? auth.Principal?.StudentId() : null;
+    }
+
+    private async Task<Student?> LoadPortalStudentAsync()
+    {
+        var studentId = await CurrentPortalStudentIdAsync();
+        return studentId is null ? null : await _portal.FindStudentAsync(studentId.Value);
+    }
+
+    /// <summary>
+    /// Copies the signed-in student's identity onto the public form. The phone is converted back to
+    /// the local digits the form collects; the stored E.164 value is never sent to the browser.
+    /// </summary>
+    private static void ApplyPortalStudentPrefill(PublicRegistrationViewModel vm, Student student, Course course)
+    {
+        vm.FullNameArabic = FirstNonEmpty(student.FullNameArabic, student.FullName, student.FullNameEnglish);
+        vm.FullNameEnglish = student.FullNameEnglish;
+        vm.Phone = ToLocalPhoneDigits(student.Phone);
+        vm.Email = student.Email;
+        vm.Gender = student.Gender;
+        vm.UniversityId = student.UniversityId;
+        vm.CollegeId = student.CollegeId;
+        vm.AcademicSpecializationId = student.AcademicSpecializationId;
+        vm.AcademicLevel = student.AcademicLevel;
+
+        var hasAcademicValue = student.UniversityId.HasValue || student.CollegeId.HasValue ||
+                               student.AcademicSpecializationId.HasValue ||
+                               !string.IsNullOrWhiteSpace(student.AcademicLevel);
+        vm.IncludeAcademicDetails = course.RequiresAcademicDetails || hasAcademicValue;
+    }
+
+    private static string? FirstNonEmpty(params string?[] values) =>
+        values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+
+    private static string ToLocalPhoneDigits(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return string.Empty;
+
+        var value = stored.Trim();
+        if (value.StartsWith("+967", StringComparison.Ordinal)) value = value[4..];
+        else if (value.StartsWith("00967", StringComparison.Ordinal)) value = value[5..];
+        else if (value.StartsWith("967", StringComparison.Ordinal) && value.Length > 9) value = value[3..];
+
+        var digits = new string(value.Where(char.IsDigit).ToArray());
+        return digits.TrimStart('0');
+    }
+
+    /// <summary>Matches a submitted phone (preferred) or email against an existing identity.</summary>
+    private async Task<Student?> FindExistingStudentAsync(string normalizedPhone, string? email)
+    {
+        var byPhone = await _portal.FindByPhoneAsync(normalizedPhone);
+        if (byPhone != null) return byPhone;
+
+        return string.IsNullOrWhiteSpace(email) ? null : await _portal.FindByEmailAsync(email);
+    }
+
+    /// <summary>
+    /// Warns the real owner of an existing account when an anonymous visitor files a request under
+    /// their phone/email. The account is never modified by the public form (SEC-01), and no alert is
+    /// sent for a brand-new identity or for the signed-in student's own request.
+    /// </summary>
+    private async Task SendExistingAccountSecurityAlertAsync(
+        Application application, Student? existingStudent, int? portalStudentId, Course course, CourseBatch batch)
+    {
+        if (existingStudent is null || application.StudentId != existingStudent.StudentId) return;
+        if (portalStudentId is int sessionStudentId && sessionStudentId == application.StudentId) return;
+
+        var courseName = FirstNonEmpty(course.CourseNameArabic, course.CourseName, course.CourseNameEnglish) ?? "الدورة";
+        var batchLabel = string.IsNullOrWhiteSpace(batch.Name) ? batch.BatchCode : $"{batch.BatchCode} - {batch.Name}";
+
+        var message =
+            $"تنبيه أمني: تم استلام طلب التحاق جديد برقم {application.ApplicationNumber} " +
+            $"على دورة «{courseName}» في دفعة {batchLabel}. " +
+            "إذا لم تكن أنت من أرسل هذا الطلب، فافتح بوابة الطالب لمراجعة طلباتك أو تواصل مع المركز فوراً.";
+
+        var recipient = StudentAuth.DisplayNameOf(existingStudent);
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(existingStudent.Phone))
+            {
+                await _notifications.SendAsync(recipient, existingStudent.Phone, existingStudent.Email,
+                    "ApplicationSecurityAlert", message, "WhatsApp", "Application", application.ApplicationId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(existingStudent.Email) && existingStudent.EmailVerifiedAt is not null)
+            {
+                var email = await _studentMessages.SendTextAsync(existingStudent.Email, message, "Email");
+                if (!email.Ok)
+                    _logger.LogWarning("Security alert email was not delivered for application {ApplicationId}: {Error}",
+                        application.ApplicationId, email.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            // The application is already committed; a failed alert must not turn it into an error.
+            _logger.LogWarning(ex, "Failed to send application security alert for application {ApplicationId}",
+                application.ApplicationId);
+        }
     }
 
     private sealed record AcademicSelection(University University, College College, AcademicSpecialization Specialization, string AcademicLevel);

@@ -1,6 +1,9 @@
+@using ECert.Services
 @model Course
 @{
     ViewData["Title"] = $"{Model.CourseNameEnglish} / {Model.CourseNameArabic}";
+    var studentStates = ViewBag.StudentBatchStates as IReadOnlyDictionary<int, ActiveBatchEnrollment>
+        ?? new Dictionary<int, ActiveBatchEnrollment>();
 }
 <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb">
@@ -20,20 +23,13 @@
                         <span dir="ltr">@Model.CourseNameEnglish</span>
                         <span class="d-block text-muted fs-5 mt-1">@Model.CourseNameArabic</span>
                     </h2>
-                    @switch (Model.Status)
+                    @if (Model.HasAcceptingBatch)
                     {
-                        case "OpenForRegistration":
-                            @:<span class="badge bg-success fs-6">مفتوحة للتسجيل</span>
-                            break;
-                        case "Published":
-                            @:<span class="badge bg-primary fs-6">منشورة</span>
-                            break;
-                        case "InProgress":
-                            @:<span class="badge bg-warning text-dark fs-6">جارية</span>
-                            break;
-                        case "Completed":
-                            @:<span class="badge bg-secondary fs-6">منتهية</span>
-                            break;
+                        <span class="badge bg-success fs-6">التسجيل مفتوح</span>
+                    }
+                    else
+                    {
+                        <span class="badge @(Model.Status == "Completed" ? "bg-secondary" : "bg-primary") fs-6">@CourseStatuses.Label(Model.Status)</span>
                     }
                 </div>
                 <span class="badge bg-info mb-3">@Model.Category?.CategoryName</span>
@@ -64,7 +60,7 @@
             <div class="card-body">
                 <h5 class="card-title">معلومات الدورة</h5>
                 <hr />
-                <p><i class="bi bi-calendar"></i> <strong>البداية:</strong> @Model.StartDate?.ToString("yyyy-MM-dd")</p>
+                                  <p><i class="bi bi-calendar"></i> <strong>البداية:</strong> @(Model.NextBatchStartDate?.ToString("yyyy-MM-dd") ?? "يحدد لاحقاً")</p>
                 <p><i class="bi bi-hourglass-split"></i> <strong>المدة:</strong> @Model.DurationText</p>
                 <p><i class="bi bi-geo-alt"></i> <strong>المكان:</strong> @Model.Location</p>
                 @if (Model.IsFree)
@@ -107,6 +103,7 @@
                         @foreach (var batch in batches)
                         {
                             var full = batch.Capacity > 0 && batch.OccupiedSeats >= batch.Capacity;
+                            studentStates.TryGetValue(batch.BatchId, out var studentState);
                             <div class="border rounded-3 p-3">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     <div>
@@ -131,7 +128,15 @@
                                         </span>
                                     }
                                 </div>
-                                @if (batch.IsAcceptingApplications)
+                                @if (studentState is not null)
+                                {
+                                    <a href="/portal"
+                                       class="btn @(studentState.IsRegistered ? "btn-success" : "btn-warning") btn-sm w-100 mt-2">
+                                        @studentState.ButtonLabel
+                                    </a>
+                                    <div class="small text-muted mt-1">@studentState.FollowUpMessage</div>
+                                }
+                                else if (batch.IsAcceptingApplications)
                                 {
                                     <a asp-controller="Registration" asp-action="Register"
                                        asp-route-courseId="@Model.CourseId" asp-route-batchId="@batch.BatchId"
@@ -147,9 +152,9 @@
                         }
                     </div>
                 }
-                else if (Model.Status == "OpenForRegistration")
+                else
                 {
-                    <a asp-controller="Registration" asp-action="Register" asp-route-courseId="@Model.CourseId" class="btn btn-primary w-100 btn-lg">سجّل الآن</a>
+                    <div class="alert alert-light border small mb-0">لا توجد دفعات متاحة للتسجيل حالياً.</div>
                 }
             </div>
         </div>

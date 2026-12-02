@@ -4,6 +4,9 @@
     ViewData["PageDesc"] = "متابعة فواتير المتدربين وحالات السداد";
     Layout = "_AdminLayout";
     var invoices = ViewBag.Invoices as List<Invoice> ?? new();
+    bool PaymentBlocked(Invoice invoice) => invoice.Registration is { } registration &&
+        registration.Status is EnrollmentStatuses.Withdrawn or EnrollmentStatuses.Cancelled
+            or EnrollmentStatuses.Rejected or EnrollmentStatuses.Archived;
 }
 <div class="page-header">
     <partial name="_PageHeader" />
@@ -71,7 +74,10 @@
                                     <a asp-action="Details" asp-route-id="@inv.InvoiceId" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a>
                                     @if (inv.Status != "Paid" && inv.Status != "Cancelled")
                                     {
-                                        <a asp-controller="Payments" asp-action="Add" asp-route-invoiceId="@inv.InvoiceId" class="btn btn-sm btn-outline-success"><i class="bi bi-cash"></i> دفعة</a>
+                                        @if (!PaymentBlocked(inv))
+                                        {
+                                            <a asp-controller="Payments" asp-action="Add" asp-route-invoiceId="@inv.InvoiceId" class="btn btn-sm btn-outline-success"><i class="bi bi-cash"></i> دفعة</a>
+                                        }
                                         <form asp-action="Cancel" asp-route-id="@inv.InvoiceId" method="post" class="d-inline" data-confirm="هل أنت متأكد من إلغاء الفاتورة؟" data-confirm-tone="danger">
                                             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> إلغاء</button>
                                         </form>

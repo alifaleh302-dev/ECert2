@@ -12,21 +12,35 @@ namespace ECert.Services;
 public class NotificationService
 {
     private const string WhatsAppChannel = "WhatsApp";
+    private const string PortalLoginPath = "/portal/login";
+
+    private static readonly HashSet<string> PortalLinkNotificationTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ApplicationSubmitted",
+        "ApplicationApproved",
+        "RegistrationAccepted",
+        "PaymentReceipt",
+        "CertificateIssued"
+    };
 
     private readonly ECertDbContext _db;
     private readonly IWhatsAppQueue _queue;
     private readonly WhatsAppSettingsService _whatsAppSettings;
+    private readonly IConfiguration _configuration;
 
-    public NotificationService(ECertDbContext db, IWhatsAppQueue queue, WhatsAppSettingsService whatsAppSettings)
+    public NotificationService(ECertDbContext db, IWhatsAppQueue queue,
+        WhatsAppSettingsService whatsAppSettings, IConfiguration configuration)
     {
         _db = db;
         _queue = queue;
         _whatsAppSettings = whatsAppSettings;
+        _configuration = configuration;
     }
 
     public async Task SendAsync(string recipient, string phone, string? email, string type, string message, string channel = "SMS", string? entityType = null, int? entityId = null)
     {
         channel = await ResolveChannelAsync(channel);
+        message = AppendPortalLink(type, message);
 
         var notification = new AppNotification
         {
@@ -102,6 +116,28 @@ public class NotificationService
 
         var connection = await _whatsAppSettings.ResolveAsync();
         return connection.CanSend ? WhatsAppChannel : requested;
+    }
+
+    /// <summary>
+    /// Adds the student portal entry point to the notifications that tell a trainee to act, so the
+    /// message itself carries the link. The link is appended once, at creation time.
+    /// </summary>
+    private string AppendPortalLink(string type, string message)
+    {
+        if (!PortalLinkNotificationTypes.Contains(type)) return message;
+        if (message.Contains(PortalLoginPath, StringComparison.OrdinalIgnoreCase)) return message;
+
+        return $"{message}{Environment.NewLine}بوابة الطالب: {BuildPortalLoginLink()}";
+    }
+
+    private string BuildPortalLoginLink()
+    {
+        var baseUrl = _configuration["PUBLIC_BASE_URL"]
+            ?? _configuration["CertificateSecurity:PublicBaseUrl"]
+            ?? string.Empty;
+        baseUrl = baseUrl.Trim().TrimEnd('/');
+
+        return string.IsNullOrEmpty(baseUrl) ? PortalLoginPath : $"{baseUrl}{PortalLoginPath}";
     }
 
     private static bool IsWhatsApp(string? channel) =>

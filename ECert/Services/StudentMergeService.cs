@@ -68,7 +68,15 @@ public class StudentMergeService
             .Where(t => t.StudentId == duplicateId && t.RevokedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTime.Now), ct);
 
-        MergeProfile(keeper, duplicate);
+        // Free the retired row's unique email key before the keeper takes it over; a single
+        // SaveChanges could otherwise update the keeper first and trip the unique index.
+        var duplicateEmail = duplicate.Email;
+        var duplicateEmailVerifiedAt = duplicate.EmailVerifiedAt;
+        duplicate.Email = null;
+        duplicate.EmailVerifiedAt = null;
+        await _db.SaveChangesAsync(ct);
+
+        MergeProfile(keeper, duplicate, duplicateEmail, duplicateEmailVerifiedAt);
 
         if (keeper.UserId == null && duplicate.UserId != null)
             keeper.UserId = duplicate.UserId;
@@ -78,6 +86,9 @@ public class StudentMergeService
         duplicate.MergedIntoStudentId = keeperId;
         duplicate.MergedAt = DateTime.Now;
         duplicate.UpdatedAt = DateTime.Now;
+        // Free the phone so a future applicant with the same number resolves to the keeper instead of
+        // this retired alias. "MERGED-<id>" fits StringLength(30) and stays unique.
+        duplicate.Phone = $"MERGED-{duplicate.StudentId}";
         duplicate.Notes = AppendNote(duplicate.Notes,
             $"دُمج هذا الملف في {keeper.StudentNumber} ({keeper.FullName}) بتاريخ {DateTime.Now:yyyy-MM-dd HH:mm}.");
 
@@ -140,12 +151,22 @@ public class StudentMergeService
                 "يوجد قيد نشط لكلا الهويتين في الدفعة نفسها. انقل أو اسحب أحد القيدين قبل الدمج.");
     }
 
-    private static void MergeProfile(Student keeper, Student duplicate)
+    private static void MergeProfile(Student keeper, Student duplicate,
+        string? duplicateEmail, DateTime? duplicateEmailVerifiedAt)
     {
         keeper.FullNameArabic ??= duplicate.FullNameArabic;
         keeper.FullNameEnglish ??= duplicate.FullNameEnglish;
         keeper.Gender ??= duplicate.Gender;
-        keeper.Email ??= duplicate.Email;
+
+        keeper.Email = StudentDirectoryService.NormalizeEmail(keeper.Email);
+        if (string.IsNullOrWhiteSpace(keeper.Email) &&
+            duplicateEmailVerifiedAt != null &&
+            !string.IsNullOrWhiteSpace(duplicateEmail))
+        {
+            keeper.Email = StudentDirectoryService.NormalizeEmail(duplicateEmail);
+            keeper.EmailVerifiedAt = duplicateEmailVerifiedAt;
+        }
+
         keeper.HeardFrom ??= duplicate.HeardFrom;
         keeper.UniversityId ??= duplicate.UniversityId;
         keeper.CollegeId ??= duplicate.CollegeId;

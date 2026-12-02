@@ -136,7 +136,7 @@ public class CertificatesController : Controller
             .InScope(User)
             .Include(r => r.Course)
             .Include(r => r.Invoice).ThenInclude(i => i!.Items)
-            .Where(r => r.Status == "Accepted" && !r.CertificateIssued && r.Course != null && r.Course.Status == "Completed")
+            .Where(r => (r.Status == EnrollmentStatuses.Accepted || r.Status == EnrollmentStatuses.Completed) && !r.CertificateIssued && r.Course != null && r.Course.Status == "Completed")
             .AsQueryable();
 
         if (courseId.HasValue)
@@ -210,7 +210,7 @@ public class CertificatesController : Controller
             .InScope(User)
             .Include(r => r.Course)
             .Include(r => r.Invoice).ThenInclude(i => i!.Items)
-            .Where(r => idList.Contains(r.RegistrationId) && r.Status == "Accepted" && !r.CertificateIssued && r.Course != null && r.Course.Status == "Completed")
+            .Where(r => idList.Contains(r.RegistrationId) && (r.Status == EnrollmentStatuses.Accepted || r.Status == EnrollmentStatuses.Completed) && !r.CertificateIssued && r.Course != null && r.Course.Status == "Completed")
             .OrderBy(r => r.RegistrationId)
             .ToListAsync();
 

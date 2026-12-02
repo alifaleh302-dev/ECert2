@@ -170,7 +170,8 @@
                                 <td class="text-end">
                                     <div class="d-flex flex-wrap gap-1 justify-content-end">
                                         <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary" aria-label="مراجعة الطلب @application.ApplicationNumber">مراجعة</a>
-                                        @if (canManage && application.Stage == ApplicationStages.Submitted)
+                                        @if (canManage && application.Stage is ApplicationStages.Submitted
+                                            or ApplicationStages.UnderReview or ApplicationStages.Waitlisted)
                                         {
                                             <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()

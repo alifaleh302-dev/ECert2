@@ -46,6 +46,9 @@ public class TraineeFormViewModel
     [Display(Name = "الدورة")]
     public int? CourseId { get; set; }
 
+    [Display(Name = "الدفعة")]
+    public int? BatchId { get; set; }
+
     [Display(Name = "الجامعة")]
     public int? UniversityId { get; set; }
 
@@ -71,6 +74,7 @@ public class TraineeFormViewModel
     public bool CourseRequiresAcademicDetails { get; set; }
 
     public List<Course> Courses { get; set; } = new();
+    public List<CourseBatch> Batches { get; set; } = new();
     public List<University> Universities { get; set; } = new();
     public List<College> Colleges { get; set; } = new();
     public List<AcademicSpecialization> Specializations { get; set; } = new();

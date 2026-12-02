@@ -662,6 +662,17 @@ public class CoursesManageController : Controller
         var existing = await _db.Courses.FindAsync(course.CourseId);
         if (existing == null) return NotFound();
 
+        if (existing.Status != course.Status && !CourseStatuses.CanTransition(existing.Status, course.Status))
+        {
+            ModelState.Remove(nameof(Course.Status));
+            ModelState.AddModelError(nameof(Course.Status),
+                $"لا يمكن تغيير حالة الدورة من «{CourseStatuses.Label(existing.Status)}» إلى «{CourseStatuses.Label(course.Status)}». اختر حالة مسموحة من القائمة.");
+            course.Status = existing.Status;
+            course.ImageUrl = existing.ImageUrl;
+            await LoadCourseFormOptions();
+            return View(course);
+        }
+
         existing.CourseName = course.CourseNameArabic;
         existing.CourseNameEnglish = course.CourseNameEnglish;
         existing.CourseNameArabic = course.CourseNameArabic;
@@ -739,11 +750,31 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> ChangeStatus(int id, string status)
     {
         if (!HasPermission("manage-courses")) return Forbid();
+
+        var allowed = new[]
+        {
+            CourseStatuses.Draft, CourseStatuses.Published, CourseStatuses.OpenForRegistration,
+            CourseStatuses.InProgress, CourseStatuses.Completed, CourseStatuses.Archived
+        };
+        if (!allowed.Contains(status)) return BadRequest();
+
         var course = await _db.Courses.FindAsync(id);
         if (course == null) return NotFound();
+
+        var previous = course.Status;
+        if (previous == status)
+            return RedirectToAction("Index");
+
+        if (!CourseStatuses.CanTransition(previous, status))
+        {
+            TempData["Error"] =
+                $"لا يمكن الانتقال من «{CourseStatuses.Label(previous)}» إلى «{CourseStatuses.Label(status)}».";
+            return RedirectToAction("Index");
+        }
+
         course.Status = status;
         await _db.SaveChangesAsync();
-        await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "Course", id, null, $"Status: {status}");
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "Course", id, previous, $"Status: {status}");
         TempData["Success"] = "تم تغيير حالة الدورة.";
         return RedirectToAction("Index");
     }

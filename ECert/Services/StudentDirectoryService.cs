@@ -39,26 +39,68 @@ public class StudentDirectoryService
         if (key == null) return null;
 
         var candidates = await _db.Students
-            .Where(s => s.Phone == key || s.Phone == phone.Trim())
+            .Where(s => (s.Phone == key || s.Phone == phone.Trim()) &&
+                        s.Status != StudentStatuses.Merged)
             .ToListAsync(ct);
 
         return await FollowMergeAsync(candidates.FirstOrDefault(), ct);
+    }
+
+    /// <summary>Lower-case, trimmed email used as the canonical comparison key; blank stays null.</summary>
+    public static string? NormalizeEmail(string? email) =>
+        string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// Finds an existing identity for an applicant without creating one. Phone wins; email is only
+    /// trusted when it has been verified, so an unverified address cannot claim someone else's record.
+    /// </summary>
+    public async Task<Student?> FindExistingAsync(StudentProfile profile, CancellationToken ct = default)
+    {
+        var phone = PhoneNumbers.Normalize(profile.Phone);
+        Student? student = null;
+
+        if (phone != null)
+        {
+            student = await FollowMergeAsync(
+                await _db.Students.FirstOrDefaultAsync(
+                    s => s.Phone == phone && s.Status != StudentStatuses.Merged, ct), ct);
+        }
+
+        if (student == null)
+        {
+            var email = NormalizeEmail(profile.Email);
+            if (email != null)
+            {
+                student = await FollowMergeAsync(
+                    await _db.Students.FirstOrDefaultAsync(
+                        s => s.Email != null &&
+                             s.Email.Trim().ToLower() == email &&
+                             s.EmailVerifiedAt != null &&
+                             s.Status != StudentStatuses.Merged, ct), ct);
+            }
+        }
+
+        return student;
     }
 
     public async Task<Student> FindOrCreateAsync(StudentProfile profile, CancellationToken ct = default)
     {
         var normalizedPhone = PhoneNumbers.Normalize(profile.Phone)
             ?? throw new InvalidOperationException("رقم الهاتف غير صالح.");
+        var normalizedEmail = NormalizeEmail(profile.Email);
 
         var student = await FollowMergeAsync(
-            await _db.Students.FirstOrDefaultAsync(s => s.Phone == normalizedPhone, ct), ct);
+            await _db.Students.FirstOrDefaultAsync(
+                s => s.Phone == normalizedPhone && s.Status != StudentStatuses.Merged, ct), ct);
 
-        if (student == null && !string.IsNullOrWhiteSpace(profile.Email))
+        if (student == null && normalizedEmail != null)
         {
-            var email = profile.Email.Trim();
             student = await FollowMergeAsync(
                 await _db.Students.FirstOrDefaultAsync(
-                    s => s.Email != null && s.Email == email && s.Phone == string.Empty, ct), ct);
+                    s => s.Email != null &&
+                         s.Email.Trim().ToLower() == normalizedEmail &&
+                         s.EmailVerifiedAt != null &&
+                         s.Status != StudentStatuses.Merged, ct), ct);
         }
 
         if (student == null)
@@ -87,7 +129,7 @@ public class StudentDirectoryService
         for (var hops = 0; student?.MergedIntoStudentId is { } keeperId && hops < 5; hops++)
             student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == keeperId, ct);
 
-        return student;
+        return student?.Status == StudentStatuses.Merged ? null : student;
     }
 
     /// <summary>
@@ -111,9 +153,16 @@ public class StudentDirectoryService
             !string.IsNullOrWhiteSpace(profile.Gender))
             student.Gender = profile.Gender;
 
-        if (string.IsNullOrWhiteSpace(student.Email) &&
-            !string.IsNullOrWhiteSpace(profile.Email))
-            student.Email = profile.Email.Trim();
+        if (string.IsNullOrWhiteSpace(student.Email))
+        {
+            var email = NormalizeEmail(profile.Email);
+            if (email != null)
+            {
+                student.Email = email;
+                // Applicant-supplied and unverified: it cannot be used for login or recovery yet.
+                student.EmailVerifiedAt = null;
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(student.HeardFrom) &&
             !string.IsNullOrWhiteSpace(profile.HeardFrom))

@@ -36,9 +36,10 @@ public sealed record CertificateEligibilityResult(CertificateEligibilityCode Cod
 }
 
 /// <summary>
-/// The single gate for certificate issuance. The registration must be accepted, the course
-/// completed, and its invoice fully settled. When the course defines a certificate fee, the
-/// invoice must also contain the fee line (the applicant opted in or a collector activated it).
+/// The single gate for certificate issuance. The registration must be accepted or completed
+/// (completed is the state set when the batch is closed), the course completed, and its invoice
+/// fully settled. When the course defines a certificate fee, the invoice must also contain the
+/// fee line (the applicant opted in or a collector activated it).
 /// </summary>
 public class CertificateEligibilityService
 {
@@ -70,7 +71,10 @@ public class CertificateEligibilityService
         if (registration.CertificateIssued)
             return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.AlreadyIssued);
 
-        if (!string.Equals(registration.Status, "Accepted", StringComparison.OrdinalIgnoreCase))
+        var isActiveRegistration =
+            string.Equals(registration.Status, EnrollmentStatuses.Accepted, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(registration.Status, EnrollmentStatuses.Completed, StringComparison.OrdinalIgnoreCase);
+        if (!isActiveRegistration)
             return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.RegistrationNotAccepted);
 
         if (registration.Course == null || !string.Equals(registration.Course.Status, "Completed", StringComparison.OrdinalIgnoreCase))

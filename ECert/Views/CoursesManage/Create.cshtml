@@ -147,7 +147,10 @@
                         <select asp-for="Status" class="form-select">
                             <option value="Draft">مسودة</option>
                             <option value="Published">منشورة</option>
-                            <option value="OpenForRegistration">مفتوحة للتسجيل</option>
+                            @if (Model is { Status: "OpenForRegistration" })
+                            {
+                                <option value="OpenForRegistration">مفتوحة (حالة قديمة)</option>
+                            }
                         </select>
                         <span asp-validation-for="Status" class="a-error"></span>
                     </div>

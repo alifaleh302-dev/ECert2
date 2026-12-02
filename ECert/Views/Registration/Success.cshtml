@@ -1,6 +1,9 @@
 @{
     ViewData["Title"] = "تم التسجيل بنجاح";
     var waitlisted = ViewBag.Waitlisted is bool w && w;
+    var usedExistingProfile = ViewBag.UsedExistingProfile is bool u && u;
+    var portalProfileUrl = ViewBag.PortalProfileUrl as string ?? "/portal/profile";
+    var portalLoginUrl = ViewBag.PortalLoginUrl as string ?? "/portal/login";
 }
 <div class="row justify-content-center">
     <div class="col-md-7">
@@ -28,6 +31,24 @@
                 <div class="alert alert-info mt-4">
                     <h5>رقم طلبك للتتبع:</h5>
                     <h3 class="fw-bold text-primary">@ViewBag.RequestNumber</h3>
+                </div>
+                @if (usedExistingProfile)
+                {
+                    <div class="alert alert-warning mt-4 text-start" role="note">
+                        <h5 class="alert-heading"><i class="bi bi-person-check-fill"></i> لديك سجل معتمد مسبقاً</h5>
+                        <p class="mb-2">استخدمنا بيانات سجلك المعتمد لدى المعهد بدلاً من إنشاء سجل جديد. يمكنك تحديث بياناتك من بوابة الطالب.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="@portalProfileUrl" class="btn btn-sm btn-warning">تحديث بياناتي من بوابة الطالب</a>
+                            <a href="@portalLoginUrl" class="btn btn-sm btn-outline-secondary">الدخول إلى بوابة الطالب</a>
+                        </div>
+                    </div>
+                }
+                <div class="card border-success-subtle bg-success-subtle mt-4 text-start" role="note">
+                    <div class="card-body">
+                        <h5 class="card-title mb-2"><i class="bi bi-person-badge-fill text-success"></i> بوابة الطالب</h5>
+                        <p class="mb-2">يمكنك تفعيل حسابك في بوابة الطالب باستخدام <strong>رقم الواتساب</strong> أو <strong>البريد الإلكتروني</strong> الذي سجّلته في هذا الطلب.</p>
+                        <p class="small text-muted mb-0">بعد التفعيل يمكنك متابعة حالة طلبك والاطلاع على فواتيرك وشهاداتك من البوابة.</p>
+                    </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2 justify-content-center mt-3">
                     <a asp-controller="StudentAuth" asp-action="Login" class="btn btn-primary">الدخول إلى بوابة الطالب</a>

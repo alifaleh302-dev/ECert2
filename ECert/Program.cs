@@ -46,6 +46,7 @@ builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
 builder.Services.AddMemoryCache();
 builder.Services.AddOutputCache();
+builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<NotificationService>();
@@ -113,6 +114,7 @@ builder.Services.AddSingleton<IWhatsAppQueue, WhatsAppQueue>();
 builder.Services.AddHostedService<WhatsAppBackgroundService>();
 builder.Services.AddScoped<TurnstileService>();
 builder.Services.AddScoped<StudentDirectoryService>();
+builder.Services.AddScoped<StudentEnrollmentStatusService>();
 builder.Services.AddScoped<StudentMergeService>();
 builder.Services.AddScoped<BatchCapacityService>();
 builder.Services.AddScoped<BatchReportService>();
@@ -126,6 +128,7 @@ builder.Services.AddScoped<StudentPortalService>();
 builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<StudentAuthService>();
 builder.Services.AddScoped<StudentLoginService>();
+builder.Services.AddScoped<StudentSecurityNotificationService>();
 builder.Services.AddScoped<IStudentMessageSender, StudentMessageSender>();
 builder.Services.AddHttpClient("resend", client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
@@ -305,6 +308,15 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("student-email-change", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

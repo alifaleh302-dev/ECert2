@@ -39,6 +39,40 @@ public class Application
     [Display(Name = "مصدر الطلب")]
     public string Source { get; set; } = ApplicationSources.Public;
 
+    /// <summary>
+    /// Applicant-entered values captured at submission. These are a historical snapshot and never
+    /// replace the live <see cref="Student"/> identity data.
+    /// </summary>
+    [StringLength(100)]
+    public string? SubmittedFullNameArabic { get; set; }
+
+    [StringLength(100)]
+    public string? SubmittedFullNameEnglish { get; set; }
+
+    [StringLength(30)]
+    public string? SubmittedPhone { get; set; }
+
+    [StringLength(150)]
+    public string? SubmittedEmail { get; set; }
+
+    [StringLength(20)]
+    public string? SubmittedGender { get; set; }
+
+    [StringLength(160)]
+    public string? SubmittedUniversityName { get; set; }
+
+    [StringLength(160)]
+    public string? SubmittedCollegeName { get; set; }
+
+    [StringLength(160)]
+    public string? SubmittedSpecializationName { get; set; }
+
+    [StringLength(80)]
+    public string? SubmittedAcademicLevel { get; set; }
+
+    /// <summary>True when the applicant was matched to an existing student rather than a new record.</summary>
+    public bool ReusedExistingStudent { get; set; }
+
     public DateTime SubmittedAt { get; set; } = DateTime.Now;
 
     public DateTime? DecisionAt { get; set; }

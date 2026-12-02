@@ -149,12 +149,10 @@
                     <div class="a-field">
                         <label asp-for="Status" class="a-label"></label>
                         <select asp-for="Status" class="form-select">
-                            <option value="Draft">مسودة</option>
-                            <option value="Published">منشورة</option>
-                            <option value="OpenForRegistration">مفتوحة للتسجيل</option>
-                            <option value="InProgress">جارية</option>
-                            <option value="Completed">مكتملة</option>
-                            <option value="Archived">مؤرشفة</option>
+                            @foreach (var status in CourseStatuses.SelectableStatuses(Model.Status))
+                            {
+                                <option value="@status">@CourseStatuses.Label(status)</option>
+                            }
                         </select>
                         <span asp-validation-for="Status" class="a-error"></span>
                     </div>

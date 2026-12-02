@@ -13,6 +13,7 @@
     var level = document.getElementById('traineeLevel');
     var hint = form.querySelector('[data-academic-hint]');
     var course = document.getElementById('traineeCourse');
+    var batch = document.getElementById('traineeBatch');
 
     function filter(select, dataKey, parentValue) {
         if (!select) return;
@@ -28,6 +29,7 @@
     }
 
     function refresh() {
+        filter(batch, 'courseId', course ? course.value : '');
         filter(college, 'universityId', university ? university.value : '');
         filter(specialization, 'collegeId', college ? college.value : '');
         filter(level, 'specializationId', specialization ? specialization.value : '');
@@ -68,7 +70,13 @@
         hint.hidden = requires !== 'true';
     }
 
-    if (course) course.addEventListener('change', syncAcademicHint);
+    if (course) {
+        course.addEventListener('change', function () {
+            resetBelow(batch);
+            refresh();
+            syncAcademicHint();
+        });
+    }
 
     refresh();
     syncAcademicHint();

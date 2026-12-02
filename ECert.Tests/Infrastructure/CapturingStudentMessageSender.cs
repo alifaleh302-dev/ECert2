@@ -32,6 +32,13 @@ public sealed class CapturingStudentMessageSender : IStudentMessageSender
         return Task.FromResult(new DeliveryResult(true));
     }
 
+    public Task<DeliveryResult> SendTextAsync(string destination, string text, string channel,
+        CancellationToken ct = default)
+    {
+        lock (_sent) _sent.Add(new CapturedStudentMessage(channel, destination, text));
+        return Task.FromResult(new DeliveryResult(true));
+    }
+
     public string? LastCodeFor(string destination)
     {
         lock (_sent)

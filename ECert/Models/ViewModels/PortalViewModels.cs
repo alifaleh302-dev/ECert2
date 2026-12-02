@@ -109,7 +109,8 @@ public record PortalProfile(
     string? College,
     string? Specialization,
     string? AcademicLevel,
-    DateTime JoinedAt);
+    DateTime JoinedAt,
+    bool EmailVerified);
 
 public record PortalStats(
     int ActiveCourses,

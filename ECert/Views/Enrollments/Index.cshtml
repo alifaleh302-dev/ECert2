@@ -127,6 +127,9 @@
                                     && b.Status != BatchStatuses.Cancelled
                                     && b.Status != BatchStatuses.Completed).ToList()
                                 : new List<CourseBatch>();
+                            var withdrawConfirm = enrollment.CertificateIssued
+                                ? "تأكيد الانسحاب وتحرير المقعد؟ سيتم إلغاء الشهادة الصادرة نهائياً ولن تظهر صالحة في التحقق العام."
+                                : "تأكيد الانسحاب وتحرير المقعد؟";
                             <tr>
                                 <td>
                                     @if (enrollment.StudentId.HasValue)
@@ -157,7 +160,7 @@
                                     {
                                         <span class="a-badge a-badge--success">صادرة</span>
                                     }
-                                    else if (enrollment.Status == EnrollmentStatuses.Completed)
+                                    else if (enrollment.Status == EnrollmentStatuses.Accepted || enrollment.Status == EnrollmentStatuses.Completed)
                                     {
                                         <a asp-controller="Certificates" asp-action="Issue" class="btn btn-sm btn-outline-success">إصدار</a>
                                     }
@@ -169,7 +172,7 @@
                                         <a asp-controller="Registrations" asp-action="Details" asp-route-id="@enrollment.RegistrationId" class="btn btn-sm btn-outline-secondary" aria-label="تفاصيل القيد @enrollment.RequestNumber">تفاصيل</a>
                                         @if (canManage && holdsSeat)
                                         {
-                                            <form asp-action="Withdraw" method="post" class="d-inline" onsubmit="return confirm('تأكيد الانسحاب وتحرير المقعد؟');">
+                                            <form asp-action="Withdraw" method="post" class="d-inline" onsubmit="return confirm('@withdrawConfirm');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@enrollment.RegistrationId" />
                                                 <input type="hidden" name="reason" value="انسحاب من سجل القيود" />

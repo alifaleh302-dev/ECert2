@@ -32,6 +32,7 @@ public class EnrollmentWorkflowService
     private readonly RegistrationInvoiceService _invoices;
     private readonly AuditLogService _audit;
     private readonly NotificationService _notifications;
+    private readonly StudentEnrollmentStatusService _enrollmentStatus;
 
     public EnrollmentWorkflowService(
         ECertDbContext db,
@@ -39,7 +40,8 @@ public class EnrollmentWorkflowService
         BatchCapacityService capacity,
         RegistrationInvoiceService invoices,
         AuditLogService audit,
-        NotificationService notifications)
+        NotificationService notifications,
+        StudentEnrollmentStatusService enrollmentStatus)
     {
         _db = db;
         _students = students;
@@ -47,6 +49,7 @@ public class EnrollmentWorkflowService
         _invoices = invoices;
         _audit = audit;
         _notifications = notifications;
+        _enrollmentStatus = enrollmentStatus;
     }
 
     public async Task<Application> SubmitAsync(ApplicationSubmission submission, CancellationToken ct = default)
@@ -58,19 +61,12 @@ public class EnrollmentWorkflowService
         if (!submission.BypassRegistrationWindow && !batch.IsAcceptingApplications)
             throw new InvalidOperationException("التسجيل غير متاح لهذه الدفعة حالياً.");
 
+        var existing = await _students.FindExistingAsync(submission.Profile, ct);
         var student = await _students.FindOrCreateAsync(submission.Profile, ct);
 
-        var duplicate = await _db.Applications.AnyAsync(a =>
-            a.StudentId == student.StudentId &&
-            a.BatchId == batch.BatchId &&
-            (a.Stage == ApplicationStages.Submitted ||
-             a.Stage == ApplicationStages.UnderReview ||
-             a.Stage == ApplicationStages.Waitlisted ||
-             a.Stage == ApplicationStages.Approved ||
-             a.Stage == ApplicationStages.Enrolled), ct);
-
-        if (duplicate)
-            throw new InvalidOperationException("لديك طلب قائم على هذه الدفعة بالفعل.");
+        var existingEnrollment = await _enrollmentStatus.FindActiveAsync(student.StudentId, batch.BatchId, ct);
+        if (existingEnrollment is not null)
+            throw new InvalidOperationException(existingEnrollment.FollowUpMessage);
 
         var hasSeat = await _capacity.HasCapacityAsync(batch.BatchId, ct);
         var now = DateTime.Now;
@@ -88,7 +84,17 @@ public class EnrollmentWorkflowService
             Source = submission.Source,
             SubmittedAt = now,
             CreatedAt = now,
-            WaitlistedAt = hasSeat ? null : now
+            WaitlistedAt = hasSeat ? null : now,
+            SubmittedFullNameArabic = submission.Profile.FullNameArabic.Trim(),
+            SubmittedFullNameEnglish = submission.Profile.FullNameEnglish.Trim(),
+            SubmittedPhone = PhoneNumbers.Normalize(submission.Profile.Phone) ?? string.Empty,
+            SubmittedEmail = StudentDirectoryService.NormalizeEmail(submission.Profile.Email),
+            SubmittedGender = submission.Profile.Gender?.Trim(),
+            SubmittedUniversityName = submission.Profile.UniversityNameSnapshot?.Trim(),
+            SubmittedCollegeName = submission.Profile.CollegeNameSnapshot?.Trim(),
+            SubmittedSpecializationName = submission.Profile.SpecializationNameSnapshot?.Trim(),
+            SubmittedAcademicLevel = submission.Profile.AcademicLevel?.Trim(),
+            ReusedExistingStudent = existing is not null
         };
 
         foreach (var fee in batch.Course?.Fees.Where(f => f.IsActive) ?? Enumerable.Empty<CourseFee>())
@@ -320,6 +326,7 @@ public class EnrollmentWorkflowService
             .Include(r => r.Batch)
             .Include(r => r.Invoice)
             .Include(r => r.Student)
+            .Include(r => r.Certificate)
             .FirstOrDefaultAsync(r => r.RegistrationId == enrollmentId, ct)
             ?? throw new InvalidOperationException("القيد غير موجود.");
 
@@ -327,6 +334,26 @@ public class EnrollmentWorkflowService
             return enrollment;
 
         var batchId = enrollment.BatchId;
+
+        // Withdrawing a graduate must invalidate any certificate already issued for them.
+        var certificate = enrollment.Certificate;
+        if (certificate == null && enrollment.CertificateIssued)
+        {
+            certificate = await _db.Certificates
+                .FirstOrDefaultAsync(c => c.RegistrationId == enrollment.RegistrationId, ct);
+        }
+
+        var certificateRevoked = false;
+        if (certificate != null &&
+            string.Equals(certificate.Status, "Valid", StringComparison.OrdinalIgnoreCase))
+        {
+            certificate.Status = "Revoked";
+            certificate.RevokedAt = DateTime.Now;
+            certificate.RevokedReason = string.IsNullOrWhiteSpace(reason)
+                ? "أُلغيت الشهادة لانسحاب المتدرب من الدفعة."
+                : reason;
+            certificateRevoked = true;
+        }
 
         enrollment.Status = EnrollmentStatuses.Withdrawn;
         enrollment.WithdrawnAt = DateTime.Now;
@@ -346,6 +373,12 @@ public class EnrollmentWorkflowService
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(by, "Withdraw", "Enrollment", enrollment.RegistrationId, null,
             $"Reason: {reason ?? "-"}");
+
+        if (certificateRevoked && certificate != null)
+        {
+            await _audit.LogAsync(by, "Revoke", "Certificate", certificate.CertificateId, "Valid",
+                $"Reason: {certificate.RevokedReason}; Enrollment: {enrollment.RegistrationId}");
+        }
 
         if (batchId.HasValue)
         {

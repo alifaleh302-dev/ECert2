@@ -68,13 +68,13 @@
 
 @media (max-width: 767.98px) {
     .registration-filter-card { padding: .65rem; }
-    .registration-filter-form { grid-template-columns: 1fr auto auto; gap: .45rem; }
-    .registration-search-field { grid-column: 1 / -1; }
-    .registration-status-field { grid-column: span 2; }
-    .registration-filter-toggle span, .registration-search-submit span, .registration-export-button span, .registration-reset-button span { display: none; }
-    .registration-filter-toggle, .registration-search-submit, .registration-export-button { width: 38px; padding: 0; }
-    .registration-reset-button { width: 30px; justify-content: center; padding: 0; }
+    .registration-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+    .registration-search-field, .registration-status-field { grid-column: 1 / -1; }
+    .registration-search-field .form-control, .registration-status-field .form-select { min-height: 44px; }
+    .registration-filter-toggle, .registration-search-submit, .registration-export-button { width: 100%; min-height: 44px; padding: .5rem .6rem; }
+    .registration-reset-button { width: 100%; min-height: 44px; justify-content: center; padding: .5rem .6rem; }
     .registration-advanced-filters { grid-template-columns: 1fr; gap: .5rem; }
+    .registration-advanced-filters .form-control, .registration-advanced-filters .form-select { min-height: 44px; }
     .registration-advanced-filters > :first-child { grid-column: auto; }
     .registration-list-header { align-items: flex-start; padding: .85rem; }
     .selection-helper { padding-inline: .55rem; } .selection-helper span { display: none; }

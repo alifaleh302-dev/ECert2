@@ -106,8 +106,15 @@ public class ApplicationsController : Controller
 
         try
         {
-            await _workflow.ApproveAsync(id, User.Identity?.Name ?? "admin");
-            TempData["Success"] = "تم قبول الطلب وحجز المقعد وإصدار الفاتورة.";
+            var result = await _workflow.ApproveAsync(id, User.Identity?.Name ?? "admin");
+            if (result.Stage == ApplicationStages.Waitlisted)
+            {
+                TempData["Error"] = "الدفعة ممتلئة؛ لم يُحجز مقعد ولم تُصدر فاتورة، وبقي الطلب في قائمة الانتظار.";
+            }
+            else
+            {
+                TempData["Success"] = "تم قبول الطلب وحجز المقعد وإصدار الفاتورة.";
+            }
         }
         catch (InvalidOperationException ex)
         {

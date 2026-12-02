@@ -12,6 +12,7 @@
     var enrollments = Model.Enrollments.OrderByDescending(r => r.RegistrationDate).ToList();
     var applications = Model.Applications.OrderByDescending(a => a.SubmittedAt).ToList();
     var mergedDuplicates = ViewBag.MergedDuplicates as List<Student> ?? new();
+    var profileChangeRequests = ViewBag.ProfileChangeRequests as List<StudentProfileChangeRequest> ?? new();
     var isMerged = Model.Status == StudentStatuses.Merged;
 }
 <div class="page-header">
@@ -214,6 +215,69 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+    </div>
+}
+
+@if (profileChangeRequests.Any())
+{
+    <div class="a-card mt-3">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-pencil-square" aria-hidden="true"></i> طلبات تعديل البيانات (@profileChangeRequests.Count)</h2>
+        </div>
+        <div class="a-card__body">
+            @foreach (var request in profileChangeRequests)
+            {
+                <div class="border rounded-3 p-3 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div class="fw-semibold">
+                            @if (request.Kind == StudentProfileChangeRequestKinds.Name)
+                            {
+                                <span>تعديل الاسم</span>
+                            }
+                            else if (request.Kind == StudentProfileChangeRequestKinds.Phone)
+                            {
+                                <span>تعديل الجوال</span>
+                            }
+                            else
+                            {
+                                <span>@request.Kind</span>
+                            }
+                        </div>
+                        <div class="text-muted small">@request.RequestedAt.ToString("yyyy-MM-dd HH:mm")</div>
+                    </div>
+
+                    @if (request.Kind == StudentProfileChangeRequestKinds.Name)
+                    {
+                        <div class="small mb-2">
+                            <div>الاسم بالعربية المطلوب: <span class="fw-semibold">@(string.IsNullOrWhiteSpace(request.RequestedFullNameArabic) ? "—" : request.RequestedFullNameArabic)</span></div>
+                            <div>الاسم بالإنجليزية المطلوب: <span class="fw-semibold" dir="ltr">@(string.IsNullOrWhiteSpace(request.RequestedFullNameEnglish) ? "—" : request.RequestedFullNameEnglish)</span></div>
+                        </div>
+                    }
+                    else if (request.Kind == StudentProfileChangeRequestKinds.Phone)
+                    {
+                        <div class="small mb-2">الجوال المطلوب: <span class="fw-semibold" dir="ltr">@(string.IsNullOrWhiteSpace(request.RequestedPhone) ? "—" : request.RequestedPhone)</span></div>
+                    }
+
+                    @if (canManage)
+                    {
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <form asp-action="ApproveProfileChange" asp-route-id="@request.StudentProfileChangeRequestId" method="post">
+                                    <input type="text" name="note" class="form-control form-control-sm mb-2" maxlength="500" placeholder="ملاحظة الموافقة (اختياري)" />
+                                    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check2"></i> موافقة</button>
+                                </form>
+                            </div>
+                            <div class="col-md-6">
+                                <form asp-action="RejectProfileChange" asp-route-id="@request.StudentProfileChangeRequestId" method="post">
+                                    <input type="text" name="note" class="form-control form-control-sm mb-2" maxlength="500" placeholder="سبب الرفض (اختياري)" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> رفض</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
         </div>
     </div>
 }

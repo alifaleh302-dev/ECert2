@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ECert.Models;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -286,13 +287,38 @@ public class StudentPortalTests
     public async Task Updating_the_email_changes_how_the_student_signs_in()
     {
         var phone = NewPhone();
-        await Factory.SeedPortalStudentAsync(phone);
+        var seed = await Factory.SeedPortalStudentAsync(phone);
         var client = await SignInByPhoneAsync(phone);
+        var clientStudentId = seed.StudentId;
 
         var newEmail = NewEmail();
-        var update = await client.PostJsonAsync("/api/portal/profile/email", new { email = newEmail });
-        using (var doc = JsonDocument.Parse(await update.Content.ReadAsStringAsync()))
-            Assert.True(doc.RootElement.GetProperty("success").GetBoolean());
+
+        // The JSON endpoint must reject a cross-site post without the antiforgery header.
+        var withoutCsrf = await client.PostJsonAsync("/api/portal/profile/email/request-otp", new { email = newEmail });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, withoutCsrf.StatusCode);
+
+        var request = await client.PostJsonWithCsrfAsync("/api/portal/profile/email/request-otp", new { email = newEmail });
+        using var requestDoc = JsonDocument.Parse(await request.Content.ReadAsStringAsync());
+        Assert.True(requestDoc.RootElement.GetProperty("success").GetBoolean());
+        var otpToken = requestDoc.RootElement.GetProperty("data").GetProperty("token").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(otpToken));
+
+        var code = Factory.Messages.LastCodeFor(newEmail)!;
+        var verify = await client.PostJsonWithCsrfAsync("/api/portal/profile/email/verify",
+            new { token = otpToken, code, email = newEmail });
+        using (var verifyDoc = JsonDocument.Parse(await verify.Content.ReadAsStringAsync()))
+            Assert.True(verifyDoc.RootElement.GetProperty("success").GetBoolean());
+
+        var stored = await Factory.WithDbAsync(db =>
+            db.Students.Where(s => s.StudentId == clientStudentId).Select(s => new { s.Email, s.EmailVerifiedAt }).SingleAsync());
+        Assert.Equal(newEmail, stored.Email);
+        Assert.NotNull(stored.EmailVerifiedAt);
+
+        var actions = await Factory.WithDbAsync(db => db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityType == "Student" && a.EntityId == clientStudentId)
+            .Select(a => a.Action).ToListAsync());
+        Assert.Contains("RequestEmailChange", actions);
+        Assert.Contains("ConfirmEmailChange", actions);
 
         var secondClient = AppClient.Create(Factory);
         var (ok, token) = await RequestCodeAsync(secondClient, newEmail);
@@ -319,6 +345,243 @@ public class StudentPortalTests
         var response = await client.GetAsync("/api/portal/me");
 
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Profile_email_change_is_saved_only_after_the_code_is_verified()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone);
+        var client = await SignInByPhoneAsync(phone);
+        var newEmail = NewEmail();
+
+        var pageToken = await client.FetchTokenAsync("/portal/profile");
+        var request = await client.PostFormWithTokenAsync(pageToken, "/portal/profile/email/request-otp",
+            new[] { new KeyValuePair<string, string>("Email", newEmail) });
+        Assert.Equal("/portal/profile", request.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var pendingToken = HiddenToken(await request.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrWhiteSpace(pendingToken));
+
+        var before = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId)
+            .Select(s => new { s.Email, s.EmailVerifiedAt }).SingleAsync());
+        Assert.Null(before.Email);
+        Assert.Null(before.EmailVerifiedAt);
+
+        var code = Factory.Messages.LastCodeFor(newEmail)!;
+        var formToken = await client.FetchTokenAsync("/portal/profile");
+        var verify = await client.PostFormWithTokenAsync(formToken, "/portal/profile/email/verify", new[]
+        {
+            new KeyValuePair<string, string>("Token", pendingToken),
+            new KeyValuePair<string, string>("Code", code)
+        });
+        Assert.Equal("/portal/profile", verify.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var after = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId)
+            .Select(s => new { s.Email, s.EmailVerifiedAt }).SingleAsync());
+        Assert.Equal(newEmail, after.Email);
+        Assert.NotNull(after.EmailVerifiedAt);
+    }
+
+    [Fact]
+    public async Task Unverified_email_cannot_request_a_login_code()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone);
+        var email = NewEmail();
+        await Factory.WithDbAsync(async db =>
+        {
+            var student = await db.Students.SingleAsync(s => s.StudentId == seed.StudentId);
+            student.Email = email;
+            student.EmailVerifiedAt = null;
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var client = AppClient.Create(Factory);
+        var (ok, token) = await RequestCodeAsync(client, email);
+
+        Assert.True(ok);
+        Assert.Equal(0, Factory.Messages.CountFor(email));
+        Assert.False(await VerifyCodeAsync(client, token, "123456"));
+    }
+
+    [Fact]
+    public async Task Profile_updates_academic_details_from_the_active_catalog()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone);
+        var (universityId, collegeId, specializationId, level) = await EnsureAcademicCatalogAsync();
+        var client = await SignInByPhoneAsync(phone);
+
+        var pageToken = await client.FetchTokenAsync("/portal/profile");
+        var response = await client.PostFormWithTokenAsync(pageToken, "/portal/profile", new[]
+        {
+            new KeyValuePair<string, string>("FullNameArabic", "طالب البوابة"),
+            new KeyValuePair<string, string>("FullNameEnglish", "Portal Student"),
+            new KeyValuePair<string, string>("Gender", "Male"),
+            new KeyValuePair<string, string>("UniversityId", universityId.ToString()),
+            new KeyValuePair<string, string>("CollegeId", collegeId.ToString()),
+            new KeyValuePair<string, string>("AcademicSpecializationId", specializationId.ToString()),
+            new KeyValuePair<string, string>("AcademicLevel", level)
+        });
+
+        Assert.Equal("/portal/profile", response.RequestMessage?.RequestUri?.AbsolutePath);
+        var stored = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId)
+            .Select(s => new { s.UniversityId, s.CollegeId, s.AcademicSpecializationId, s.AcademicLevel })
+            .SingleAsync());
+        Assert.Equal(universityId, stored.UniversityId);
+        Assert.Equal(collegeId, stored.CollegeId);
+        Assert.Equal(specializationId, stored.AcademicSpecializationId);
+        Assert.Equal(level, stored.AcademicLevel);
+    }
+
+    [Fact]
+    public async Task Email_change_rejects_an_address_owned_by_another_active_student()
+    {
+        var existingEmail = NewEmail();
+        await Factory.SeedPortalStudentAsync(NewPhone(), email: existingEmail);
+        var phone = NewPhone();
+        await Factory.SeedPortalStudentAsync(phone);
+        var client = await SignInByPhoneAsync(phone);
+
+        var pageToken = await client.FetchTokenAsync("/portal/profile");
+        var response = await client.PostFormWithTokenAsync(pageToken, "/portal/profile/email/request-otp",
+            new[] { new KeyValuePair<string, string>("Email", existingEmail.ToUpperInvariant()) });
+
+        Assert.Contains("مستخدم لحساب طالب آخر", Decode(await response.Content.ReadAsStringAsync()));
+        Assert.Equal(0, Factory.Messages.CountFor(existingEmail));
+    }
+
+    [Fact]
+    public async Task Profile_phone_change_requires_the_code_sent_to_the_current_number()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone);
+        var client = await SignInByPhoneAsync(phone);
+        var newPhone = NewPhone();
+
+        var pageToken = await client.FetchTokenAsync("/portal/profile");
+        var request = await client.PostFormWithTokenAsync(pageToken, "/portal/profile/phone/request-otp",
+            new[] { new KeyValuePair<string, string>("NewPhone", newPhone) });
+        Assert.Equal("/portal/profile", request.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var pendingToken = HiddenToken(await request.Content.ReadAsStringAsync());
+        var code = Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(phone)!)!;
+        Assert.False(string.IsNullOrWhiteSpace(code));
+
+        var unchanged = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId).Select(s => s.Phone).SingleAsync());
+        Assert.Equal(PhoneNumbers.Normalize(phone), unchanged);
+
+        var formToken = await client.FetchTokenAsync("/portal/profile");
+        var verify = await client.PostFormWithTokenAsync(formToken, "/portal/profile/phone/verify", new[]
+        {
+            new KeyValuePair<string, string>("Token", pendingToken),
+            new KeyValuePair<string, string>("Code", code)
+        });
+        Assert.Equal("/portal/profile", verify.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var updated = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId).Select(s => s.Phone).SingleAsync());
+        Assert.Equal(PhoneNumbers.Normalize(newPhone), updated);
+    }
+
+    [Fact]
+    public async Task Name_change_after_a_certificate_waits_for_admin_approval()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "الاسم الرسمي", withCertificate: true);
+        var client = await SignInByPhoneAsync(phone);
+
+        var pageToken = await client.FetchTokenAsync("/portal/profile");
+        var update = await client.PostFormWithTokenAsync(pageToken, "/portal/profile", new[]
+        {
+            new KeyValuePair<string, string>("FullNameArabic", "اسم جديد"),
+            new KeyValuePair<string, string>("FullNameEnglish", "New Official Name"),
+            new KeyValuePair<string, string>("Gender", "Male")
+        });
+        Assert.Equal("/portal/profile", update.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var pending = await Factory.WithDbAsync(db => db.StudentProfileChangeRequests.AsNoTracking()
+            .SingleAsync(r => r.StudentId == seed.StudentId &&
+                             r.Kind == StudentProfileChangeRequestKinds.Name &&
+                             r.Status == StudentProfileChangeRequestStatuses.Pending));
+        var unchanged = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId).Select(s => s.FullNameArabic).SingleAsync());
+        Assert.Equal("الاسم الرسمي", unchanged);
+
+        var admin = AppClient.Create(Factory);
+        await admin.LoginAsync("admin", TestAppFactory.AdminPassword);
+        var adminToken = await admin.FetchTokenAsync($"/Students/Details/{seed.StudentId}");
+        var approve = await admin.PostFormWithTokenAsync(adminToken,
+            $"/Students/ApproveProfileChange?id={pending.StudentProfileChangeRequestId}",
+            new[] { new KeyValuePair<string, string>("note", "تم التحقق") });
+        Assert.Equal($"/Students/Details/{seed.StudentId}", approve.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var approved = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .Where(s => s.StudentId == seed.StudentId).Select(s => s.FullNameArabic).SingleAsync());
+        Assert.Equal("اسم جديد", approved);
+    }
+
+    private async Task<(int UniversityId, int CollegeId, int SpecializationId, string Level)> EnsureAcademicCatalogAsync()
+    {
+        return await Factory.WithDbAsync(async db =>
+        {
+            var university = await db.Universities.FirstOrDefaultAsync(u => u.IsActive);
+            if (university is null)
+            {
+                university = new University { UniversityName = $"جامعة اختبار {Guid.NewGuid():N}" };
+                db.Universities.Add(university);
+                await db.SaveChangesAsync();
+            }
+
+            var college = await db.Colleges.FirstOrDefaultAsync(c => c.UniversityId == university.UniversityId && c.IsActive);
+            if (college is null)
+            {
+                college = new College { UniversityId = university.UniversityId, CollegeName = $"كلية اختبار {Guid.NewGuid():N}" };
+                db.Colleges.Add(college);
+                await db.SaveChangesAsync();
+            }
+
+            var specialization = await db.AcademicSpecializations.FirstOrDefaultAsync(s =>
+                s.CollegeId == college.CollegeId && s.IsActive);
+            if (specialization is null)
+            {
+                specialization = new AcademicSpecialization
+                {
+                    CollegeId = college.CollegeId,
+                    SpecializationName = $"تخصص اختبار {Guid.NewGuid():N}"
+                };
+                db.AcademicSpecializations.Add(specialization);
+                await db.SaveChangesAsync();
+            }
+
+            var level = await db.AcademicLevelOptions.FirstOrDefaultAsync(l =>
+                l.AcademicSpecializationId == specialization.AcademicSpecializationId && l.IsActive);
+            if (level is null)
+            {
+                level = new AcademicLevelOption
+                {
+                    AcademicSpecializationId = specialization.AcademicSpecializationId,
+                    LevelName = "المستوى الأول"
+                };
+                db.AcademicLevelOptions.Add(level);
+                await db.SaveChangesAsync();
+            }
+
+            return (university.UniversityId, college.CollegeId,
+                specialization.AcademicSpecializationId, level.LevelName);
+        });
+    }
+
+    private static string HiddenToken(string html)
+    {
+        var match = Regex.Match(html, "name=\"Token\"[^>]*value=\"([^\"]+)\"");
+        return match.Success ? match.Groups[1].Value : string.Empty;
     }
 
     private async Task<AppClient> SignInByPhoneAsync(string phone)

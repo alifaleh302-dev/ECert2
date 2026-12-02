@@ -96,6 +96,14 @@ public class PublicRegistrationViewModel
     public CourseFee? CertificateFee { get; set; }
 }
 
+public class RegistrationBlockedViewModel
+{
+    public int CourseId { get; set; }
+    public string CourseName { get; set; } = string.Empty;
+    public string BatchCode { get; set; } = string.Empty;
+    public ECert.Services.ActiveBatchEnrollment Enrollment { get; set; } = null!;
+}
+
 public class DashboardViewModel
 {
     public int PendingRegistrations { get; set; }

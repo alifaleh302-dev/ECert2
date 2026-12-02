@@ -24,6 +24,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<Student> Students => Set<Student>();
     public DbSet<StudentOtpChallenge> StudentOtpChallenges => Set<StudentOtpChallenge>();
     public DbSet<StudentRefreshToken> StudentRefreshTokens => Set<StudentRefreshToken>();
+    public DbSet<StudentProfileChangeRequest> StudentProfileChangeRequests => Set<StudentProfileChangeRequest>();
     public DbSet<CourseBatch> CourseBatches => Set<CourseBatch>();
     public DbSet<Application> Applications => Set<Application>();
     public DbSet<ApplicationFee> ApplicationFees => Set<ApplicationFee>();
@@ -311,6 +312,15 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<StudentRefreshToken>().HasIndex(t => t.TokenHash).IsUnique();
         modelBuilder.Entity<StudentRefreshToken>().HasIndex(t => new { t.StudentId, t.ExpiresAt });
+
+        modelBuilder.Entity<StudentProfileChangeRequest>()
+            .HasOne(r => r.Student)
+            .WithMany()
+            .HasForeignKey(r => r.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<StudentProfileChangeRequest>()
+            .HasIndex(r => new { r.StudentId, r.Status, r.RequestedAt });
 
         // Batches (intakes)
         modelBuilder.Entity<CourseBatch>()

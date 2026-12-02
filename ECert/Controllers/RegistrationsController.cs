@@ -24,10 +24,13 @@ public class RegistrationsController : Controller
     private readonly CertificateEligibilityService _eligibility;
     private readonly FinancialLedgerService _ledger;
     private readonly SystemSettingsService _settings;
+    private readonly StudentDirectoryService _students;
+    private readonly BatchCapacityService _capacity;
 
     public RegistrationsController(ECertDbContext db, AuditLogService audit, NotificationService notify,
         RegistrationInvoiceService invoiceService, RegistrationFeeService feeService,
-        CertificateEligibilityService eligibility, FinancialLedgerService ledger, SystemSettingsService settings)
+        CertificateEligibilityService eligibility, FinancialLedgerService ledger, SystemSettingsService settings,
+        StudentDirectoryService students, BatchCapacityService capacity)
     {
         _db = db;
         _audit = audit;
@@ -37,6 +40,8 @@ public class RegistrationsController : Controller
         _eligibility = eligibility;
         _ledger = ledger;
         _settings = settings;
+        _students = students;
+        _capacity = capacity;
     }
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
@@ -140,6 +145,34 @@ public class RegistrationsController : Controller
         var processedBy = User.Identity?.Name ?? "System";
         var now = DateTime.Now;
         var academic = await ResolveAcademicAsync(model);
+        var batch = model.BatchId.HasValue
+            ? await _db.CourseBatches.FirstOrDefaultAsync(b => b.BatchId == model.BatchId.Value)
+            : null;
+
+        if (model.AcceptImmediately && batch is not null && !await _capacity.HasCapacityAsync(batch.BatchId))
+        {
+            ModelState.AddModelError(string.Empty,
+                "الدفعة المختارة ممتلئة ولا يمكن اعتماد المتدرب فيها. اختر دفعة أخرى أو احفظ الطلب كطلب معلق دون اعتماد.");
+            await BuildTraineeFormAsync(model);
+            return View(model);
+        }
+
+        var student = await _students.FindOrCreateAsync(new StudentProfile
+        {
+            FullNameArabic = model.FullNameArabic!.Trim(),
+            FullNameEnglish = model.FullNameEnglish!.Trim(),
+            Gender = model.Gender,
+            Phone = model.Phone!,
+            Email = NullIfBlank(model.Email),
+            HeardFrom = NullIfBlank(model.HeardFrom),
+            UniversityId = academic?.University.UniversityId,
+            CollegeId = academic?.College.CollegeId,
+            AcademicSpecializationId = academic?.Specialization.AcademicSpecializationId,
+            AcademicLevel = academic?.Level,
+            UniversityNameSnapshot = academic?.University.UniversityName,
+            CollegeNameSnapshot = academic?.College.CollegeName,
+            SpecializationNameSnapshot = academic?.Specialization.SpecializationName
+        });
 
         var registration = new Registration
         {
@@ -153,10 +186,15 @@ public class RegistrationsController : Controller
             HeardFrom = NullIfBlank(model.HeardFrom),
             CourseId = course!.CourseId,
             Course = course,
+            StudentId = student.StudentId,
+            BatchId = batch?.BatchId,
             Status = model.AcceptImmediately ? "Accepted" : "Pending",
             RegistrationDate = now,
             AcceptedDate = model.AcceptImmediately ? now : null,
-            ProcessedBy = model.AcceptImmediately ? processedBy : null
+            ProcessedBy = model.AcceptImmediately ? processedBy : null,
+            UniversityNameSnapshot = academic?.University.UniversityName,
+            CollegeNameSnapshot = academic?.College.CollegeName,
+            SpecializationNameSnapshot = academic?.Specialization.SpecializationName
         };
         ApplyAcademic(registration, academic);
 
@@ -169,6 +207,8 @@ public class RegistrationsController : Controller
             invoice = await _invoiceService.EnsureForAcceptedAsync(registration, processedBy);
             await _db.SaveChangesAsync();
         }
+
+        await LinkPendingApplicationAsync(registration, processedBy);
 
         await _audit.LogAsync(processedBy, "Create", "Registration", registration.RegistrationId, null,
             $"Manual entry {registration.RequestNumber}; status {registration.Status}");
@@ -213,6 +253,7 @@ public class RegistrationsController : Controller
             Email = registration.Email,
             HeardFrom = registration.HeardFrom,
             CourseId = registration.CourseId,
+            BatchId = registration.BatchId,
             UniversityId = registration.UniversityId,
             CollegeId = registration.CollegeId,
             AcademicSpecializationId = registration.AcademicSpecializationId,
@@ -333,6 +374,16 @@ public class RegistrationsController : Controller
                 ModelState.AddModelError(nameof(model.Phone), "يوجد متدرب آخر مسجل بنفس رقم الهاتف في هذه الدورة.");
         }
 
+        if (model.BatchId.HasValue && course != null)
+        {
+            var batch = await _db.CourseBatches.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.BatchId == model.BatchId.Value);
+            if (batch == null || batch.CourseId != course.CourseId)
+                ModelState.AddModelError(nameof(model.BatchId), "الدفعة المختارة لا تنتمي إلى الدورة.");
+            else if (batch.Status is BatchStatuses.Draft or BatchStatuses.Cancelled)
+                ModelState.AddModelError(nameof(model.BatchId), "لا يمكن التسجيل في دفعة مسودة أو ملغاة.");
+        }
+
         var hasAcademicValue = model.UniversityId.HasValue || model.CollegeId.HasValue ||
                                model.AcademicSpecializationId.HasValue || !string.IsNullOrWhiteSpace(model.AcademicLevel);
         if (course?.RequiresAcademicDetails == true && !hasAcademicValue)
@@ -412,6 +463,14 @@ public class RegistrationsController : Controller
             .Where(c => c.Status != "Archived")
             .OrderBy(c => c.CourseNameArabic ?? c.CourseName)
             .ToListAsync();
+        var courseIds = model.Courses.Select(c => c.CourseId).ToList();
+        model.Batches = await _db.CourseBatches
+            .Where(b => courseIds.Contains(b.CourseId) &&
+                        b.Status != BatchStatuses.Draft &&
+                        b.Status != BatchStatuses.Cancelled)
+            .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
+            .ThenBy(b => b.BatchCode)
+            .ToListAsync();
         model.Universities = await _db.Universities
             .OrderByDescending(u => u.IsActive).ThenBy(u => u.UniversityName).ToListAsync();
         model.Colleges = await _db.Colleges
@@ -423,6 +482,89 @@ public class RegistrationsController : Controller
 
         model.CourseRequiresAcademicDetails =
             model.Courses.FirstOrDefault(c => c.CourseId == model.CourseId)?.RequiresAcademicDetails == true;
+    }
+
+    /// <summary>
+    /// A manual enrollment closes the loop on an application the same student already submitted for
+    /// that batch. Linking the application prevents the portal from offering a second application and
+    /// keeps both records pointing at the same enrollment. When no active application exists, one is
+    /// created so every batch-based manual enrollment has an intake record.
+    /// </summary>
+    private async Task LinkPendingApplicationAsync(Registration registration, string by)
+    {
+        if (registration.StudentId is null || registration.BatchId is null) return;
+
+        var application = await _db.Applications
+            .Where(a => a.StudentId == registration.StudentId &&
+                        a.BatchId == registration.BatchId &&
+                        (a.Stage == ApplicationStages.Submitted ||
+                         a.Stage == ApplicationStages.UnderReview ||
+                         a.Stage == ApplicationStages.Waitlisted ||
+                         a.Stage == ApplicationStages.Approved))
+            .OrderByDescending(a => a.SubmittedAt)
+            .ThenByDescending(a => a.ApplicationId)
+            .FirstOrDefaultAsync();
+
+        var now = DateTime.Now;
+        if (application is null)
+        {
+            _db.Applications.Add(new Application
+            {
+                ApplicationNumber = await NextApplicationNumberAsync(),
+                StudentId = registration.StudentId.Value,
+                BatchId = registration.BatchId.Value,
+                CourseId = registration.CourseId,
+                Stage = registration.Status == "Accepted"
+                    ? ApplicationStages.Enrolled
+                    : ApplicationStages.Approved,
+                Source = ApplicationSources.Staff,
+                SubmittedAt = now,
+                CreatedAt = now,
+                ReusedExistingStudent = true,
+                SubmittedFullNameArabic = registration.FullNameArabic ?? registration.FullName,
+                SubmittedFullNameEnglish = registration.FullNameEnglish ?? registration.FullName,
+                SubmittedPhone = registration.Phone,
+                SubmittedEmail = StudentDirectoryService.NormalizeEmail(registration.Email),
+                SubmittedGender = registration.Gender,
+                SubmittedUniversityName = registration.UniversityNameSnapshot,
+                SubmittedCollegeName = registration.CollegeNameSnapshot,
+                SubmittedSpecializationName = registration.SpecializationNameSnapshot,
+                SubmittedAcademicLevel = registration.AcademicLevel,
+                EnrollmentId = registration.RegistrationId,
+                DecisionAt = now,
+                DecidedBy = by,
+                DecisionNote = "تم إنشاء الطلب تلقائياً من تسجيل إداري مباشر."
+            });
+            await _db.SaveChangesAsync();
+            return;
+        }
+
+        application.EnrollmentId = registration.RegistrationId;
+        application.DecisionAt ??= now;
+        application.DecidedBy ??= by;
+        application.DecisionNote = "تم إنشاء تسجيل إداري مباشر وربط الطلب به.";
+        application.Stage = registration.Status == "Accepted"
+            ? ApplicationStages.Enrolled
+            : ApplicationStages.Approved;
+
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<string> NextApplicationNumberAsync()
+    {
+        var year = DateTime.Now.Year;
+        var prefix = $"APP-{year}-";
+        var numbers = await _db.Applications
+            .Where(a => a.ApplicationNumber.StartsWith(prefix))
+            .Select(a => a.ApplicationNumber)
+            .ToListAsync();
+
+        var next = numbers
+            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        return $"{prefix}{next:D5}";
     }
 
     private static string? NormalizePhone(string? raw) => PhoneNumbers.Normalize(raw);
@@ -476,11 +618,19 @@ public class RegistrationsController : Controller
             return ReturnToList(returnUrl);
         }
 
+        if (reg.BatchId.HasValue && !await _capacity.HasCapacityAsync(reg.BatchId.Value))
+        {
+            TempData["Error"] = "لا يمكن قبول الطلب لأن الدفعة ممتلئة. أضف الطلب إلى قائمة الانتظار أو انقله إلى دفعة أخرى.";
+            return ReturnToList(returnUrl);
+        }
+
         reg.Status = "Accepted";
         reg.AcceptedDate = DateTime.Now;
         reg.ProcessedBy = User.Identity?.Name ?? "System";
         var invoice = await _invoiceService.EnsureForAcceptedAsync(reg, reg.ProcessedBy);
         await _db.SaveChangesAsync();
+
+        await LinkPendingApplicationAsync(reg, reg.ProcessedBy);
 
         await _audit.LogAsync(User.Identity?.Name ?? "", "Accept", "Registration", id, null, $"Status: Accepted; Invoice: {invoice.InvoiceNumber}");
         await _notify.SendAsync(reg.FullName, reg.Phone, reg.Email, "RegistrationAccepted",
@@ -729,15 +879,28 @@ public class RegistrationsController : Controller
         var now = DateTime.Now;
         var processedBy = User.Identity?.Name ?? "System";
         var createdInvoiceNumbers = new List<string>();
+        var skippedFull = 0;
         if (actionKey == "approve")
         {
             foreach (var registration in eligible)
             {
+                if (registration.BatchId.HasValue &&
+                    !await _capacity.HasCapacityAsync(registration.BatchId.Value))
+                {
+                    skippedFull++;
+                    continue;
+                }
+
                 registration.Status = "Accepted";
                 registration.AcceptedDate = now;
                 registration.ProcessedBy = processedBy;
                 var invoice = await _invoiceService.EnsureForAcceptedAsync(registration, processedBy);
                 createdInvoiceNumbers.Add(invoice.InvoiceNumber);
+
+                // Persist each acceptance immediately so the next capacity check for the same
+                // batch sees the newly occupied seat instead of the stale pre-bulk count.
+                await _db.SaveChangesAsync();
+                await LinkPendingApplicationAsync(registration, processedBy);
             }
         }
         else
@@ -753,18 +916,25 @@ public class RegistrationsController : Controller
 
         await _db.SaveChangesAsync();
 
+        var changedCount = actionKey == "approve" ? eligible.Count - skippedFull : eligible.Count;
+
         // Keep the audit payload short and deterministic. A long list of invoice numbers
         // can exceed legacy column limits and turn a successful batch into an error page.
         var invoiceSummary = createdInvoiceNumbers.Count == 0
             ? "none"
             : $"{createdInvoiceNumbers.Count} invoice(s) created";
         await _audit.LogAsync(User.Identity?.Name ?? "", "BulkAction", "Registration", null, null,
-            $"Action: {actionKey}; Changed: {eligible.Count}; Skipped: {skipped}; Invoices: {invoiceSummary}");
+            $"Action: {actionKey}; Changed: {changedCount}; Skipped: {skipped}; SkippedFull: {skippedFull}; Invoices: {invoiceSummary}");
 
         var actionLabel = actionKey == "approve" ? "قبول وإنشاء الفواتير" : "رفض";
-        TempData["Success"] = skipped > 0
-            ? $"تم {actionLabel} {eligible.Count} طلب/طلبات معلقة، وتجاوز {skipped} طلب/طلبات تمت معالجتها مسبقاً."
-            : $"تم {actionLabel} {eligible.Count} طلب/طلبات معلقة بنجاح.";
+        var summaryParts = new List<string> { $"تم {actionLabel} {changedCount} طلب/طلبات معلقة" };
+        if (skipped > 0) summaryParts.Add($"وتجاوز {skipped} طلب/طلبات تمت معالجتها مسبقاً");
+        if (skippedFull > 0) summaryParts.Add($"وترك {skippedFull} طلب/طلبات لامتلاء الدفعة");
+
+        if (changedCount == 0)
+            TempData["Error"] = $"لم يُنفذ أي إجراء؛ {skippedFull} طلب/طلبات لم تُعتمد لامتلاء الدفعة.";
+        else
+            TempData["Success"] = string.Join("، ", summaryParts) + ".";
         return ReturnToList(returnUrl);
     }
 

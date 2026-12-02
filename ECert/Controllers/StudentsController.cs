@@ -109,6 +109,10 @@ public class StudentsController : Controller
             .Where(s => s.MergedIntoStudentId == id)
             .OrderBy(s => s.StudentNumber)
             .ToListAsync();
+        ViewBag.ProfileChangeRequests = await _db.StudentProfileChangeRequests.AsNoTracking()
+            .Where(r => r.StudentId == id && r.Status == StudentProfileChangeRequestStatuses.Pending)
+            .OrderBy(r => r.RequestedAt)
+            .ToListAsync();
         return View(student);
     }
 
@@ -155,9 +159,24 @@ public class StudentsController : Controller
             return RedirectToAction(nameof(Edit), new { id });
         }
 
-        if (await _db.Students.AnyAsync(s => s.Phone == normalized && s.StudentId != id))
+        if (await _db.Students.AnyAsync(s =>
+                s.Phone == normalized &&
+                s.StudentId != id &&
+                s.Status != StudentStatuses.Merged))
         {
             TempData["Error"] = "رقم الهاتف مسجل لطالب آخر.";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+
+        var normalizedEmail = StudentDirectoryService.NormalizeEmail(email);
+        if (normalizedEmail is not null &&
+            await _db.Students.AnyAsync(s =>
+                s.Email != null &&
+                s.Email.Trim().ToLower() == normalizedEmail &&
+                s.StudentId != id &&
+                s.Status != StudentStatuses.Merged))
+        {
+            TempData["Error"] = "البريد الإلكتروني مسجل لطالب آخر.";
             return RedirectToAction(nameof(Edit), new { id });
         }
 
@@ -170,7 +189,9 @@ public class StudentsController : Controller
         student.FullName = fullName.Trim();
         student.FullNameArabic = fullName.Trim();
         student.Phone = normalized;
-        student.Email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+        if (!string.Equals(StudentDirectoryService.NormalizeEmail(student.Email), normalizedEmail, StringComparison.Ordinal))
+            student.EmailVerifiedAt = null;
+        student.Email = normalizedEmail;
         student.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         student.UpdatedAt = DateTime.Now;
 
@@ -262,6 +283,129 @@ public class StudentsController : Controller
             TempData["Error"] = ex.Message;
             return RedirectToAction(nameof(Merge), new { id });
         }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveProfileChange(int id, string? note)
+    {
+        if (!CanManage) return Forbid();
+
+        var request = await _db.StudentProfileChangeRequests
+            .FirstOrDefaultAsync(r => r.StudentProfileChangeRequestId == id);
+        if (request == null) return NotFound();
+
+        if (request.Status != StudentProfileChangeRequestStatuses.Pending)
+        {
+            TempData["Error"] = "تمت معالجة هذا الطلب مسبقًا.";
+            return RedirectToAction(nameof(Details), new { id = request.StudentId });
+        }
+
+        if (User.AllowedCourseIds() is { } allowed &&
+            !await StudentTouchesCoursesAsync(request.StudentId, allowed))
+            return Forbid();
+
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == request.StudentId);
+        if (student == null) return NotFound();
+
+        if (request.Kind == StudentProfileChangeRequestKinds.Name)
+        {
+            var arabic = string.IsNullOrWhiteSpace(request.RequestedFullNameArabic)
+                ? null
+                : request.RequestedFullNameArabic.Trim();
+            var english = string.IsNullOrWhiteSpace(request.RequestedFullNameEnglish)
+                ? null
+                : request.RequestedFullNameEnglish.Trim();
+
+            if (arabic == null && english == null)
+            {
+                TempData["Error"] = "لا يوجد اسم مطلوب في هذا الطلب.";
+                return RedirectToAction(nameof(Details), new { id = request.StudentId });
+            }
+
+            if (arabic != null)
+            {
+                student.FullNameArabic = arabic;
+                student.FullName = arabic;
+            }
+            if (english != null)
+            {
+                student.FullNameEnglish = english;
+            }
+            student.UpdatedAt = DateTime.Now;
+        }
+        else if (request.Kind == StudentProfileChangeRequestKinds.Phone)
+        {
+            var normalized = PhoneNumbers.Normalize(request.RequestedPhone);
+            if (normalized == null)
+            {
+                TempData["Error"] = "رقم الهاتف المطلوب غير صالح.";
+                return RedirectToAction(nameof(Details), new { id = request.StudentId });
+            }
+
+            var duplicate = await _db.Students.AnyAsync(s =>
+                s.Phone == normalized &&
+                s.StudentId != student.StudentId &&
+                s.Status != StudentStatuses.Merged);
+            if (duplicate)
+            {
+                TempData["Error"] = "رقم الهاتف مسجل لطالب آخر.";
+                return RedirectToAction(nameof(Details), new { id = request.StudentId });
+            }
+
+            student.Phone = normalized;
+            student.UpdatedAt = DateTime.Now;
+        }
+        else
+        {
+            TempData["Error"] = "نوع الطلب غير معروف.";
+            return RedirectToAction(nameof(Details), new { id = request.StudentId });
+        }
+
+        request.Status = StudentProfileChangeRequestStatuses.Approved;
+        request.DecidedAt = DateTime.Now;
+        request.DecidedBy = User.Identity?.Name ?? string.Empty;
+        request.DecisionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync(User.Identity?.Name ?? "", "ApproveProfileChange",
+            "StudentProfileChangeRequest", request.StudentProfileChangeRequestId, null, student.FullName);
+
+        TempData["Success"] = "تمت الموافقة على طلب تعديل البيانات.";
+        return RedirectToAction(nameof(Details), new { id = request.StudentId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectProfileChange(int id, string? note)
+    {
+        if (!CanManage) return Forbid();
+
+        var request = await _db.StudentProfileChangeRequests
+            .FirstOrDefaultAsync(r => r.StudentProfileChangeRequestId == id);
+        if (request == null) return NotFound();
+
+        if (request.Status != StudentProfileChangeRequestStatuses.Pending)
+        {
+            TempData["Error"] = "تمت معالجة هذا الطلب مسبقًا.";
+            return RedirectToAction(nameof(Details), new { id = request.StudentId });
+        }
+
+        if (User.AllowedCourseIds() is { } allowed &&
+            !await StudentTouchesCoursesAsync(request.StudentId, allowed))
+            return Forbid();
+
+        request.Status = StudentProfileChangeRequestStatuses.Rejected;
+        request.DecidedAt = DateTime.Now;
+        request.DecidedBy = User.Identity?.Name ?? string.Empty;
+        request.DecisionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync(User.Identity?.Name ?? "", "RejectProfileChange",
+            "StudentProfileChangeRequest", request.StudentProfileChangeRequestId, null, null);
+
+        TempData["Success"] = "تم رفض طلب تعديل البيانات.";
+        return RedirectToAction(nameof(Details), new { id = request.StudentId });
     }
 
     private async Task<bool> StudentWithinCoursesAsync(int studentId, IReadOnlyCollection<int> allowed) =>

@@ -18,7 +18,12 @@
     </div>
 </div>
 
-<form method="get" class="a-toolbar" role="search">
+  <div class="alert alert-info d-flex gap-2 align-items-start">
+      <i class="bi bi-info-circle mt-1"></i>
+      <div>حالة الدورة تحدد ظهورها في الكتالوج فقط (مسودة أو منشورة أو مؤرشفة). فتح التسجيل وإغلاقه يتم من <strong>دفعات الدورة</strong>، ولكل دفعة تواريخها ومقاعدها.</div>
+  </div>
+
+  <form method="get" class="a-toolbar" role="search">
     <div class="a-toolbar__field a-toolbar__field--grow">
         <label class="a-field__label visually-hidden" for="courseSearch">بحث</label>
         <div class="a-search">
@@ -93,7 +98,7 @@
                                         <ul class="dropdown-menu">
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Draft" /><button class="dropdown-item">مسودة</button></form></li>
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Published" /><button class="dropdown-item">نشر</button></form></li>
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="OpenForRegistration" /><button class="dropdown-item">فتح التسجيل</button></form></li>
+                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="OpenForRegistration" /><button class="dropdown-item" title="حالة قديمة لا تفتح التسجيل؛ استخدم الدفعات">مفتوحة (حالة قديمة)</button></form></li>
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="InProgress" /><button class="dropdown-item">جارية</button></form></li>
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Completed" /><button class="dropdown-item">مكتملة</button></form></li>
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Archived" /><button class="dropdown-item">أرشفة</button></form></li>

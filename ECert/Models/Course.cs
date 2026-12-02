@@ -117,6 +117,29 @@ public class Course
     /// <summary>The intakes (batches) of this course, each with its own dates, seats and roster.</summary>
     public ICollection<CourseBatch> Batches { get; set; } = new List<CourseBatch>();
 
+    [NotMapped]
+    public bool IsPubliclyVisible => CourseStatuses.IsPubliclyVisible(Status);
+
+    /// <summary>Batches that are visible in the catalogue and currently accepting applications.</summary>
+    [NotMapped]
+    public IReadOnlyList<CourseBatch> AcceptingBatches => Batches
+        .Where(b => b.IsAcceptingApplications)
+        .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
+        .ThenBy(b => b.BatchId)
+        .ToList();
+
+    [NotMapped]
+    public bool HasAcceptingBatch => AcceptingBatches.Count > 0;
+
+    [NotMapped]
+    public CourseBatch? SingleAcceptingBatch => AcceptingBatches.Count == 1 ? AcceptingBatches[0] : null;
+
+    /// <summary>The date the catalogue should show: the next accepting batch, else the next batch.</summary>
+    [NotMapped]
+    public DateTime? NextBatchStartDate => AcceptingBatches.FirstOrDefault()?.StartDate
+        ?? Batches.Where(b => b.StartDate.HasValue).OrderBy(b => b.StartDate).Select(b => b.StartDate).FirstOrDefault()
+        ?? StartDate;
+
     /// <summary>Supporting organisations credited on this course's certificates, each with a logo and signature.</summary>
     public ICollection<CoursePartner> Partners { get; set; } = new List<CoursePartner>();
 

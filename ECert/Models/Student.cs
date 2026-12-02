@@ -45,6 +45,12 @@ public class Student
     [Display(Name = "البريد الإلكتروني")]
     public string? Email { get; set; }
 
+    /// <summary>
+    /// When set, the email has been verified and is the only email usable for portal login, recovery
+    /// and identity linking. A blank value marks applicant-supplied data that nobody has confirmed.
+    /// </summary>
+    public DateTime? EmailVerifiedAt { get; set; }
+
     [StringLength(80)]
     [Display(Name = "كيف سمعت عنا؟")]
     public string? HeardFrom { get; set; }

@@ -201,7 +201,10 @@ public class EnrollmentLifecycleTests
         await _fixture.Factory.WithDbAsync(async db =>
         {
             var keeper = await db.Students.SingleAsync(s => s.StudentId == keeperApplication.StudentId);
+            var duplicate = await db.Students.SingleAsync(s => s.StudentId == duplicateApplication.StudentId);
             keeper.Email = null;
+            keeper.EmailVerifiedAt = null;
+            duplicate.EmailVerifiedAt = DateTime.Now;
             await db.SaveChangesAsync();
             return true;
         });
@@ -224,6 +227,9 @@ public class EnrollmentLifecycleTests
         Assert.Equal(keeperApplication.StudentId, duplicate.MergedIntoStudentId);
         Assert.NotNull(duplicate.MergedAt);
         Assert.Equal("dup@example.com", keeperStudent.Email);
+        Assert.Null(duplicate.Email);
+        Assert.Null(duplicate.EmailVerifiedAt);
+        Assert.StartsWith("MERGED-", duplicate.Phone);
 
         var movedEnrollments = await _fixture.Factory.WithDbAsync(db =>
             db.Registrations.CountAsync(r => r.StudentId == keeperApplication.StudentId));
@@ -232,7 +238,7 @@ public class EnrollmentLifecycleTests
         Assert.Equal(2, movedEnrollments);
         Assert.Equal(2, movedApplications);
 
-        var reused = await SubmitAsync(thirdBatch, "0771112410");
+        var reused = await SubmitAsync(thirdBatch, "0771112409");
         Assert.Equal(keeperApplication.StudentId, reused.StudentId);
     }
 
@@ -266,6 +272,72 @@ public class EnrollmentLifecycleTests
         Assert.False(BatchStatuses.CanTransition(BatchStatuses.Completed, BatchStatuses.Open));
         Assert.False(BatchStatuses.CanTransition(BatchStatuses.Cancelled, BatchStatuses.Draft));
         Assert.Empty(BatchStatuses.NextStatuses(BatchStatuses.Completed));
+    }
+
+    [Fact]
+    public async Task Application_snapshot_keeps_submitted_values_and_marks_a_reused_profile()
+    {
+        var (courseId, batchId) = await CreateBatchAsync();
+        var secondBatchId = await AddBatchAsync(courseId);
+
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+
+        var first = await workflow.SubmitAsync(new ApplicationSubmission
+        {
+            BatchId = batchId,
+            Profile = new StudentProfile
+            {
+                FullNameArabic = "الاسم الأصلي",
+                FullNameEnglish = "Original Name",
+                Gender = "Male",
+                Phone = "0771112499",
+                Email = "original@example.com"
+            }
+        });
+        var second = await workflow.SubmitAsync(new ApplicationSubmission
+        {
+            BatchId = secondBatchId,
+            Profile = new StudentProfile
+            {
+                FullNameArabic = "اسم مقدم جديد",
+                FullNameEnglish = "New Applicant Name",
+                Gender = "Female",
+                Phone = "0771112499",
+                Email = "new.applicant@example.com"
+            }
+        });
+
+        Assert.False(first.ReusedExistingStudent);
+        Assert.True(second.ReusedExistingStudent);
+        Assert.Equal("اسم مقدم جديد", second.SubmittedFullNameArabic);
+        Assert.Equal("New Applicant Name", second.SubmittedFullNameEnglish);
+        Assert.Equal(PhoneNumbers.Normalize("0771112499"), second.SubmittedPhone);
+        Assert.Equal("new.applicant@example.com", second.SubmittedEmail);
+        Assert.Equal("Female", second.SubmittedGender);
+
+        var student = await _fixture.Factory.WithDbAsync(db => db.Students.AsNoTracking()
+            .SingleAsync(s => s.StudentId == second.StudentId));
+        Assert.Equal("الاسم الأصلي", student.FullNameArabic);
+        Assert.Equal("original@example.com", student.Email);
+    }
+
+    [Fact]
+    public async Task Action_notifications_include_the_portal_login_link()
+    {
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var notify = scope.ServiceProvider.GetRequiredService<NotificationService>();
+            await notify.SendAsync("طالب", "967771112499", null, "ApplicationApproved",
+                "تم قبول طلبك.", "SMS", "Application", 1);
+        }
+
+        var message = await _fixture.Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .Where(n => n.NotificationType == "ApplicationApproved")
+            .OrderByDescending(n => n.NotificationId)
+            .Select(n => n.Message)
+            .FirstAsync());
+        Assert.Contains("/portal/login", message);
     }
 
     private async Task<Application> SubmitAsync(int batchId, string phone, string? email = null)

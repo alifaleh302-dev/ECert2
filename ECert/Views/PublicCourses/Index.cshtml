@@ -3,6 +3,8 @@
     ViewData["Title"] = "الدورات";
     var categories = ViewBag.Categories as List<Category> ?? new();
     var courses = ViewBag.Courses as List<Course> ?? new();
+    var studentStates = ViewBag.StudentBatchStates as IReadOnlyDictionary<int, ActiveBatchEnrollment>
+        ?? new Dictionary<int, ActiveBatchEnrollment>();
     int? currentCategoryId = ViewBag.CurrentCategoryId;
     string? search = ViewBag.Search;
 }
@@ -80,26 +82,26 @@
         <div class="row g-4">
             @foreach (var course in courses)
             {
+                var accepting = course.AcceptingBatches;
+                var singleBatch = course.SingleAcceptingBatch;
+                ActiveBatchEnrollment? studentState = null;
+                if (singleBatch is not null)
+                {
+                    studentStates.TryGetValue(singleBatch.BatchId, out studentState);
+                }
                 <div class="col-md-4">
                     <div class="card h-100 shadow-sm">
                         <img src="@(string.IsNullOrWhiteSpace(course.ImageUrl) ? "/images/course-placeholder.svg" : course.ImageUrl)" class="card-img-top course-card-image" loading="eager" decoding="async" alt="صورة دورة @course.CourseNameEnglish / @course.CourseNameArabic" onerror="this.onerror=null;this.src='/images/course-placeholder.svg';" />
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start mb-2">
                                 <span class="badge bg-info">@course.Category?.CategoryName</span>
-                                @switch (course.Status)
+                                @if (accepting.Count > 0)
                                 {
-                                    case "OpenForRegistration":
-                                        @:<span class="badge bg-success">مفتوحة</span>
-                                        break;
-                                    case "Published":
-                                        @:<span class="badge bg-warning text-dark">قريباً</span>
-                                        break;
-                                    case "InProgress":
-                                        @:<span class="badge bg-warning text-dark">جارية</span>
-                                        break;
-                                    case "Completed":
-                                        @:<span class="badge bg-secondary">منتهية</span>
-                                        break;
+                                    <span class="badge bg-success">التسجيل مفتوح</span>
+                                }
+                                else
+                                {
+                                    <span class="badge @(course.Status == "Completed" ? "bg-secondary" : "bg-warning text-dark")">@CourseStatuses.Label(course.Status)</span>
                                 }
                             </div>
                             <h5 class="card-title">
@@ -109,7 +111,7 @@
                             <p class="card-text text-muted small">@course.ShortDescription</p>
                             <hr />
                             <p class="small mb-1"><i class="bi bi-person"></i> @course.InstructorNamesDisplay</p>
-                            <p class="small mb-1"><i class="bi bi-calendar"></i> تبدأ: @(course.StartDate?.ToString("dd MMMM yyyy", new System.Globalization.CultureInfo("ar-SA")) ?? "يحدد لاحقاً")</p>
+                            <p class="small mb-1"><i class="bi bi-calendar"></i> تبدأ: @(course.NextBatchStartDate?.ToString("dd MMMM yyyy", new System.Globalization.CultureInfo("ar-SA")) ?? "يحدد لاحقاً")</p>
                             <p class="small mb-1"><i class="bi bi-hourglass-split"></i> المدة: @course.DurationText</p>
                             <p class="small mb-1"><i class="bi bi-geo-alt"></i> @(string.IsNullOrWhiteSpace(course.Location) ? "عن بعد أو يحدد لاحقاً" : course.Location)</p>
                             @if (course.IsFree)
@@ -127,9 +129,20 @@
                         </div>
                         <div class="card-footer bg-white">
                             <a asp-controller="PublicCourses" asp-action="Details" asp-route-id="@course.CourseId" class="btn btn-outline-primary btn-sm">التفاصيل</a>
-                            @if (course.Status == "OpenForRegistration")
+                            @if (singleBatch is not null)
                             {
-                                <a asp-controller="Registration" asp-action="Register" asp-route-courseId="@course.CourseId" class="btn btn-primary btn-sm">سجّل الآن</a>
+                                if (studentState is not null)
+                                {
+                                    <a href="/portal" class="btn @(studentState.IsRegistered ? "btn-success" : "btn-warning") btn-sm">@studentState.ButtonLabel</a>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Registration" asp-action="Register" asp-route-courseId="@course.CourseId" asp-route-batchId="@singleBatch.BatchId" class="btn btn-primary btn-sm">سجّل الآن</a>
+                                }
+                            }
+                            else if (accepting.Count > 1)
+                            {
+                                <a asp-controller="PublicCourses" asp-action="Details" asp-route-id="@course.CourseId" class="btn btn-primary btn-sm">اختر الدفعة</a>
                             }
                         </div>
                     </div>

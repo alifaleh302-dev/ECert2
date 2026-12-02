@@ -26,10 +26,27 @@ public class StudentPortalService
 
     public async Task<Student?> FindByEmailAsync(string email, CancellationToken ct = default)
     {
-        var key = email.Trim().ToLowerInvariant();
-        var student = await _db.Students
-            .FirstOrDefaultAsync(s => s.Email != null && s.Email.ToLower() == key, ct);
-        return await FollowMergeAsync(student, ct);
+        var key = StudentDirectoryService.NormalizeEmail(email);
+        if (string.IsNullOrWhiteSpace(key)) return null;
+
+        // Only a verified, non-merged address may sign in. A merged alias is followed to the
+        // survivor, but the survivor must itself own the matching verified email.
+        var candidates = await _db.Students
+            .Where(s => s.Email != null && s.Email.Trim().ToLower() == key)
+            .ToListAsync(ct);
+
+        foreach (var candidate in candidates)
+        {
+            var resolved = await FollowMergeAsync(candidate, ct);
+            if (resolved is null || resolved.MergedIntoStudentId is not null) continue;
+            if (resolved.EmailVerifiedAt is null) continue;
+            if (resolved.Email is null ||
+                !string.Equals(resolved.Email.Trim().ToLowerInvariant(), key, StringComparison.Ordinal))
+                continue;
+            return resolved;
+        }
+
+        return null;
     }
 
     public async Task<Student?> FindByPhoneAsync(string phone, CancellationToken ct = default)
@@ -37,7 +54,8 @@ public class StudentPortalService
         var key = PhoneNumbers.Normalize(phone);
         if (key is null) return null;
         var student = await _db.Students.FirstOrDefaultAsync(s => s.Phone == key, ct);
-        return await FollowMergeAsync(student, ct);
+        var resolved = await FollowMergeAsync(student, ct);
+        return resolved is { MergedIntoStudentId: null } ? resolved : null;
     }
 
     /// <summary>Sign-in by a retired phone/email lands on the identity that absorbed it.</summary>
@@ -71,7 +89,10 @@ public class StudentPortalService
         var enrollments = await LoadEnrollmentsAsync(studentId, ct);
         var courses = enrollments.Select(MapCourse).ToList();
         var payments = await GetPaymentsAsync(studentId, ct);
-        var applications = await GetApplicationsAsync(studentId, ct);
+        var applications = (await GetApplicationsAsync(studentId, ct))
+            .OrderBy(a => a.IsTerminal)
+            .ThenByDescending(a => a.SubmittedAt)
+            .ToList();
 
         var active = courses.Where(c => c.Status is EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted
             or EnrollmentStatuses.Suspended).ToList();
@@ -204,18 +225,68 @@ public class StudentPortalService
             ApplicationStages.IsTerminal(a.Stage))).ToList();
     }
 
-    /// <summary>Adds or changes the email used for portal sign-in. Returns an error message on failure.</summary>
-    public async Task<string?> UpdateEmailAsync(int studentId, string email, CancellationToken ct = default)
+    /// <summary>True when no other non-merged student already owns this email.</summary>
+    public async Task<bool> IsEmailAvailableAsync(int studentId, string email, CancellationToken ct = default)
     {
-        var normalized = email.Trim().ToLowerInvariant();
+        var normalized = StudentDirectoryService.NormalizeEmail(email)?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalized)) return false;
+
+        return !await _db.Students.AnyAsync(s =>
+            s.StudentId != studentId &&
+            s.Status != StudentStatuses.Merged &&
+            s.Email != null && s.Email.Trim().ToLower() == normalized, ct);
+    }
+
+    /// <summary>Confirms a verified address after the emailed code is accepted. Returns an error or null.</summary>
+    public async Task<string?> ConfirmEmailAsync(int studentId, string email, CancellationToken ct = default)
+    {
+        var normalized = StudentDirectoryService.NormalizeEmail(email)?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalized)) return "صيغة البريد الإلكتروني غير صحيحة.";
+
         var taken = await _db.Students.AnyAsync(s =>
-            s.StudentId != studentId && s.Email != null && s.Email.ToLower() == normalized, ct);
+            s.StudentId != studentId &&
+            s.Status != StudentStatuses.Merged &&
+            s.Email != null && s.Email.Trim().ToLower() == normalized, ct);
         if (taken) return "هذا البريد مستخدم لحساب طالب آخر.";
 
         var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
         if (student is null) return "تعذر العثور على الحساب.";
 
         student.Email = normalized;
+        student.EmailVerifiedAt = DateTime.Now;
+        student.UpdatedAt = DateTime.Now;
+        await _db.SaveChangesAsync(ct);
+        return null;
+    }
+
+    /// <summary>True when no other non-merged student already owns this phone.</summary>
+    public async Task<bool> IsPhoneAvailableAsync(int studentId, string phone, CancellationToken ct = default)
+    {
+        var normalized = PhoneNumbers.Normalize(phone);
+        if (normalized is null) return false;
+
+        return !await _db.Students.AnyAsync(s =>
+            s.StudentId != studentId &&
+            s.Status != StudentStatuses.Merged &&
+            s.Phone == normalized, ct);
+    }
+
+    /// <summary>Changes the WhatsApp number used for sign-in. Returns an error message or null.</summary>
+    public async Task<string?> UpdatePhoneAsync(int studentId, string phone, CancellationToken ct = default)
+    {
+        var normalized = PhoneNumbers.Normalize(phone);
+        if (normalized is null) return "رقم الهاتف غير صالح.";
+
+        var taken = await _db.Students.AnyAsync(s =>
+            s.StudentId != studentId &&
+            s.Status != StudentStatuses.Merged &&
+            s.Phone == normalized, ct);
+        if (taken) return "هذا الرقم مستخدم لحساب طالب آخر.";
+
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
+        if (student is null) return "تعذر العثور على الحساب.";
+
+        student.Phone = normalized;
         student.UpdatedAt = DateTime.Now;
         await _db.SaveChangesAsync(ct);
         return null;
@@ -244,7 +315,8 @@ public class StudentPortalService
         s.College?.CollegeName,
         s.AcademicSpecialization?.SpecializationName,
         s.AcademicLevel,
-        s.CreatedAt);
+        s.CreatedAt,
+        s.EmailVerifiedAt != null);
 
     private PortalCourseCard MapCourse(Registration r)
     {

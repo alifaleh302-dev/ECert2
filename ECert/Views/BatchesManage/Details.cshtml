@@ -147,8 +147,11 @@
                                 <td class="text-end">
                                     @if (canManage && EnrollmentStatuses.OccupiesSeat(enrollment.Status))
                                     {
+                                        var withdrawConfirm = enrollment.CertificateIssued
+                                            ? "تأكيد انسحاب الطالب وتحرير المقعد؟ سيتم إلغاء الشهادة الصادرة نهائياً ولن تظهر صالحة في التحقق العام."
+                                            : "تأكيد انسحاب الطالب وتحرير المقعد؟";
                                         <form asp-controller="Enrollments" asp-action="Withdraw" method="post" class="d-inline"
-                                              onsubmit="return confirm('تأكيد انسحاب الطالب وتحرير المقعد؟');">
+                                              onsubmit="return confirm('@withdrawConfirm');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@enrollment.RegistrationId" />
                                             <input type="hidden" name="reason" value="انسحاب مسجل من شاشة الدفعة" />

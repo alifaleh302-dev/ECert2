@@ -98,7 +98,9 @@ public class StudentLoginService
             return new LoginCodeRequest(false, Error: ticket.Error, Purpose: purpose);
 
         var delivery = channel == StudentOtpChallenge.EmailChannel
-            ? await _sender.SendEmailCodeAsync(destination, ticket.Code!, ct)
+            ? purpose == StudentOtpChallenge.PurposeEmailVerify
+                ? await _sender.SendEmailVerificationCodeAsync(destination, ticket.Code!, ct)
+                : await _sender.SendEmailCodeAsync(destination, ticket.Code!, ct)
             : await _sender.SendWhatsAppCodeAsync(destination, ticket.Code!, ct);
 
         if (!delivery.Ok)

@@ -52,6 +52,11 @@ public class PaymentsController : Controller
     private static bool CanAccess(ClaimsPrincipal user, Invoice invoice) =>
         invoice.Registration != null && user.CanAccessCourse(invoice.Registration.CourseId);
 
+    /// <summary>Enrollments that are no longer active cannot receive new payments.</summary>
+    private static bool BlocksNewPayments(string? status) =>
+        status is EnrollmentStatuses.Withdrawn or EnrollmentStatuses.Cancelled
+            or EnrollmentStatuses.Rejected or EnrollmentStatuses.Archived;
+
     /// <summary>The signed-in user's id, or null when it cannot be resolved.</summary>
     private int? CurrentUserId =>
         int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
@@ -96,6 +101,11 @@ public class PaymentsController : Controller
         var invoice = await _db.Invoices.Include(i => i.Registration).FirstOrDefaultAsync(i => i.InvoiceId == invoiceId);
         if (invoice == null) return NotFound();
         if (!CanAccess(User, invoice)) return Forbid();
+        if (invoice.Registration is null || BlocksNewPayments(invoice.Registration.Status))
+        {
+            TempData["Error"] = "لا يمكن تسجيل دفعة على قيد منسحب أو ملغى.";
+            return RedirectToAction("Details", "Invoices", new { id = invoiceId });
+        }
         if (invoice.Status == "Cancelled")
         {
             TempData["Error"] = "لا يمكن تسجيل دفعة على فاتورة ملغية.";
@@ -113,6 +123,12 @@ public class PaymentsController : Controller
         var invoice = await _db.Invoices.Include(i => i.Registration).FirstOrDefaultAsync(i => i.InvoiceId == model.InvoiceId);
         if (invoice == null) return NotFound();
         if (!CanAccess(User, invoice)) return Forbid();
+
+        if (invoice.Registration is null || BlocksNewPayments(invoice.Registration.Status))
+        {
+            TempData["Error"] = "لا يمكن تسجيل دفعة على قيد منسحب أو ملغى.";
+            return RedirectToAction("Details", "Invoices", new { id = model.InvoiceId });
+        }
 
         if (invoice.Status == "Cancelled")
         {
@@ -309,7 +325,7 @@ public class PaymentsController : Controller
         // row lock plus the already-cancelled guard makes the reversal idempotent.
         await using var transaction = await _db.Database.BeginTransactionAsync();
         await LockPaymentRowAsync(id);
-        var payment = await _db.Payments.Include(p => p.Invoice).ThenInclude(i => i!.Registration).FirstOrDefaultAsync(p => p.PaymentId == id);
+        var payment = await _db.Payments.Include(p => p.Invoice).ThenInclude(i => i!.Registration).ThenInclude(r => r!.Batch).FirstOrDefaultAsync(p => p.PaymentId == id);
         if (payment == null) return NotFound();
         if (payment.Invoice == null || !CanAccess(User, payment.Invoice)) return Forbid();
 
@@ -324,6 +340,13 @@ public class PaymentsController : Controller
         {
             await transaction.RollbackAsync();
             TempData["Error"] = await _periods.BlockedMessageAsync(payment.PaymentDate);
+            return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
+        }
+
+        if (RemovalBreaksCompletedPolicy(payment.Invoice, payment.Amount))
+        {
+            await transaction.RollbackAsync();
+            TempData["Error"] = "لا يمكن إلغاء الدفعة لأن ذلك سيُلغي تأكيد قيد في دفعة منتهية أو ملغاة.";
             return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
         }
 
@@ -349,6 +372,12 @@ public class PaymentsController : Controller
         await _db.SaveChangesAsync();
         await RecomputeInvoiceAsync(payment.Invoice);
         await _db.SaveChangesAsync();
+        if (!await ReconcileAfterPaymentRemovalAsync(payment.Invoice))
+        {
+            await transaction.RollbackAsync();
+            TempData["Error"] = "لا يمكن إلغاء الدفعة لأن ذلك سيُلغي تأكيد قيد في دفعة منتهية أو ملغاة.";
+            return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
+        }
         await _audit.LogAsync(User.Identity?.Name ?? "", "Cancel", "Payment", id, null, $"Reason: {reason}");
         await transaction.CommitAsync();
 
@@ -384,13 +413,19 @@ public class PaymentsController : Controller
     public async Task<IActionResult> Delete(int id)
     {
         if (!HasPermission("manage-payments")) return Forbid();
-        var payment = await _db.Payments.Include(p => p.Invoice).ThenInclude(i => i!.Registration).FirstOrDefaultAsync(p => p.PaymentId == id);
+        var payment = await _db.Payments.Include(p => p.Invoice).ThenInclude(i => i!.Registration).ThenInclude(r => r!.Batch).FirstOrDefaultAsync(p => p.PaymentId == id);
         if (payment == null) return NotFound();
         if (payment.Invoice == null || !CanAccess(User, payment.Invoice)) return Forbid();
 
         if (await _periods.IsLockedAsync(payment.PaymentDate))
         {
             TempData["Error"] = await _periods.BlockedMessageAsync(payment.PaymentDate);
+            return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
+        }
+
+        if (!payment.IsCancelled && RemovalBreaksCompletedPolicy(payment.Invoice, payment.Amount))
+        {
+            TempData["Error"] = "لا يمكن حذف الدفعة لأن ذلك سيُلغي تأكيد قيد في دفعة منتهية أو ملغاة.";
             return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
         }
 
@@ -414,6 +449,7 @@ public class PaymentsController : Controller
         await _db.SaveChangesAsync();
         await RecomputeInvoiceAsync(invoice);
         await _db.SaveChangesAsync();
+        await ReconcileAfterPaymentRemovalAsync(invoice);
         await _audit.LogAsync(User.Identity?.Name ?? "", "Delete", "Payment", id, null, $"Deleted payment: {amount} ريال");
 
         TempData["Success"] = "تم حذف الدفعة بنجاح.";
@@ -449,6 +485,64 @@ public class PaymentsController : Controller
         }
 
         return export.Build("payments");
+    }
+
+    /// <summary>
+    /// True when removing <paramref name="amountRemoved"/> from the invoice would unsatisfy the
+    /// batch's payment policy on a Completed/Cancelled batch, where that reversal is not allowed.
+    /// </summary>
+    private static bool RemovalBreaksCompletedPolicy(Invoice invoice, decimal amountRemoved)
+    {
+        var registration = invoice.Registration;
+        if (registration == null || registration.Status != EnrollmentStatuses.Accepted) return false;
+
+        var batch = registration.Batch;
+        if (batch == null || batch.Status is not (BatchStatuses.Completed or BatchStatuses.Cancelled))
+            return false;
+
+        var paidAfter = invoice.PaidAmount - amountRemoved;
+        var satisfiedAfter = batch.PaymentPolicy == PaymentPolicies.FullPayment
+            ? paidAfter >= invoice.TotalAmount
+            : paidAfter > 0;
+        return !satisfiedAfter;
+    }
+
+    /// <summary>
+    /// Reverts an enrollment that a now-removed payment had activated back to PendingPayment when the
+    /// batch's policy is no longer met. Returns false when the batch is Completed/Cancelled, where the
+    /// caller must block the operation instead of leaving an inconsistent enrollment.
+    /// </summary>
+    private async Task<bool> ReconcileAfterPaymentRemovalAsync(Invoice invoice)
+    {
+        var registration = invoice.Registration;
+        if (registration == null || registration.Status != EnrollmentStatuses.Accepted)
+            return true;
+
+        var batch = registration.Batch;
+        var policy = batch?.PaymentPolicy ?? PaymentPolicies.AnyPayment;
+        var satisfied = policy == PaymentPolicies.FullPayment
+            ? invoice.RemainingAmount <= 0
+            : invoice.PaidAmount > 0;
+
+        if (satisfied) return true;
+
+        if (batch != null && batch.Status is BatchStatuses.Completed or BatchStatuses.Cancelled)
+            return false;
+
+        registration.Status = EnrollmentStatuses.PendingPayment;
+        registration.AcceptedDate = null;
+
+        var application = await _db.Applications
+            .FirstOrDefaultAsync(a => a.EnrollmentId == registration.RegistrationId);
+        if (application != null)
+        {
+            application.Stage = ApplicationStages.Approved;
+            var holdHours = batch != null ? Math.Max(1, batch.SeatHoldHours) : 72;
+            application.SeatHeldUntil = DateTime.Now.AddHours(holdHours);
+        }
+
+        await _db.SaveChangesAsync();
+        return true;
     }
 
     /// <summary>

@@ -98,13 +98,16 @@ public class CourseBatch
     [NotMapped]
     public bool IsFull => Capacity > 0 && OccupiedSeats >= Capacity;
 
-    /// <summary>True while applicants may apply: open status, inside the window, and not cancelled.</summary>
+    /// <summary>
+    /// True while applicants may apply. <c>Published</c> only makes the batch visible in the
+    /// catalogue; an administrator must open it before it accepts applications.
+    /// </summary>
     [NotMapped]
     public bool IsAcceptingApplications
     {
         get
         {
-            if (Status is not (BatchStatuses.Published or BatchStatuses.Open)) return false;
+            if (Status != BatchStatuses.Open) return false;
             var today = DateTime.Today;
             if (RegistrationOpenFrom.HasValue && today < RegistrationOpenFrom.Value.Date) return false;
             if (RegistrationOpenTo.HasValue && today > RegistrationOpenTo.Value.Date) return false;

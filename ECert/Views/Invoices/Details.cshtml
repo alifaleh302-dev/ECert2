@@ -4,6 +4,9 @@
     ViewData["PageIcon"] = "bi-receipt";
     ViewData["PageDesc"] = "تفاصيل الفاتورة والدفعات المرتبطة بها";
     Layout = "_AdminLayout";
+    var paymentBlocked = Model.Registration is { } registration &&
+        registration.Status is EnrollmentStatuses.Withdrawn or EnrollmentStatuses.Cancelled
+            or EnrollmentStatuses.Rejected or EnrollmentStatuses.Archived;
 }
 
 <div class="page-header">
@@ -103,7 +106,10 @@
         @if (Model.Status != "Paid" && Model.Status != "Cancelled")
         {
             <div class="a-card__footer d-flex flex-wrap gap-2">
-                <a asp-controller="Payments" asp-action="Add" asp-route-invoiceId="@Model.InvoiceId" class="btn btn-success btn-sm"><i class="bi bi-cash"></i> تسجيل دفعة</a>
+                @if (!paymentBlocked)
+                {
+                    <a asp-controller="Payments" asp-action="Add" asp-route-invoiceId="@Model.InvoiceId" class="btn btn-success btn-sm"><i class="bi bi-cash"></i> تسجيل دفعة</a>
+                }
                 @if (User.HasPermission(AdminPermissions.ManageInstallments))
                 {
                     <a asp-controller="Installments" asp-action="Create" asp-route-invoiceId="@Model.InvoiceId" class="btn btn-outline-primary btn-sm"><i class="bi bi-calendar3"></i> خطة أقساط</a>

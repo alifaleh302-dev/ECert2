@@ -24,6 +24,7 @@ public sealed class EnrollmentSchemaMigrationService
             return;
 
         await EnsureTablesAsync();
+        await EnsureApplicationColumnsAsync();
         await EnsureRegistrationColumnsAsync();
         await EnsureStudentPasswordColumnsAsync();
         await BackfillBatchesAsync();
@@ -146,6 +147,22 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
     {
         await EnsureColumnAsync("Students", "PasswordHash", "VARCHAR(255) NULL");
         await EnsureColumnAsync("Students", "PasswordUpdatedAt", "DATETIME(6) NULL");
+        // Added here too so this service's Student inserts work before the portal migration runs.
+        await EnsureColumnAsync("Students", "EmailVerifiedAt", "DATETIME(6) NULL");
+    }
+
+    private async Task EnsureApplicationColumnsAsync()
+    {
+        await EnsureColumnAsync("Applications", "SubmittedFullNameArabic", "VARCHAR(100) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedFullNameEnglish", "VARCHAR(100) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedPhone", "VARCHAR(30) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedEmail", "VARCHAR(150) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedGender", "VARCHAR(20) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedUniversityName", "VARCHAR(160) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedCollegeName", "VARCHAR(160) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedSpecializationName", "VARCHAR(160) NULL");
+        await EnsureColumnAsync("Applications", "SubmittedAcademicLevel", "VARCHAR(80) NULL");
+        await EnsureColumnAsync("Applications", "ReusedExistingStudent", "TINYINT(1) NOT NULL DEFAULT 0");
     }
 
     private async Task EnsureRegistrationColumnsAsync()

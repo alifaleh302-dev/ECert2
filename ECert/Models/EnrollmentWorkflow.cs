@@ -86,6 +86,80 @@ public static class EnrollmentStatuses
     };
 }
 
+/// <summary>
+/// Catalogue lifecycle only. Registration and dates belong to <see cref="CourseBatch"/>; a course
+/// status must never be used as a proxy for "registration is open".
+/// </summary>
+public static class CourseStatuses
+{
+    public const string Draft = "Draft";
+    public const string Published = "Published";
+    public const string OpenForRegistration = "OpenForRegistration";
+    public const string InProgress = "InProgress";
+    public const string Completed = "Completed";
+    public const string Archived = "Archived";
+
+    public static bool IsPubliclyVisible(string? status) =>
+        !string.IsNullOrWhiteSpace(status) && status is not (Draft or Archived);
+
+    public static bool CanTransition(string? from, string? to)
+    {
+        if (from == to) return true;
+
+        return (from, to) switch
+        {
+            (Draft, Published) => true,
+            (Draft, Archived) => true,
+            (Published, OpenForRegistration) => true,
+            (Published, InProgress) => true,
+            (Published, Completed) => true,
+            (Published, Archived) => true,
+            (OpenForRegistration, Published) => true,
+            (OpenForRegistration, InProgress) => true,
+            (OpenForRegistration, Completed) => true,
+            (OpenForRegistration, Archived) => true,
+            (InProgress, Completed) => true,
+            (InProgress, Archived) => true,
+            (Completed, Archived) => true,
+            _ => false
+        };
+    }
+
+    /// <summary>Statuses reachable from <paramref name="status"/> by a valid transition.</summary>
+    public static IReadOnlyList<string> NextStatuses(string? status) => status switch
+    {
+        Draft => new[] { Published, Archived },
+        Published => new[] { OpenForRegistration, InProgress, Completed, Archived },
+        OpenForRegistration => new[] { Published, InProgress, Completed, Archived },
+        InProgress => new[] { Completed, Archived },
+        Completed => new[] { Archived },
+        _ => Array.Empty<string>()
+    };
+
+    /// <summary>Current status followed by every status it may transition to.</summary>
+    public static IReadOnlyList<string> SelectableStatuses(string? status)
+    {
+        var current = string.IsNullOrWhiteSpace(status) ? Draft : status;
+        var next = NextStatuses(current);
+        if (next.Count == 0) return new[] { current };
+
+        var result = new List<string>(next.Count + 1) { current };
+        result.AddRange(next);
+        return result;
+    }
+
+    public static string Label(string? status) => status switch
+    {
+        Draft => "مسودة",
+        Published => "منشورة",
+        OpenForRegistration => "منشورة — كانت مفتوحة للتسجيل",
+        InProgress => "جارية",
+        Completed => "منتهية",
+        Archived => "مؤرشفة",
+        _ => status ?? "—"
+    };
+}
+
 public static class BatchStatuses
 {
     public const string Draft = "Draft";
