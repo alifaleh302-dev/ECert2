@@ -99,7 +99,7 @@
                 </span>
             </div>
 
-            <form asp-action="VerifyEmailOtp" method="post" novalidate>
+            <form asp-action="VerifyEmailOtp" method="post" data-requires-network novalidate>
                 <input type="hidden" name="Token" value="@emailVerification.Token" />
 
                 <div class="pt-field">
@@ -114,7 +114,7 @@
                 </button>
             </form>
 
-            <form asp-action="RequestEmailOtp" method="post" class="mt-2">
+            <form asp-action="RequestEmailOtp" method="post" data-requires-network class="mt-2">
                 <input type="hidden" name="Email" value="@emailVerification.PendingEmail" />
                 <button type="submit" class="pt-btn is-ghost">
                     <i class="bi bi-arrow-repeat"></i> إرسال رمز جديد
@@ -125,7 +125,7 @@
         {
             <p class="pt-lead pt-row__sub mb-3">أضف بريدًا إلكترونيًا لتستطيع تسجيل الدخول به بدلًا من واتساب أو بالإضافة إليه.</p>
 
-            <form asp-action="RequestEmailOtp" method="post" novalidate>
+            <form asp-action="RequestEmailOtp" method="post" data-requires-network novalidate>
                 <div class="pt-field">
                     <label for="Email">البريد الإلكتروني</label>
                     <input id="Email" name="Email" type="email" class="pt-input is-ltr"
@@ -168,7 +168,7 @@
         </div>
     }
 
-    <form asp-action="UpdateProfile" method="post" novalidate>
+    <form asp-action="UpdateProfile" method="post" data-requires-network novalidate>
         <div asp-validation-summary="ModelOnly" class="pt-alert is-error"></div>
 
         <div class="pt-two-col">
@@ -281,7 +281,7 @@
             </span>
         </div>
 
-        <form asp-action="VerifyPhoneOtp" method="post" novalidate>
+        <form asp-action="VerifyPhoneOtp" method="post" data-requires-network novalidate>
             <input type="hidden" name="Token" value="@phoneChange.Token" />
 
             <div class="pt-field">
@@ -298,7 +298,7 @@
     }
     else
     {
-        <form asp-action="RequestPhoneOtp" method="post" novalidate>
+        <form asp-action="RequestPhoneOtp" method="post" data-requires-network novalidate>
             <div class="pt-field">
                 <label for="PhoneNew">تغيير الرقم (لديك وصول إلى الرقم الحالي)</label>
                 <input id="PhoneNew" name="NewPhone" type="tel" class="pt-input is-ltr"
@@ -324,7 +324,7 @@
             </summary>
             <p class="pt-hint mb-3 mt-2">أدخل رقمك الجديد وسيراجع فريق الإدارة الطلب. تُثبت الموافقة بعد التحقق من هويتك.</p>
 
-            <form asp-action="RequestPhoneAdminApproval" method="post" novalidate>
+            <form asp-action="RequestPhoneAdminApproval" method="post" data-requires-network novalidate>
                 <div class="pt-field">
                     <label for="PhoneAdminNew">رقم الواتساب الجديد (طلب موافقة الإدارة)</label>
                     <input id="PhoneAdminNew" name="NewPhone" type="tel" class="pt-input is-ltr"
@@ -345,7 +345,7 @@
 
     @if (string.IsNullOrWhiteSpace(passwordOtp.Token))
     {
-        <form asp-action="RequestPasswordOtp" method="post">
+        <form asp-action="RequestPasswordOtp" method="post" data-requires-network>
             <button type="submit" class="pt-btn is-primary">
                 <i class="bi bi-send"></i> إرسال رمز تغيير كلمة المرور
             </button>
@@ -364,7 +364,7 @@
             </span>
         </div>
 
-        <form asp-action="ChangePassword" method="post" novalidate>
+        <form asp-action="ChangePassword" method="post" data-requires-network novalidate>
             <input type="hidden" name="Token" value="@passwordOtp.Token" />
 
             <div asp-validation-summary="ModelOnly" class="pt-alert is-error"></div>
@@ -400,7 +400,7 @@
             </button>
         </form>
 
-        <form asp-action="RequestPasswordOtp" method="post" class="mt-2">
+        <form asp-action="RequestPasswordOtp" method="post" data-requires-network class="mt-2">
             <button type="submit" class="pt-btn is-ghost">
                 <i class="bi bi-arrow-repeat"></i> إرسال رمز جديد
             </button>
@@ -415,7 +415,7 @@
         <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
         <span>تنبيه: تسجيل الخروج لا يحذف بياناتك أو شهاداتك، لكنه يوقف الوصول حتى تسجيل الدخول مرة أخرى.</span>
     </p>
-    <form asp-controller="StudentAuth" asp-action="Logout" method="post" class="pt-session__form">
+    <form asp-controller="StudentAuth" asp-action="Logout" method="post" data-portal-logout class="pt-session__form">
         @Html.AntiForgeryToken()
         <button type="submit" class="pt-btn is-danger is-block">
             <i class="bi bi-box-arrow-left" aria-hidden="true"></i> تسجيل الخروج

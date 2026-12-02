@@ -101,12 +101,14 @@
                 <p class="pt-row__sub mb-3">صدرت في @(course.CertificateIssueDate?.ToString("dd/MM/yyyy") ?? "—")</p>
                 <a class="pt-btn is-gold is-block" target="_blank" rel="noopener"
                    asp-controller="Certificates" asp-action="PublicPdf"
-                   asp-route-publicId="@course.CertificatePublicId" asp-route-sig="@course.CertificateSignature">
+                   asp-route-publicId="@course.CertificatePublicId" asp-route-sig="@course.CertificateSignature"
+                   data-requires-network>
                     <i class="bi bi-download"></i> تحميل الشهادة PDF
                 </a>
                 <a class="pt-btn is-ghost is-block mt-2" target="_blank" rel="noopener"
                    asp-controller="Certificates" asp-action="PublicVerify"
-                   asp-route-publicId="@course.CertificatePublicId" asp-route-sig="@course.CertificateSignature">
+                   asp-route-publicId="@course.CertificatePublicId" asp-route-sig="@course.CertificateSignature"
+                   data-requires-network>
                     <i class="bi bi-qr-code"></i> صفحة التحقق
                 </a>
             }

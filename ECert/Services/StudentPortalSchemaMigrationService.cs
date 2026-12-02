@@ -47,6 +47,19 @@ CREATE TABLE IF NOT EXISTS `StudentOtpChallenges` (
                 "ALTER TABLE `StudentOtpChallenges` ADD COLUMN `Purpose` VARCHAR(20) NOT NULL DEFAULT 'Login';");
 
         await _db.Database.ExecuteSqlRawAsync(@"
+CREATE TABLE IF NOT EXISTS `StudentNotificationReads` (
+    `StudentNotificationReadId` INT NOT NULL AUTO_INCREMENT,
+    `StudentId` INT NOT NULL,
+    `NotificationKey` VARCHAR(64) NOT NULL,
+    `ReadAt` DATETIME(6) NOT NULL,
+    PRIMARY KEY (`StudentNotificationReadId`),
+    UNIQUE KEY `UX_StudentNotificationReads_StudentId_Key` (`StudentId`, `NotificationKey`),
+    KEY `IX_StudentNotificationReads_StudentId_ReadAt` (`StudentId`, `ReadAt`),
+    CONSTRAINT `FK_StudentNotificationReads_Students_StudentId`
+        FOREIGN KEY (`StudentId`) REFERENCES `Students` (`StudentId`) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+
+        await _db.Database.ExecuteSqlRawAsync(@"
 CREATE TABLE IF NOT EXISTS `StudentRefreshTokens` (
     `StudentRefreshTokenId` INT NOT NULL AUTO_INCREMENT,
     `StudentId` INT NOT NULL,

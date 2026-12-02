@@ -131,7 +131,7 @@ public class PwaIntegrationTests
         var portal = await client.GetAsync("/portal/login");
         Assert.Equal(HttpStatusCode.OK, portal.StatusCode);
         var portalHtml = await portal.Content.ReadAsStringAsync();
-        Assert.Contains("/manifest.webmanifest", portalHtml);
+        Assert.Contains("/student-manifest.webmanifest", portalHtml);
         Assert.Contains("viewport-fit=cover", portalHtml);
         Assert.Contains("pwa-public.js", portalHtml);
 
@@ -148,7 +148,7 @@ public class PwaIntegrationTests
     {
         var client = AppClient.Create(Factory);
 
-        foreach (var manifestPath in new[] { "/manifest.webmanifest", "/admin-manifest.webmanifest" })
+        foreach (var manifestPath in new[] { "/manifest.webmanifest", "/student-manifest.webmanifest", "/admin-manifest.webmanifest" })
         {
             using var manifest = ParseJson(await client.GetStringAsync(manifestPath));
             foreach (var icon in ReadIcons(manifest.RootElement))

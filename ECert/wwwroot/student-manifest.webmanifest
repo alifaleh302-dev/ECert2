@@ -1,0 +1,85 @@
+{
+  "id": "/portal",
+  "name": "بوابة الطالب — منصة التدريب",
+  "short_name": "بوابة الطالب",
+  "description": "بوابة الطالب لمتابعة الدورات والشهادات والمدفوعات والجلسات القادمة من مكان واحد.",
+  "dir": "rtl",
+  "lang": "ar",
+  "start_url": "/portal",
+  "scope": "/portal",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "theme_color": "#08322c",
+  "background_color": "#f6f2e8",
+  "icons": [
+    {
+      "src": "/icons/student/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "نظرة عامة",
+      "short_name": "نظرة عامة",
+      "url": "/portal",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "دوراتي",
+      "short_name": "دوراتي",
+      "url": "/portal/courses",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "الأحداث",
+      "short_name": "الأحداث",
+      "url": "/portal/events",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "الإشعارات",
+      "short_name": "الإشعارات",
+      "url": "/portal/notifications",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "شهاداتي",
+      "short_name": "شهاداتي",
+      "url": "/portal/certificates",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "مدفوعاتي",
+      "short_name": "مدفوعاتي",
+      "url": "/portal/payments",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    }
+  ]
+}

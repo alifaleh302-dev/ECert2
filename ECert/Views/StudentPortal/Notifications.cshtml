@@ -1,0 +1,122 @@
+@model PortalNotificationsPage
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "الإشعارات";
+
+    string NotificationIcon(string type) => type switch
+    {
+        "PaymentReminder" => "bi-credit-card",
+        "CertificateIssued" => "bi-patch-check",
+        "RegistrationAccepted" or "ApplicationApproved" => "bi-check2-circle",
+        "RegistrationRejected" => "bi-x-circle",
+        _ => "bi-bell"
+    };
+
+    var types = Model.Notifications
+        .GroupBy(n => n.Type)
+        .Select(g => new { Value = g.Key, Label = g.First().Title })
+        .ToList();
+}
+
+<div class="pt-page-head">
+    <h1>الإشعارات</h1>
+    <p>تنبيهات حسابك وطلباتك ومدفوعاتك وشهاداتك في مكان واحد.</p>
+</div>
+
+@if (Model.UnreadCount > 0)
+{
+    <div class="pt-card d-flex align-items-center justify-content-between gap-3 mb-3">
+        <div>
+            <p class="pt-row__title mb-1">لديك @Model.UnreadCount إشعار غير مقروء</p>
+            <p class="pt-row__sub mb-0">يمكنك تعيينها كمقروءة واحدة تلو الأخرى أو دفعة واحدة.</p>
+        </div>
+        <form asp-action="MarkAllNotificationsRead" method="post" data-requires-network>
+            <button type="submit" class="pt-btn is-primary">
+                <i class="bi bi-check2-all"></i> تعيين الكل كمقروء
+            </button>
+        </form>
+    </div>
+}
+
+@if (Model.Notifications.Count == 0)
+{
+    <div class="pt-card pt-empty">
+        <div class="pt-empty__icon"><i class="bi bi-bell-slash"></i></div>
+        <h3>لا توجد إشعارات</h3>
+        <p>ستظهر هنا تنبيهات الدفع وقبول التسجيل وإصدار الشهادات.</p>
+    </div>
+}
+else
+{
+    <div class="pt-toolbar" data-portal-filter-scope="notifications">
+        <div class="pt-toolbar__field">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-role="search" placeholder="ابحث في الإشعارات..." aria-label="البحث في الإشعارات" />
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="filter" data-filter-key="kind" aria-label="تصفية حسب نوع الإشعار">
+                <option value="">الكل</option>
+                @foreach (var type in types)
+                {
+                    <option value="@type.Value">@type.Label</option>
+                }
+            </select>
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="sort" aria-label="ترتيب الإشعارات">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="priority">الأهمية</option>
+                <option value="date-desc">الأحدث أولاً</option>
+                <option value="date-asc">الأقدم أولاً</option>
+            </select>
+        </div>
+    </div>
+
+    <div data-portal-list="notifications">
+        @foreach (var notification in Model.Notifications)
+        {
+            var notificationText = $"{notification.Title} {notification.Message} {notification.Type}";
+            <article class="pt-notice @(notification.IsImportant ? "is-important" : "") @(notification.IsRead ? "" : "is-unread")"
+                     data-name="@notification.Title"
+                     data-text="@notificationText"
+                     data-date="@notification.PublishedAt.ToString("yyyy-MM-dd")"
+                     data-kind="@notification.Type"
+                     data-priority="@(notification.IsImportant ? 100 : 50)">
+                <div class="pt-notice__icon"><i class="bi @NotificationIcon(notification.Type)" aria-hidden="true"></i></div>
+                <div class="pt-notice__body">
+                    <div class="pt-notice__head">
+                        @if (notification.IsImportant)
+                        {
+                            <span class="pt-chip is-danger"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> مهم</span>
+                        }
+                        <span class="pt-chip @(notification.IsImportant ? "is-danger" : "is-success")">@notification.Title</span>
+                        @if (!notification.IsRead)
+                        {
+                            <span class="pt-chip is-warning">جديد</span>
+                        }
+                        <time datetime="@notification.PublishedAt.ToString("yyyy-MM-dd")">@notification.PublishedAt.ToString("dd/MM/yyyy")</time>
+                    </div>
+                    <p class="pt-notice__text">@notification.Message</p>
+                    <div class="pt-notice__actions">
+                        @if (!notification.IsRead)
+                        {
+                            <form asp-action="MarkNotificationRead" method="post" data-requires-network>
+                                <input type="hidden" name="key" value="@notification.Key" />
+                                <button type="submit" class="pt-notice__mark">
+                                    <i class="bi bi-check2"></i> تعيين كمقروء
+                                </button>
+                            </form>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(notification.Url))
+                        {
+                            <a class="pt-notice__link" href="@notification.Url">
+                                عرض التفاصيل <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                            </a>
+                        }
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+    <p class="pt-filter-empty" data-portal-empty="notifications" hidden>لا توجد نتائج مطابقة.</p>
+}
