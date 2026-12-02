@@ -1,0 +1,29 @@
+@{
+    string currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    bool IsActive(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase);
+
+    var items = new List<(string Controller, string Label, string Icon)>
+    {
+        ("Dashboard", "لوحة التحكم", "bi-speedometer2"),
+        ("Applications", "الطلبات", "bi-inbox"),
+        ("Registrations", "التسجيلات", "bi-clipboard-check"),
+        ("Certificates", "الشهادات", "bi-award"),
+    };
+}
+<nav class="admin-bottom-nav" aria-label="تنقل لوحة الإدارة السريع">
+    @foreach (var item in items)
+    {
+        bool active = IsActive(item.Controller);
+        <a class="admin-bottom-nav__item @(active ? "is-active" : "")"
+           asp-controller="@item.Controller" asp-action="Index"
+           aria-current="@(active ? "page" : "false")">
+            <i class="bi @item.Icon" aria-hidden="true"></i>
+            <span>@item.Label</span>
+        </a>
+    }
+    <button type="button" class="admin-bottom-nav__item admin-bottom-nav__more" id="adminNavMore"
+            aria-controls="adminNav" aria-expanded="false" aria-label="فتح قائمة الإدارة">
+        <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+        <span>المزيد</span>
+    </button>
+</nav>

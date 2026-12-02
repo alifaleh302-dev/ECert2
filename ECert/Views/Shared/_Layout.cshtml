@@ -31,7 +31,23 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="~/icons/student/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="~/icons/student/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="~/icons/student/icon-512.png" />
+    <script>
+        // Runs before paint so the shell can switch to its compact app layout without a flash.
+        (function () {
+            try {
+                var standalone = false;
+                try { standalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); } catch (e) { standalone = false; }
+                if (!standalone) { try { standalone = !!(window.navigator && window.navigator.standalone === true); } catch (e) { standalone = false; } }
+                if (standalone) { document.documentElement.classList.add('is-standalone'); }
+            } catch (e) { }
+        })();
+    </script>
     <meta name="description" content="@GetSetting("MetaDescription")" />
     <meta name="keywords" content="@GetSetting("SeoKeywords")" />
     <meta property="og:title" content="@(ViewData["OgTitle"] ?? ViewData["Title"]) - @siteName" />
@@ -96,7 +112,7 @@
     </style>
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body>
+<body class="site-body">
     @{
         string currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
         string NavClass(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
@@ -115,6 +131,10 @@
                     <img src="@logoUrl" alt="@siteName" class="brand-logo" onerror="this.style.display='none'; this.nextElementSibling&&this.parentElement.classList.add('brand-text-only');" />
                 }
                 <span class="brand-name @(string.IsNullOrEmpty(logoUrl) ? "brand-text-only" : "")" title="@siteName">@siteName</span>
+            </a>
+            <a class="site-navbar__app-action" asp-controller="StudentAuth" asp-action="Login" aria-label="بوابة الطالب">
+                <i class="bi bi-person-badge" aria-hidden="true"></i>
+                <span>بوابتي</span>
             </a>
             <button class="navbar-toggler site-navbar__toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="فتح قائمة التنقل">
                 <span class="navbar-toggler-icon"></span>
@@ -163,8 +183,8 @@
     {
         <footer class="site-footer mt-auto">
             <div class="container">
-                <div class="row g-4 g-lg-5 site-footer__grid">
-                    <div class="col-12 col-lg-4 site-footer__brand">
+                <div class="site-footer__grid">
+                    <div class="site-footer__brand">
                         <h5><span class="site-footer__brand-mark" aria-hidden="true"><i class="bi bi-mortarboard-fill"></i></span> @siteName</h5>
                         <p>@aboutSummary</p>
                         @if (footerShowSocial && socialLinks.Any())
@@ -180,7 +200,7 @@
 
                     @if (footerShowQuickLinks)
                     {
-                        <div class="col-6 col-lg-2 site-footer__column">
+                        <nav class="site-footer__column" aria-label="روابط سريعة">
                             <h6 class="site-footer__heading">روابط سريعة</h6>
                             <ul class="list-unstyled site-footer__links">
                                 <li><a asp-controller="Home" asp-action="Index"><i class="bi bi-chevron-left" aria-hidden="true"></i> الرئيسية</a></li>
@@ -189,12 +209,12 @@
                                 <li><a asp-controller="Certificates" asp-action="Verify"><i class="bi bi-chevron-left" aria-hidden="true"></i> التحقق من شهادة</a></li>
                                 <li><a asp-controller="StudentAuth" asp-action="Login"><i class="bi bi-person-badge" aria-hidden="true"></i> بوابة الطالب</a></li>
                             </ul>
-                        </div>
+                        </nav>
                     }
 
                     @if (footerShowAboutLinks)
                     {
-                        <div class="col-6 col-lg-3 site-footer__column">
+                        <nav class="site-footer__column" aria-label="عن المركز">
                             <h6 class="site-footer__heading">عن المركز</h6>
                             <ul class="list-unstyled site-footer__links">
                                 <li><a asp-controller="Home" asp-action="About"><i class="bi bi-chevron-left" aria-hidden="true"></i> من نحن</a></li>
@@ -204,12 +224,12 @@
                                     <li><a href="@(contactInfo.Website.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? contactInfo.Website : $"https://{contactInfo.Website}")" target="_blank" rel="noopener noreferrer"><i class="bi bi-globe2" aria-hidden="true"></i> الموقع الإلكتروني</a></li>
                                 }
                             </ul>
-                        </div>
+                        </nav>
                     }
 
                     @if (footerShowContact)
                     {
-                        <div class="col-12 col-md-6 col-lg-3 site-footer__column">
+                        <div class="site-footer__column">
                             <h6 class="site-footer__heading">تواصل معنا</h6>
                             <ul class="list-unstyled site-footer__links site-footer__contact">
                                 @if (contactInfo != null)
@@ -250,9 +270,22 @@
     <!-- Back to top -->
     <button id="backToTop" class="back-to-top" aria-label="الرجوع للأعلى" title="الرجوع للأعلى"><i class="bi bi-arrow-up-short"></i></button>
 
+    <partial name="_PublicBottomNav" />
+
+    <div id="pwaInstall" class="pwa-install" hidden role="region" aria-label="تثبيت التطبيق">
+        <span class="pwa-install__icon" aria-hidden="true"><i class="bi bi-phone"></i></span>
+        <div class="pwa-install__text">
+            <strong>ثبّت بوابة الطالب</strong>
+            <span id="pwaInstallHint">أضف التطبيق إلى شاشتك الرئيسية للوصول السريع.</span>
+        </div>
+        <button type="button" class="pwa-install__action" id="pwaInstallBtn">تثبيت</button>
+        <button type="button" class="pwa-install__close" id="pwaInstallClose" aria-label="إغلاق">×</button>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/notify.js" asp-append-version="true"></script>
     <script src="~/js/site.js"></script>
+    <script src="~/js/pwa-public.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

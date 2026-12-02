@@ -84,8 +84,16 @@
 <html lang="ar" dir="rtl" data-theme="light">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ECert Admin" />
     <title>@ViewData["Title"] - لوحة الإدارة</title>
+    <link rel="manifest" href="~/admin-manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="~/icons/admin/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="~/icons/admin/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="~/icons/admin/icon-512.png" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet" />
     <link href="~/lib/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet" asp-append-version="true" />
     <link href="~/css/site.css" rel="stylesheet" />
@@ -93,6 +101,18 @@
     <link href="~/css/feedback.css" rel="stylesheet" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
     <script>
+        // Mark the installed-app (standalone) mode before first paint so app chrome
+        // and safe-area spacing are ready without a layout jump.
+        (function () {
+            try {
+                var mql = window.matchMedia ? window.matchMedia('(display-mode: standalone)').matches : false;
+                var iosStandalone = window.navigator.standalone === true;
+                var fullscreen = window.matchMedia ? window.matchMedia('(display-mode: fullscreen)').matches : false;
+                if (mql || iosStandalone || fullscreen) {
+                    document.documentElement.classList.add('is-standalone');
+                }
+            } catch (e) { /* matchMedia unavailable — keep browser mode */ }
+        })();
         // Apply the saved theme before first paint to avoid a flash of the wrong palette.
         (function () {
             try {
@@ -167,6 +187,11 @@
                         <i class="bi bi-list" aria-hidden="true"></i>
                     </button>
 
+                    <span class="admin-app-identity" aria-hidden="true">
+                        <span class="admin-app-identity__mark"><i class="bi bi-mortarboard-fill"></i></span>
+                        <span class="admin-app-identity__text">إدارة المعهد</span>
+                    </span>
+
                     <nav class="admin-crumbs" aria-label="مسار التنقل">
                         <a asp-controller="@dashController" asp-action="Index">الرئيسية</a>
                         @if (!string.IsNullOrEmpty(breadcrumbParent) && !string.IsNullOrEmpty(breadcrumbParentController))
@@ -183,6 +208,12 @@
                 </div>
 
                 <div class="admin-topbar__end">
+                    <button type="button" class="admin-install-app" id="adminInstallApp" hidden
+                            title="تثبيت تطبيق الإدارة" aria-label="تثبيت تطبيق الإدارة">
+                        <i class="bi bi-download" aria-hidden="true"></i>
+                        <span class="admin-install-app__label">تثبيت تطبيق الإدارة</span>
+                    </button>
+
                     <button type="button" class="admin-iconbtn" id="themeToggle"
                             aria-label="تبديل المظهر الليلي" title="تبديل المظهر">
                         <i class="bi bi-moon-stars" aria-hidden="true"></i>
@@ -231,11 +262,14 @@
         </div>
     </div>
 
+    <partial name="_AdminBottomNav" />
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/notify.js" asp-append-version="true"></script>
     <script src="~/js/api.js"></script>
     <script src="~/js/site.js"></script>
     <script src="~/js/admin.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    <script src="~/js/pwa-admin.js" asp-append-version="true"></script>
 </body>
 </html>

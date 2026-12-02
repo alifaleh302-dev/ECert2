@@ -1,0 +1,52 @@
+{
+  "id": "/",
+  "name": "مركز التدريب - بوابة الطالب",
+  "short_name": "بوابة الطالب",
+  "description": "بوابة الطالب لمتابعة الدورات والشهادات والمدفوعات من مكان واحد.",
+  "dir": "rtl",
+  "lang": "ar",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0f172a",
+  "background_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "/icons/student/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "دوراتي",
+      "short_name": "دوراتي",
+      "url": "/portal/courses",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "شهاداتي",
+      "short_name": "شهاداتي",
+      "url": "/portal/certificates",
+      "icons": [
+        { "src": "/icons/student/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    }
+  ]
+}

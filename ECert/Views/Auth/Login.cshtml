@@ -7,8 +7,29 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ECert Admin" />
     <title>تسجيل الدخول - لوحة الإدارة</title>
+    <link rel="manifest" href="~/admin-manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="~/icons/admin/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="~/icons/admin/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="~/icons/admin/icon-512.png" />
+    <script>
+        // Mark the installed-app (standalone) mode before first paint for safe-area chrome.
+        (function () {
+            try {
+                var mql = window.matchMedia ? window.matchMedia('(display-mode: standalone)').matches : false;
+                var iosStandalone = window.navigator.standalone === true;
+                var fullscreen = window.matchMedia ? window.matchMedia('(display-mode: fullscreen)').matches : false;
+                if (mql || iosStandalone || fullscreen) {
+                    document.documentElement.classList.add('is-standalone');
+                }
+            } catch (e) { /* matchMedia unavailable — keep browser mode */ }
+        })();
+    </script>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet" />
     <link href="~/lib/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet" asp-append-version="true" />
     <link href="~/css/site.css" rel="stylesheet" />
@@ -17,6 +38,7 @@
     <style>
         .auth-page {
             min-height: 100vh;
+            min-height: 100dvh;
             display: grid;
             grid-template-columns: 1fr 1fr;
             background: var(--a-canvas);
@@ -29,7 +51,7 @@
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 48px;
+            padding: calc(48px + env(safe-area-inset-top, 0px)) 48px calc(48px + env(safe-area-inset-bottom, 0px));
             color: #fff;
             background: linear-gradient(150deg, #0f1d38 0%, #16305e 45%, #1d4ed8 130%);
         }
@@ -84,7 +106,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 40px 24px;
+            padding: calc(40px + env(safe-area-inset-top, 0px)) 24px calc(40px + env(safe-area-inset-bottom, 0px));
         }
 
         .auth-card { width: 100%; max-width: 400px; }
@@ -183,6 +205,7 @@
             .auth-page { grid-template-columns: 1fr; }
             .auth-brand { display: none; }
             .auth-card__mark { display: grid; }
+            .auth-form-panel { padding: calc(28px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px)); }
         }
     </style>
 </head>
@@ -263,5 +286,6 @@
 
     <partial name="_Flash" />
     <script src="~/js/notify.js" asp-append-version="true"></script>
+    <script src="~/js/pwa-admin.js" asp-append-version="true"></script>
 </body>
 </html>

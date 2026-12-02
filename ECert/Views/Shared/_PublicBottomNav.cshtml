@@ -1,0 +1,35 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    string LinkClass(string itemController, params string[] actions)
+    {
+        var matchesController = string.Equals(controller, itemController, StringComparison.OrdinalIgnoreCase);
+        var matchesAction = actions.Length == 0
+            || actions.Any(a => string.Equals(action, a, StringComparison.OrdinalIgnoreCase));
+        return matchesController && matchesAction
+            ? "public-bottom-nav__link is-active"
+            : "public-bottom-nav__link";
+    }
+
+    bool isPortal = string.Equals(controller, "StudentPortal", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(controller, "StudentAuth", StringComparison.OrdinalIgnoreCase);
+}
+<nav class="public-bottom-nav" aria-label="التنقل الرئيسي">
+    <a class="@(LinkClass("Home", "Index"))" asp-controller="Home" asp-action="Index" aria-label="الرئيسية">
+        <i class="bi bi-house-door" aria-hidden="true"></i>
+        <span>الرئيسية</span>
+    </a>
+    <a class="@(LinkClass("PublicCourses"))" asp-controller="PublicCourses" asp-action="Index" aria-label="الدورات المتاحة">
+        <i class="bi bi-collection" aria-hidden="true"></i>
+        <span>الدورات</span>
+    </a>
+    <a class="@(LinkClass("Certificates", "Verify", "PublicVerify"))" asp-controller="Certificates" asp-action="Verify" aria-label="التحقق من شهادة">
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+        <span>التحقق</span>
+    </a>
+    <a class="public-bottom-nav__link@(isPortal ? " is-active" : "")" href="/portal" aria-label="بوابتي">
+        <i class="bi bi-person-badge" aria-hidden="true"></i>
+        <span>بوابتي</span>
+    </a>
+</nav>
