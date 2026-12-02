@@ -1,0 +1,36 @@
+@model PortalProfile
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "Profile";
+    var edit = ViewData["ProfileEditModel"] as PortalProfileEditViewModel;
+    var email = ViewData["EmailVerification"] as PortalEmailVerificationViewModel;
+
+    var namePending = edit?.HasPendingNameRequest ?? false;
+    var phonePending = edit?.HasPendingPhoneRequest ?? false;
+    var emailUnverified = !string.IsNullOrWhiteSpace(Model.Email) && !(email?.IsVerified ?? false);
+    var contactAttention = phonePending || emailUnverified;
+
+    var sections = new (string Action, string Label, string Icon, bool Active, bool Badge, string BadgeLabel)[]
+    {
+        ("Profile", "بياناتي", "bi-person-vcard", action == "Profile", namePending,
+            "طلب تعديل اسم قيد المراجعة"),
+        ("ProfileContact", "التواصل والتحقق", "bi-envelope-at", action == "ProfileContact", contactAttention,
+            "يوجد تواصل يحتاج إلى تحقق أو مراجعة"),
+        ("ProfileSecurity", "الأمان", "bi-shield-lock", action == "ProfileSecurity", false, "")
+    };
+}
+<nav class="pt-profile-nav" data-profile-nav aria-label="أقسام الملف الشخصي">
+    @foreach (var item in sections)
+    {
+        <a class="pt-profile-nav__item @(item.Active ? "is-active" : null)"
+           asp-controller="StudentPortal" asp-action="@item.Action"
+           aria-current="@(item.Active ? "page" : null)">
+            <i class="bi @item.Icon pt-profile-nav__icon" aria-hidden="true"></i>
+            <span class="pt-profile-nav__label">@item.Label</span>
+            @if (item.Badge)
+            {
+                <span class="pt-profile-nav__badge" title="@item.BadgeLabel" aria-label="@item.BadgeLabel"></span>
+            }
+            <i class="bi bi-chevron-left pt-profile-nav__chevron" aria-hidden="true"></i>
+        </a>
+    }
+</nav>

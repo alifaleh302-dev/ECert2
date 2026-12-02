@@ -25,6 +25,7 @@
            && (actions.Length == 0 || actions.Contains(action));
 
     var notificationsActive = IsActive("StudentPortal", "Notifications");
+    var profileActive = IsActive("StudentPortal", "Profile", "ProfileContact", "ProfileSecurity");
 
     // Desktop keeps the full set; the mobile app bar exposes the five primary destinations.
     // Profile lives in the top bar on mobile, so it is intentionally absent from the bottom bar.
@@ -48,7 +49,9 @@
     bool TabActive(string controller, string tabAction)
         => tabAction == "Courses" && controller == "StudentPortal"
             ? IsActive("StudentPortal", "Courses", "Course")
-            : IsActive(controller, tabAction);
+            : tabAction == "Profile" && controller == "StudentPortal"
+                ? profileActive
+                : IsActive(controller, tabAction);
 }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -108,7 +111,7 @@
                 }
             </a>
 
-            <a class="pt-user" asp-controller="StudentPortal" asp-action="Profile"
+            <a class="pt-user @(profileActive ? "is-active" : null)" asp-controller="StudentPortal" asp-action="Profile"
                title="فتح الملف الشخصي" aria-label="ملفي — فتح الملف الشخصي">
                 <span class="pt-user__avatar" aria-hidden="true">@avatarInitial</span>
                 <span class="pt-user__label d-sm-none">ملفي</span>

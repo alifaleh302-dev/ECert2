@@ -183,13 +183,13 @@ public class StudentPasswordAuthTests
 
         var profile = await client.PostFormAsync("/portal/profile", "/portal/profile/password/request-otp",
             Array.Empty<KeyValuePair<string, string>>());
-        Assert.Equal("/portal/profile", profile.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("/portal/profile/security", profile.RequestMessage?.RequestUri?.AbsolutePath);
         var profileHtml = await profile.Content.ReadAsStringAsync();
         var otpToken = HiddenToken(profileHtml);
         Assert.False(string.IsNullOrWhiteSpace(otpToken));
 
         var code = Factory.Messages.LastCodeFor(email)!;
-        var formToken = await client.FetchTokenAsync("/portal/profile");
+        var formToken = await client.FetchTokenAsync("/portal/profile/security");
         var change = await client.PostFormWithTokenAsync(formToken, "/portal/profile/password", new[]
         {
             new KeyValuePair<string, string>("Token", otpToken),
@@ -198,7 +198,7 @@ public class StudentPasswordAuthTests
             new KeyValuePair<string, string>("NewPassword", NewPassword),
             new KeyValuePair<string, string>("ConfirmPassword", NewPassword)
         });
-        Assert.Equal("/portal/profile", change.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("/portal/profile/security", change.RequestMessage?.RequestUri?.AbsolutePath);
 
         Assert.False(await PasswordLoginAsync(AppClient.Create(Factory), phone, TestAppFactory.PortalPassword));
         Assert.True(await PasswordLoginAsync(AppClient.Create(Factory), phone, NewPassword));

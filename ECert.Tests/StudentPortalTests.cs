@@ -358,7 +358,7 @@ public class StudentPortalTests
         var pageToken = await client.FetchTokenAsync("/portal/profile");
         var request = await client.PostFormWithTokenAsync(pageToken, "/portal/profile/email/request-otp",
             new[] { new KeyValuePair<string, string>("Email", newEmail) });
-        Assert.Equal("/portal/profile", request.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("/portal/profile/contact", request.RequestMessage?.RequestUri?.AbsolutePath);
 
         var pendingToken = HiddenToken(await request.Content.ReadAsStringAsync());
         Assert.False(string.IsNullOrWhiteSpace(pendingToken));
@@ -376,7 +376,7 @@ public class StudentPortalTests
             new KeyValuePair<string, string>("Token", pendingToken),
             new KeyValuePair<string, string>("Code", code)
         });
-        Assert.Equal("/portal/profile", verify.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("/portal/profile/contact", verify.RequestMessage?.RequestUri?.AbsolutePath);
 
         var after = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
             .Where(s => s.StudentId == seed.StudentId)
@@ -467,7 +467,7 @@ public class StudentPortalTests
         var pageToken = await client.FetchTokenAsync("/portal/profile");
         var request = await client.PostFormWithTokenAsync(pageToken, "/portal/profile/phone/request-otp",
             new[] { new KeyValuePair<string, string>("NewPhone", newPhone) });
-        Assert.Equal("/portal/profile", request.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("/portal/profile/contact", request.RequestMessage?.RequestUri?.AbsolutePath);
 
         var pendingToken = HiddenToken(await request.Content.ReadAsStringAsync());
         var code = Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(phone)!)!;
@@ -483,7 +483,7 @@ public class StudentPortalTests
             new KeyValuePair<string, string>("Token", pendingToken),
             new KeyValuePair<string, string>("Code", code)
         });
-        Assert.Equal("/portal/profile", verify.RequestMessage?.RequestUri?.AbsolutePath);
+        Assert.Equal("/portal/profile/contact", verify.RequestMessage?.RequestUri?.AbsolutePath);
 
         var updated = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
             .Where(s => s.StudentId == seed.StudentId).Select(s => s.Phone).SingleAsync());
