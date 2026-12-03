@@ -53,6 +53,10 @@ public static class AdminPermissions
     public const string ManagePosts = "manage-posts";
     public const string ManageNews = "manage-news";
     public const string ManageHomepage = "manage-homepage";
+    public const string ManageContent = "manage-content";
+    public const string ViewContent = "view-content";
+    public const string ManageNotifications = "manage-notifications";
+    public const string ViewNotifications = "view-notifications";
     public const string ManageUsers = "manage-users";
     public const string ManageRoles = "manage-roles";
     public const string ViewAuditLog = "view-audit-log";
@@ -112,6 +116,10 @@ public static class AdminPermissions
         new(ManagePosts, "إدارة المنشورات", "المحتوى"),
         new(ManageNews, "إدارة الأخبار", "المحتوى"),
         new(ManageHomepage, "إدارة الصفحة الرئيسية", "المحتوى"),
+        new(ManageContent, "إدارة المحتوى", "المحتوى"),
+        new(ViewContent, "مشاهدة المحتوى (قراءة فقط)", "المحتوى"),
+        new(ManageNotifications, "إدارة الإشعارات", "المحتوى"),
+        new(ViewNotifications, "مشاهدة الإشعارات (قراءة فقط)", "المحتوى"),
         new(ManageUsers, "إدارة المستخدمين", "النظام"),
         new(ManageRoles, "إدارة الأدوار والصلاحيات", "النظام"),
         new(ViewAuditLog, "مشاهدة سجل العمليات", "النظام"),
@@ -161,6 +169,9 @@ public static class AdminPermissions
             ["PostsManage"] = new[] { ManagePosts },
             ["NewsManage"] = new[] { ManageNews },
             ["HomepageManage"] = new[] { ManageHomepage },
+            ["Content"] = new[] { ManageContent, ViewContent },
+            ["Notifications"] = new[] { ManageNotifications, ViewNotifications },
+            ["NotificationsAdmin"] = new[] { ManageNotifications, ViewNotifications },
             ["Users"] = new[] { ManageUsers },
             ["Roles"] = new[] { ManageRoles },
             ["AuditLog"] = new[] { ViewAuditLog, ViewSecurityAudit },
@@ -210,6 +221,9 @@ public static class AdminPermissions
             ["PostsManage"] = "المنشورات",
             ["NewsManage"] = "الأخبار",
             ["HomepageManage"] = "الصفحة الرئيسية",
+            ["Content"] = "المحتوى",
+            ["Notifications"] = "الإشعارات",
+            ["NotificationsAdmin"] = "الإشعارات",
             ["Users"] = "المستخدمون",
             ["Roles"] = "الأدوار والصلاحيات",
             ["AuditLog"] = "سجل العمليات",
@@ -295,6 +309,8 @@ public static class AdminPermissions
             new PermissionRow("المنشورات", null, ManagePosts, null),
             new PermissionRow("الأخبار", null, ManageNews, null),
             new PermissionRow("الصفحة الرئيسية", null, ManageHomepage, null),
+            new PermissionRow("المحتوى", ViewContent, ManageContent, null),
+            new PermissionRow("الإشعارات", ViewNotifications, ManageNotifications, null),
         }),
         new("النظام", new[]
         {

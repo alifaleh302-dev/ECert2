@@ -1,0 +1,17 @@
+@{
+    Layout = "_AdminLayout";
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+<div class="a-card">
+    <div class="a-card__body">
+        <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState
+        {
+            Icon = "bi-tools",
+            Title = "قيد التجهيز",
+            Text = "ستتوفر هنا أدوات الإشعارات: القوالب والتفضيلات وقنوات التسليم وصندوق الوارد."
+        })" />
+    </div>
+</div>

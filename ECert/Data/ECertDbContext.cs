@@ -38,6 +38,14 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<CertificateDesign> CertificateDesigns => Set<CertificateDesign>();
     public DbSet<CertificateDesignElement> CertificateDesignElements => Set<CertificateDesignElement>();
     public DbSet<Post> Posts => Set<Post>();
+    public DbSet<ContentItem> ContentItems => Set<ContentItem>();
+    public DbSet<ContentCategory> ContentCategories => Set<ContentCategory>();
+    public DbSet<ContentTag> ContentTags => Set<ContentTag>();
+    public DbSet<ContentItemTag> ContentItemTags => Set<ContentItemTag>();
+    public DbSet<ContentRead> ContentReads => Set<ContentRead>();
+    public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<InAppNotification> InAppNotifications => Set<InAppNotification>();
     public DbSet<AppNotification> Notifications => Set<AppNotification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PhoneCountry> PhoneCountries => Set<PhoneCountry>();
@@ -490,6 +498,90 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<Expense>()
             .HasIndex(e => e.SubmittedByUserId);
+
+        // Structured editorial content. Legacy posts stay mapped; the mirror table carries the
+        // stable LegacyPostId so the one-time backfill can run repeatedly without duplicating.
+        modelBuilder.Entity<ContentItem>()
+            .HasIndex(c => c.Slug)
+            .IsUnique();
+
+        modelBuilder.Entity<ContentItem>()
+            .HasIndex(c => c.LegacyPostId)
+            .IsUnique();
+
+        modelBuilder.Entity<ContentItem>()
+            .HasIndex(c => new { c.Status, c.PublishAt });
+
+        modelBuilder.Entity<ContentItem>()
+            .HasIndex(c => new { c.AudienceType, c.AudienceId });
+
+        modelBuilder.Entity<ContentCategory>()
+            .HasIndex(c => c.Slug)
+            .IsUnique();
+
+        modelBuilder.Entity<ContentTag>()
+            .HasIndex(c => c.Slug)
+            .IsUnique();
+
+        modelBuilder.Entity<ContentItemTag>()
+            .HasKey(t => new { t.ContentItemId, t.ContentTagId });
+
+        modelBuilder.Entity<ContentItemTag>()
+            .HasOne(t => t.ContentItem)
+            .WithMany(c => c.Tags)
+            .HasForeignKey(t => t.ContentItemId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ContentItemTag>()
+            .HasOne(t => t.ContentTag)
+            .WithMany()
+            .HasForeignKey(t => t.ContentTagId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ContentRead>()
+            .HasKey(r => new { r.StudentId, r.ContentItemId });
+
+        modelBuilder.Entity<ContentRead>()
+            .HasOne<Student>()
+            .WithMany()
+            .HasForeignKey(r => r.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ContentRead>()
+            .HasOne<ContentItem>()
+            .WithMany()
+            .HasForeignKey(r => r.ContentItemId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ContentRead>()
+            .HasIndex(r => new { r.ContentItemId, r.ReadAt });
+
+        // Notification templates, per-student preferences and the in-app inbox.
+        modelBuilder.Entity<NotificationTemplate>()
+            .HasIndex(t => new { t.Key, t.Channel, t.Language })
+            .IsUnique();
+
+        modelBuilder.Entity<NotificationPreference>()
+            .HasKey(p => new { p.StudentId, p.NotificationType, p.Channel });
+
+        modelBuilder.Entity<NotificationPreference>()
+            .HasOne<Student>()
+            .WithMany()
+            .HasForeignKey(p => p.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<InAppNotification>()
+            .HasOne<Student>()
+            .WithMany()
+            .HasForeignKey(n => n.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<InAppNotification>()
+            .HasIndex(n => new { n.StudentId, n.DedupeKey })
+            .IsUnique();
+
+        modelBuilder.Entity<InAppNotification>()
+            .HasIndex(n => new { n.StudentId, n.ReadAt });
 
     }
 }
