@@ -15,7 +15,6 @@
         ("Reports", new() { Label = "إجمالي الإيرادات", Value = Model.TotalRevenue.ToString("N0"), Icon = "bi-cash-stack", Tone = "success", Hint = Currency.Symbol, Href = Url.Action("CourseRevenue", "Reports") }),
         ("CoursesManage", new() { Label = "دورات نشطة", Value = Model.ActiveCourses.ToString("N0"), Icon = "bi-book", Tone = "brand", Hint = "متاحة للتسجيل", Href = Url.Action("Index", "CoursesManage") }),
         ("Students", new() { Label = "الطلاب", Value = Model.TotalTrainees.ToString("N0"), Icon = "bi-people", Tone = "info", Hint = "في السجل", Href = Url.Action("Index", "Students") }),
-        ("PostsManage", new() { Label = "منشورات جديدة", Value = Model.NewPosts.ToString("N0"), Icon = "bi-newspaper", Tone = "neutral", Hint = "بانتظار النشر", Href = Url.Action("Index", "PostsManage") }),
     };
     var kpis = allKpis.Where(k => CanSee(k.Ctrl)).Select(k => k.Card).ToList();
 
