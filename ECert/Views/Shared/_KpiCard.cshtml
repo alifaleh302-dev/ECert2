@@ -2,8 +2,8 @@
     KPI tile. Renders as a link when Href is set, otherwise a static card.
     Usage:
       <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard {
-          Label = "تسجيلات معلقة", Value = "12", Icon = "bi-hourglass-split",
-          Tone = "warning", Href = Url.Action("Index", "Registrations", new { status = "Pending" }),
+          Label = "طلبات التحاق جديدة", Value = "12", Icon = "bi-hourglass-split",
+          Tone = "warning", Href = Url.Action("Index", "Applications", new { stage = ApplicationStages.Submitted }),
           Hint = "بحاجة إلى مراجعة"
       })" />
 *@

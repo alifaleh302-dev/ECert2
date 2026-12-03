@@ -112,7 +112,7 @@ public class DashboardViewModel
     public int NewPosts { get; set; }
     public decimal TotalRevenue { get; set; }
     public int TotalTrainees { get; set; }
-    public List<Registration> RecentRegistrations { get; set; } = new();
+    public List<Application> RecentApplications { get; set; } = new();
     public List<Invoice> RecentInvoices { get; set; } = new();
 }
 

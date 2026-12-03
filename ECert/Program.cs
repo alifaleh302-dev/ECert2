@@ -510,6 +510,18 @@ if (!app.Environment.IsDevelopment())
     });
 }
 
+// The old registrations workspace was folded into applications. Keep old bookmarks working.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/Registrations", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.Redirect("/Applications" + context.Request.QueryString, permanent: true);
+        return;
+    }
+
+    await next();
+});
+
 app.UseRouting();
 
 // Must run after UseRouting: the [EnableRateLimiting] policies are endpoint metadata, and

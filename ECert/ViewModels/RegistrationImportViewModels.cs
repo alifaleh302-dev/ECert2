@@ -1,3 +1,4 @@
+using ECert.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace ECert.ViewModels;
@@ -6,9 +7,11 @@ public sealed class RegistrationImportPageViewModel
 {
     public IFormFile? File { get; set; }
     public int? CourseId { get; set; }
+    public int? BatchId { get; set; }
     public string ImportStatus { get; set; } = "Pending";
     public bool CourseRequiresAcademicDetails { get; set; }
     public List<RegistrationImportCourseOption> Courses { get; set; } = new();
+    public List<CourseBatch> Batches { get; set; } = new();
     public RegistrationImportPreview? Preview { get; set; }
 }
 
@@ -25,6 +28,8 @@ public sealed class RegistrationImportPreview
     public DateTime CreatedAtUtc { get; set; }
     public int CourseId { get; set; }
     public string CourseName { get; set; } = string.Empty;
+    public int BatchId { get; set; }
+    public string BatchCode { get; set; } = string.Empty;
     public string ImportStatus { get; set; } = "Pending";
     public bool CourseRequiresAcademicDetails { get; set; }
     public int TotalRows { get; set; }

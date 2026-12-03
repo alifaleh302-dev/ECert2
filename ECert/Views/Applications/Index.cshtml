@@ -3,10 +3,11 @@
 @{
     ViewData["Title"] = "طلبات الالتحاق";
     ViewData["PageIcon"] = "bi-inbox";
-    ViewData["PageDesc"] = "صندوق القبول: راجع الطلبات، قرّر، وتابع حجز المقاعد";
+    ViewData["PageDesc"] = "صندوق القبول: راجع الطلبات، قرّر، أضف متدرباً، واستورد دفعة";
     Layout = "_AdminLayout";
 
     bool canManage = ViewBag.CanManage is bool cm && cm;
+    bool canManageEnrollments = ViewBag.CanManageEnrollments is bool cme && cme;
     var activeStage = (string?)ViewBag.Stage ?? string.Empty;
     var activeSearch = (string?)ViewBag.Search ?? string.Empty;
     var selectedBatchId = (int?)ViewBag.BatchId;
@@ -14,6 +15,7 @@
     var batches = ViewBag.Batches as List<CourseBatch> ?? new();
     var courses = ViewBag.Courses as List<Course> ?? new();
     var counts = ViewBag.Counts as Dictionary<string, int> ?? new();
+    var returnUrl = Url.Action("Index", new { stage = activeStage, search = activeSearch, batchId = selectedBatchId, courseId = selectedCourseId }) ?? "/Applications";
 
     var tabs = new (string Stage, string Label)[]
     {
@@ -27,9 +29,22 @@
         (ApplicationStages.Expired, "منتهية"),
         (ApplicationStages.Cancelled, "ملغاة")
     };
+
+    bool IsDecidable(string? stage) => stage is ApplicationStages.Submitted
+        or ApplicationStages.UnderReview or ApplicationStages.Waitlisted;
 }
 <div class="page-header">
     <partial name="_PageHeader" />
+    <div class="page-actions d-flex flex-wrap gap-2">
+        @if (canManage)
+        {
+            <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-person-plus"></i> متدرب جديد</a>
+            <a asp-action="Import" class="btn btn-outline-primary"><i class="bi bi-cloud-arrow-up"></i> استيراد</a>
+        }
+        <a asp-action="ExportXlsx" asp-route-stage="@activeStage" asp-route-search="@activeSearch"
+           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId"
+           class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> تصدير Excel</a>
+    </div>
 </div>
 
 <nav class="a-segmented mb-3" aria-label="تصفية الطلبات حسب المرحلة">
@@ -105,6 +120,30 @@
     </div>
 </form>
 
+@if (canManage)
+{
+    <form asp-action="BulkAction" method="post" id="bulkApplicationsForm" class="d-none">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+        <input type="hidden" name="action" id="bulkAction" />
+        <input type="hidden" name="note" id="bulkNote" />
+    </form>
+
+    <div id="bulkActionBar" class="a-card mb-3 d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
+        <div class="a-card__body d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <strong><span id="selectedApplicationsCount">0</span> طلب/طلبات محددة</strong>
+                <div class="text-muted small">يُطبَّق الإجراء على الطلبات المؤهلة فقط، وتُستثنى الطلبات المعالجة.</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-success" id="bulkApproveBtn"><i class="bi bi-check-lg"></i> قبول المحدد</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="bulkRejectBtn"><i class="bi bi-x-lg"></i> رفض المحدد</button>
+                <button type="button" class="btn btn-sm btn-light" id="clearApplicationSelection"><i class="bi bi-x-circle"></i> إلغاء</button>
+            </div>
+        </div>
+    </div>
+}
+
 <div class="a-card">
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
@@ -112,6 +151,12 @@
                 <caption class="visually-hidden">قائمة طلبات الالتحاق ومراحلها</caption>
                 <thead>
                     <tr>
+                        @if (canManage)
+                        {
+                            <th scope="col" style="width:2.5rem">
+                                <input type="checkbox" id="toggleAllApplications" class="form-check-input" aria-label="تحديد كل الطلبات المؤهلة" />
+                            </th>
+                        }
                         <th scope="col">الطلب</th>
                         <th scope="col">الطالب</th>
                         <th scope="col">الدفعة</th>
@@ -140,7 +185,22 @@
                                 ApplicationStages.Withdrawn => "neutral",
                                 _ => "neutral"
                             };
+                            var invoice = application.Enrollment?.Invoice;
                             <tr>
+                                @if (canManage)
+                                {
+                                    <td>
+                                        @if (IsDecidable(application.Stage))
+                                        {
+                                            <input form="bulkApplicationsForm" type="checkbox" name="ids" value="@application.ApplicationId"
+                                                   class="form-check-input application-checkbox" aria-label="تحديد الطلب @application.ApplicationNumber" />
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-lock-fill text-muted" aria-hidden="true" title="طلب معالج"></i>
+                                        }
+                                    </td>
+                                }
                                 <td><a asp-action="Details" asp-route-id="@application.ApplicationId" class="fw-semibold">@application.ApplicationNumber</a></td>
                                 <td>
                                     @if (application.StudentId > 0)
@@ -170,12 +230,15 @@
                                 <td class="text-end">
                                     <div class="d-flex flex-wrap gap-1 justify-content-end">
                                         <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary" aria-label="مراجعة الطلب @application.ApplicationNumber">مراجعة</a>
-                                        @if (canManage && application.Stage is ApplicationStages.Submitted
-                                            or ApplicationStages.UnderReview or ApplicationStages.Waitlisted)
+                                        @if (invoice != null)
+                                        {
+                                            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId" class="btn btn-sm btn-outline-primary" aria-label="عرض فاتورة @application.ApplicationNumber">الفاتورة</a>
+                                        }
+                                        @if (canManage && IsDecidable(application.Stage))
                                         {
                                             <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
-                                                <input type="hidden" name="returnUrl" value="@Url.Action("Index", new { stage = activeStage, search = activeSearch, batchId = selectedBatchId, courseId = selectedCourseId })" />
+                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
                                                 <button type="submit" class="btn btn-sm btn-success" aria-label="قبول الطلب @application.ApplicationNumber">قبول</button>
                                             </form>
                                         }
@@ -186,7 +249,7 @@
                     }
                     else
                     {
-                        <tr><td colspan="7" class="p-0">
+                        <tr><td colspan="@(canManage ? 8 : 7)" class="p-0">
                             <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-inbox", Title = "لا توجد طلبات", Text = "لم يصل أي طلب مطابق للفلاتر الحالية." })" />
                         </td></tr>
                     }
@@ -195,3 +258,94 @@
         </div>
     </div>
 </div>
+
+@if (canManage)
+{
+    <div class="modal fade" id="bulkDecisionModal" tabindex="-1" aria-labelledby="bulkDecisionTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h6 class="modal-title" id="bulkDecisionTitle">تأكيد الإجراء</h6>
+                    <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2" id="bulkDecisionMessage"></p>
+                    <div id="bulkRejectReasonGroup" class="d-none">
+                        <label for="bulkRejectReason" class="form-label small fw-semibold">سبب الرفض <span class="text-muted fw-normal">(اختياري)</span></label>
+                        <textarea id="bulkRejectReason" class="form-control" rows="3" maxlength="500" placeholder="أضف سبباً موحداً للطلبات المرفوضة"></textarea>
+                    </div>
+                    <small class="text-muted d-block mt-3">لن تتأثر الطلبات المعالجة أو المرفوضة مسبقاً.</small>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="button" class="btn btn-sm btn-success" id="confirmBulkDecision">تأكيد</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        (() => {
+            const checkboxes = Array.from(document.querySelectorAll('.application-checkbox'));
+            const toggleAll = document.getElementById('toggleAllApplications');
+            const clearSelection = document.getElementById('clearApplicationSelection');
+            const bar = document.getElementById('bulkActionBar');
+            const count = document.getElementById('selectedApplicationsCount');
+            const form = document.getElementById('bulkApplicationsForm');
+            const actionInput = document.getElementById('bulkAction');
+            const noteInput = document.getElementById('bulkNote');
+            const approveButton = document.getElementById('bulkApproveBtn');
+            const rejectButton = document.getElementById('bulkRejectBtn');
+            const modalElement = document.getElementById('bulkDecisionModal');
+            const message = document.getElementById('bulkDecisionMessage');
+            const rejectGroup = document.getElementById('bulkRejectReasonGroup');
+            const rejectReason = document.getElementById('bulkRejectReason');
+            const confirmButton = document.getElementById('confirmBulkDecision');
+            let pendingAction = null;
+
+            const selectedCount = () => checkboxes.filter(c => c.checked).length;
+            const update = () => {
+                const total = selectedCount();
+                if (count) count.textContent = total;
+                bar?.classList.toggle('d-none', total === 0);
+                if (toggleAll) {
+                    toggleAll.checked = checkboxes.length > 0 && total === checkboxes.length;
+                    toggleAll.indeterminate = total > 0 && total < checkboxes.length;
+                }
+            };
+            const setAll = value => { checkboxes.forEach(c => c.checked = value); update(); };
+
+            toggleAll?.addEventListener('change', () => setAll(toggleAll.checked));
+            clearSelection?.addEventListener('click', () => setAll(false));
+            checkboxes.forEach(c => c.addEventListener('change', update));
+
+            const show = action => {
+                if (!selectedCount() || !modalElement || !window.bootstrap) return;
+                pendingAction = action;
+                const isReject = action === 'reject';
+                message.textContent = isReject
+                    ? `سيتم رفض ${selectedCount()} طلب/طلبات محددة.`
+                    : `سيتم قبول ${selectedCount()} طلب/طلبات محددة وحجز مقاعدها.`;
+                rejectGroup.classList.toggle('d-none', !isReject);
+                rejectReason.value = '';
+                confirmButton.className = `btn btn-sm ${isReject ? 'btn-danger' : 'btn-success'}`;
+                confirmButton.textContent = isReject ? 'تأكيد الرفض' : 'تأكيد القبول';
+                bootstrap.Modal.getOrCreateInstance(modalElement).show();
+            };
+
+            approveButton?.addEventListener('click', () => show('approve'));
+            rejectButton?.addEventListener('click', () => show('reject'));
+            confirmButton?.addEventListener('click', () => {
+                if (!pendingAction || !form) return;
+                actionInput.value = pendingAction;
+                noteInput.value = pendingAction === 'reject' ? rejectReason.value.trim() : '';
+                bootstrap.Modal.getOrCreateInstance(modalElement).hide();
+                form.requestSubmit();
+            });
+
+            update();
+        })();
+    </script>
+}

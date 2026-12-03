@@ -7,15 +7,30 @@
     var paymentBlocked = Model.Registration is { } registration &&
         registration.Status is EnrollmentStatuses.Withdrawn or EnrollmentStatuses.Cancelled
             or EnrollmentStatuses.Rejected or EnrollmentStatuses.Archived;
+
+    var linkedApplicationId = ViewBag.LinkedApplicationId as int?;
+    var studentId = ViewBag.StudentId as int?;
+    var canManageFees = ViewBag.CanManageFees as bool? ?? false;
+    var certificateFee = ViewBag.CertificateFee as CourseFee;
+    var certificateActive = ViewBag.CertificateActive as bool? ?? false;
+    var registrationStatus = ViewBag.RegistrationStatus as string;
+    var canAdjustFees = canManageFees && Model.RegistrationId > 0 &&
+        registrationStatus is EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted;
 }
 
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
-        @if (Model.RegistrationId > 0 && User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations, AdminPermissions.ViewRegistrations))
+        @if (linkedApplicationId.HasValue)
         {
-            <a asp-controller="Registrations" asp-action="Details" asp-route-id="@Model.RegistrationId" class="btn btn-outline-primary">
-                <i class="bi bi-clipboard-check"></i> تفاصيل التسجيل
+            <a asp-controller="Applications" asp-action="Details" asp-route-id="@linkedApplicationId.Value" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-person"></i> تفاصيل الطلب
+            </a>
+        }
+        else if (studentId.HasValue)
+        {
+            <a asp-controller="Students" asp-action="Details" asp-route-id="@studentId.Value" class="btn btn-outline-primary">
+                <i class="bi bi-person-vcard"></i> ملف الطالب
             </a>
         }
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للفواتير</a>
@@ -205,3 +220,99 @@
         }
     </section>
 </div>
+
+@if (canAdjustFees)
+{
+    <div class="a-grid-2 mt-3">
+        <section class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-shield-check" aria-hidden="true"></i> الإعفاء المالي</h2>
+            </div>
+            <div class="a-card__body">
+                <div class="a-form__grid mb-3">
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">الرسوم الأصلية</span>
+                        <strong>@Model.OriginalAmount.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">الإعفاء الحالي</span>
+                        <strong class="text-success">@Model.ExemptionAmount.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">المستحق</span>
+                        <strong>@Model.TotalAmount.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.ExemptionReason))
+                {
+                    <p class="a-hint mb-3">السبب: @Model.ExemptionReason</p>
+                }
+                <form asp-action="ApplyExemption" method="post" class="a-form__grid align-items-end"
+                      data-confirm="سيتم تحديث المبلغ المستحق في الفاتورة. هل تريد المتابعة؟">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="RegistrationId" value="@Model.RegistrationId" />
+                    <div class="a-field mb-0">
+                        <label class="a-field__label" for="ExemptionAmount">مبلغ الإعفاء</label>
+                        <input class="form-control form-control-sm" id="ExemptionAmount" name="ExemptionAmount" type="number"
+                               min="0" max="@Model.OriginalAmount" step="0.01"
+                               value="@Model.ExemptionAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" required />
+                        <span class="a-hint">لإعفاء كامل أدخل @Model.OriginalAmount.ToString("N2") @Currency.Symbol.</span>
+                    </div>
+                    <div class="a-field mb-0">
+                        <label class="a-field__label" for="Reason">سبب الإعفاء</label>
+                        <input class="form-control form-control-sm" id="Reason" name="Reason" maxlength="500"
+                               value="@Model.ExemptionReason" placeholder="مثال: منحة أو حالة اجتماعية" />
+                    </div>
+                    <div class="a-field mb-0">
+                        <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-check2-circle"></i> حفظ الإعفاء</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="a-card">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-wallet2" aria-hidden="true"></i> رسوم الشهادة</h2>
+                <span class="a-badge @(certificateActive ? "a-badge--success" : "a-badge--neutral")">
+                    @(certificateActive ? "مفعّلة" : "غير مفعّلة")
+                </span>
+            </div>
+            <div class="a-card__body">
+                @if (certificateFee == null)
+                {
+                    <p class="text-muted small mb-0">هذه الدورة لا تفرض رسوم شهادة.</p>
+                }
+                else
+                {
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <strong>@certificateFee.Name</strong>
+                            <span class="badge text-bg-secondary">اختياري</span>
+                        </div>
+                        <strong class="text-nowrap">@certificateFee.Amount.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @if (certificateActive)
+                        {
+                            <form asp-action="CancelCertificateFee" method="post"
+                                  data-confirm="سيتم إلغاء رسوم الشهادة من الفاتورة إن أمكن. هل تريد المتابعة؟">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="registrationId" value="@Model.RegistrationId" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> إلغاء رسوم الشهادة</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <form asp-action="ActivateCertificateFee" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="registrationId" value="@Model.RegistrationId" />
+                                <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-plus-circle"></i> تفعيل رسوم الشهادة</button>
+                            </form>
+                        }
+                    </div>
+                    <p class="a-hint mt-3 mb-0">تُضاف رسوم الشهادة إلى الفاتورة ويُعاد حساب الرصيد تلقائياً.</p>
+                }
+            </div>
+        </section>
+    </div>
+}

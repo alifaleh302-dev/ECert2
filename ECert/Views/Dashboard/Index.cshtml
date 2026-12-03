@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "لوحة التحكم";
     ViewData["PageIcon"] = "bi-speedometer2";
-    ViewData["PageDesc"] = "نظرة شاملة على التسجيلات والمالية والدورات في مكان واحد";
+    ViewData["PageDesc"] = "نظرة شاملة على طلبات الالتحاق والمالية والدورات في مكان واحد";
     Layout = "_AdminLayout";
 
     bool CanSee(string ctrl) => User.CanAccessSection(ctrl);
@@ -24,7 +24,6 @@
         ("Applications", "Index", "طلبات الالتحاق", "bi-inbox"),
         ("BatchesManage", "Index", "الدفعات", "bi-calendar3-range"),
         ("Students", "Index", "الطلاب", "bi-people"),
-        ("Enrollments", "Index", "القيود", "bi-journal-check"),
         ("Invoices", "Index", "الفواتير", "bi-receipt"),
         ("Payments", "Index", "الدفعات", "bi-cash-stack"),
         ("CoursesManage", "Index", "الدورات", "bi-book"),
@@ -74,49 +73,39 @@
 }
 
 <div class="a-grid-2">
-    @if (CanSee("Registrations"))
+    @if (CanSee("Applications"))
     {
-        <section class="a-card" aria-label="أحدث التسجيلات">
+        <section class="a-card" aria-label="أحدث طلبات الالتحاق">
             <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-clock-history" aria-hidden="true"></i> أحدث التسجيلات</h2>
-                <a class="btn btn-sm btn-outline-primary" asp-controller="Registrations" asp-action="Index">عرض الكل</a>
+                <h2 class="a-card__title"><i class="bi bi-clock-history" aria-hidden="true"></i> أحدث طلبات الالتحاق</h2>
+                <a class="btn btn-sm btn-outline-primary" asp-controller="Applications" asp-action="Index">عرض الكل</a>
             </div>
-            @if (Model.RecentRegistrations.Any())
+            @if (Model.RecentApplications.Any())
             {
                 <div class="a-table-wrap">
                     <table class="a-table">
                         <thead>
                             <tr>
-                                <th scope="col">المتدرب</th>
+                                <th scope="col">المتقدم</th>
                                 <th scope="col">الدورة</th>
-                                <th scope="col">الحالة</th>
+                                <th scope="col">المرحلة</th>
                                 <th scope="col">التاريخ</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var r in Model.RecentRegistrations)
+                            @foreach (var application in Model.RecentApplications)
                             {
                                 <tr>
-                                    <td class="a-table__primary">@r.FullName</td>
-                                    <td>@r.Course?.CourseName</td>
-                                    <td>
-                                        @switch (r.Status)
-                                        {
-                                            case "Pending":
-                                                <span class="a-badge a-badge--warning">معلق</span>
-                                                break;
-                                            case "Accepted":
-                                                <span class="a-badge a-badge--success">مقبول</span>
-                                                break;
-                                            case "Rejected":
-                                                <span class="a-badge a-badge--danger">مرفوض</span>
-                                                break;
-                                            default:
-                                                <span class="a-badge a-badge--neutral">@r.Status</span>
-                                                break;
-                                        }
+                                    <td class="a-table__primary">
+                                        <a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId">@application.Student?.FullName</a>
                                     </td>
-                                    <td class="a-table__num">@r.RegistrationDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@application.Course?.CourseName</td>
+                                    <td>
+                                        <span class="a-badge a-badge--@(application.Stage == ApplicationStages.Rejected || application.Stage == ApplicationStages.Cancelled ? "danger" : application.Stage == ApplicationStages.Approved || application.Stage == ApplicationStages.Waitlisted ? "warning" : application.Stage == ApplicationStages.Enrolled ? "success" : "brand")">
+                                            @ApplicationStages.Label(application.Stage)
+                                        </span>
+                                    </td>
+                                    <td class="a-table__num">@application.SubmittedAt.ToString("yyyy-MM-dd")</td>
                                 </tr>
                             }
                         </tbody>
@@ -125,7 +114,7 @@
             }
             else
             {
-                <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-clipboard-x", Title = "لا توجد تسجيلات بعد", Text = "ستظهر أحدث الطلبات هنا فور وصولها." })" />
+                <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-inbox", Title = "لا توجد طلبات بعد", Text = "ستظهر أحدث طلبات الالتحاق هنا فور وصولها." })" />
             }
         </section>
     }

@@ -10,6 +10,7 @@
 
     bool canManage = ViewBag.CanManage is bool cm && cm;
     var enrollments = Model.Enrollments.OrderByDescending(r => r.RegistrationDate).ToList();
+    var enrollmentApplicationIds = ViewBag.EnrollmentApplicationIds as Dictionary<int, int> ?? new();
     var applications = Model.Applications.OrderByDescending(a => a.SubmittedAt).ToList();
     var mergedDuplicates = ViewBag.MergedDuplicates as List<Student> ?? new();
     var profileChangeRequests = ViewBag.ProfileChangeRequests as List<StudentProfileChangeRequest> ?? new();
@@ -125,7 +126,14 @@
                                             else { <span class="text-muted">—</span> }
                                         </td>
                                         <td class="text-end">
-                                            <a asp-controller="Registrations" asp-action="Details" asp-route-id="@enrollment.RegistrationId" class="btn btn-sm btn-outline-secondary">تفاصيل</a>
+                                            @if (enrollmentApplicationIds.TryGetValue(enrollment.RegistrationId, out var applicationId))
+                                            {
+                                                <a asp-controller="Applications" asp-action="Details" asp-route-id="@applicationId" class="btn btn-sm btn-outline-secondary">تفاصيل الطلب</a>
+                                            }
+                                            else
+                                            {
+                                                <a asp-controller="Students" asp-action="Details" asp-route-id="@Model.StudentId" class="btn btn-sm btn-outline-secondary">ملف الطالب</a>
+                                            }
                                         </td>
                                     </tr>
                                 }

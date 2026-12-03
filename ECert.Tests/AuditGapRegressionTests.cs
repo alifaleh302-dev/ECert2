@@ -108,7 +108,7 @@ public class AuditGapRegressionTests
 
         var firstPhone = UniqueLocalPhone();
         var firstName = UniqueName("مقبول يدوي");
-        var first = await admin.PostFormAsync("/Registrations/Create", "/Registrations/Create",
+        var first = await admin.PostFormAsync("/Applications/Create", "/Applications/Create",
             new Dictionary<string, string>
             {
                 ["FullNameArabic"] = firstName,
@@ -125,11 +125,11 @@ public class AuditGapRegressionTests
         Assert.NotNull(registration);
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
             .SingleAsync(a => a.EnrollmentId == registration!.RegistrationId));
-        Assert.Equal(ApplicationStages.Enrolled, application.Stage);
+        Assert.Equal(ApplicationStages.Approved, application.Stage);
         Assert.StartsWith("APP-", application.ApplicationNumber);
 
         var secondPhone = UniqueLocalPhone();
-        var second = await admin.PostFormAsync("/Registrations/Create", "/Registrations/Create",
+        var second = await admin.PostFormAsync("/Applications/Create", "/Applications/Create",
             new Dictionary<string, string>
             {
                 ["FullNameArabic"] = UniqueName("مرفوض لامتلاء"),
@@ -348,9 +348,9 @@ public class AuditGapRegressionTests
         Assert.DoesNotContain(".registration-filter-toggle span, .registration-search-submit span", css);
 
         var admin = await SignInAdminAsync();
-        var html = await admin.GetStringAsync("/Registrations");
+        var html = await admin.GetStringAsync("/Applications");
         Assert.Contains("<i class=\"bi bi-search\"", html);
-        Assert.Contains("<span>بحث</span>", html);
+        Assert.Contains("بحث", html);
     }
 
     [Fact]

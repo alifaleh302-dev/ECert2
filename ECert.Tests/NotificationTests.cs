@@ -117,7 +117,7 @@ public class NotificationTests
         // so the on-brand Notify dialog owns every confirmation.
         var admin = await SignInAdminAsync();
 
-        foreach (var path in new[] { "/CertificateDesigns", "/Invoices", "/Registrations", "/CategoriesManage" })
+        foreach (var path in new[] { "/CertificateDesigns", "/Invoices", "/Applications", "/CategoriesManage" })
         {
             var html = await admin.GetStringAsync(path);
             Assert.DoesNotContain("return confirm(", html);

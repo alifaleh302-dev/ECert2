@@ -10,10 +10,10 @@ using Xunit;
 namespace ECert.Tests;
 
 /// <summary>
-/// Trainees are <see cref="Registration"/> rows shown under "التسجيلات". A user holding
-/// <c>manage-registrations</c> must be able to add one and to correct an existing one without
-/// touching the invoice, the fee snapshot or the request status; a read-only user must not reach
-/// either form.
+/// Manual intake now lives under «طلبات الالتحاق». A user holding <c>manage-applications</c>
+/// creates a real student and an application through the workflow; immediate acceptance adds the
+/// enrollment and invoice. A read-only user, or a role limited to the legacy registration
+/// permissions, must not reach the intake forms.
 /// </summary>
 [Collection(AppCollection.Name)]
 public class TraineeManagementTests
@@ -24,22 +24,25 @@ public class TraineeManagementTests
     public TraineeManagementTests(AppFixture fixture) => _fixture = fixture;
 
     [Fact]
-    public async Task Manager_adds_a_trainee_as_a_pending_request()
+    public async Task Manager_adds_a_trainee_as_a_pending_application()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة إضافة {Guid.NewGuid():N}"[..24]);
+        var batchId = await CreateOpenBatchAsync(courseId);
         var chain = await CreateAcademicChainAsync();
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
         var name = $"متدرب جديد {Guid.NewGuid():N}"[..24];
+        var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
 
-        var response = await manager.PostFormAsync("/Registrations/Create", "/Registrations/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
         {
             ["FullNameArabic"] = name,
             ["FullNameEnglish"] = "New Trainee",
-            ["Phone"] = "0771234567",
+            ["Phone"] = phone,
             ["Gender"] = "Male",
-            ["Email"] = "trainee@example.com",
+            ["Email"] = $"trainee-{Guid.NewGuid():N}@example.com",
             ["HeardFrom"] = "اختبار",
             ["CourseId"] = courseId.ToString(),
+            ["BatchId"] = batchId.ToString(),
             ["UniversityId"] = chain.UniversityId.ToString(),
             ["CollegeId"] = chain.CollegeId.ToString(),
             ["AcademicSpecializationId"] = chain.SpecializationId.ToString(),
@@ -47,151 +50,80 @@ public class TraineeManagementTests
         });
 
         response.EnsureSuccessStatusCode();
-        Assert.StartsWith("/Registrations/Details/", response.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.StartsWith("/Applications/Details/", response.RequestMessage!.RequestUri!.AbsolutePath);
 
-        var registration = await LoadRegistrationAsync(name);
-        Assert.Equal("Pending", registration.Status);
-        Assert.Equal(courseId, registration.CourseId);
-        Assert.Equal("+967771234567", registration.Phone);
-        Assert.Equal(name, registration.FullName);
-        Assert.StartsWith("REG-", registration.RequestNumber);
-        Assert.Equal(chain.UniversityName, registration.UniversityNameSnapshot);
-        Assert.Equal(chain.CollegeName, registration.CollegeNameSnapshot);
-        Assert.Equal(chain.SpecializationName, registration.SpecializationNameSnapshot);
-        Assert.Equal(chain.Level, registration.AcademicLevel);
+        var application = await LoadApplicationAsync(name);
+        Assert.Equal(ApplicationStages.Submitted, application.Stage);
+        Assert.Equal(courseId, application.CourseId);
+        Assert.Equal(batchId, application.BatchId);
+        Assert.Equal(phone, application.SubmittedPhone);
+        Assert.StartsWith("APP-", application.ApplicationNumber);
+        Assert.Equal(chain.UniversityName, application.SubmittedUniversityName);
+        Assert.Equal(chain.CollegeName, application.SubmittedCollegeName);
+        Assert.Equal(chain.SpecializationName, application.SubmittedSpecializationName);
+        Assert.Equal(chain.Level, application.SubmittedAcademicLevel);
+        Assert.Null(application.EnrollmentId);
+
+        var student = await LoadStudentAsync(application.StudentId);
+        Assert.Equal(name, student.FullNameArabic);
+        Assert.Equal(chain.UniversityName, student.UniversityNameSnapshot);
     }
 
     [Fact]
     public async Task Manager_adds_a_trainee_and_accepts_immediately_with_an_invoice()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة اعتماد {Guid.NewGuid():N}"[..24]);
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
+        var batchId = await CreateOpenBatchAsync(courseId);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
         var name = $"متدرب معتمد {Guid.NewGuid():N}"[..24];
+        var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
 
-        var response = await manager.PostFormAsync("/Registrations/Create", "/Registrations/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
         {
             ["FullNameArabic"] = name,
             ["FullNameEnglish"] = "Accepted Trainee",
-            ["Phone"] = "0779998877",
+            ["Phone"] = phone,
             ["Gender"] = "Female",
             ["CourseId"] = courseId.ToString(),
+            ["BatchId"] = batchId.ToString(),
             ["AcceptImmediately"] = "true"
         });
 
         response.EnsureSuccessStatusCode();
 
-        var registration = await LoadRegistrationAsync(name);
-        Assert.Equal("Accepted", registration.Status);
-        Assert.NotNull(registration.AcceptedDate);
-        Assert.NotNull(registration.ProcessedBy);
+        var application = await LoadApplicationAsync(name);
+        Assert.Equal(ApplicationStages.Approved, application.Stage);
+        Assert.NotNull(application.EnrollmentId);
 
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
-        Assert.True(await db.Invoices.AnyAsync(i => i.RegistrationId == registration.RegistrationId),
-            "an accepted trainee must get an invoice");
-    }
+        var registration = await _fixture.Factory.WithDbAsync(db =>
+            db.Registrations.AsNoTracking().SingleAsync(r => r.RegistrationId == application.EnrollmentId));
+        Assert.Equal(EnrollmentStatuses.PendingPayment, registration.Status);
+        Assert.Equal(application.StudentId, registration.StudentId);
+        Assert.Equal(batchId, registration.BatchId);
+        Assert.Null(registration.AcceptedDate);
 
-    [Fact]
-    public async Task Editing_a_trainee_updates_personal_data_and_returns_to_the_list()
-    {
-        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة تعديل {Guid.NewGuid():N}"[..24]);
-        var registrationId = await CreateRegistrationAsync(courseId, "متدرب قديم");
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
-        var correctedName = UniqueName("اسم مصحح");
-
-        var response = await manager.PostFormAsync($"/Registrations/Edit/{registrationId}", $"/Registrations/Edit/{registrationId}",
-            new Dictionary<string, string>
-            {
-                ["FullNameArabic"] = correctedName,
-                ["FullNameEnglish"] = "Corrected Name",
-                ["Phone"] = "0733445566",
-                ["Gender"] = "Male",
-                ["Email"] = "fixed@example.com",
-                ["CourseId"] = courseId.ToString(),
-                ["ReturnUrl"] = "/Registrations?status=Pending"
-            });
-
-        response.EnsureSuccessStatusCode();
-        Assert.Equal("/Registrations", response.RequestMessage!.RequestUri!.AbsolutePath);
-
-        var registration = await LoadRegistrationAsync(correctedName);
-        Assert.Equal(registrationId, registration.RegistrationId);
-        Assert.Equal("+967733445566", registration.Phone);
-        Assert.Equal("Corrected Name", registration.FullNameEnglish);
-        Assert.Equal("fixed@example.com", registration.Email);
-        Assert.Equal("Pending", registration.Status);
-    }
-
-    [Fact]
-    public async Task A_duplicate_phone_inside_the_same_course_is_rejected()
-    {
-        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة تكرار {Guid.NewGuid():N}"[..24]);
-        await CreateRegistrationAsync(courseId, "المتدرب الأول");
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
-
-        var response = await manager.PostFormAsync("/Registrations/Create", "/Registrations/Create", new Dictionary<string, string>
-        {
-            ["FullNameArabic"] = "متدرب مكرر",
-            ["FullNameEnglish"] = "Duplicate",
-            ["Phone"] = "0771111111",
-            ["Gender"] = "Male",
-            ["CourseId"] = courseId.ToString()
-        });
-
-        response.EnsureSuccessStatusCode();
-        Assert.Equal("/Registrations/Create", response.RequestMessage!.RequestUri!.AbsolutePath);
-
-        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.Contains("يوجد متدرب آخر مسجل بنفس رقم الهاتف", html);
-
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
-        Assert.Equal(1, await db.Registrations.CountAsync(r => r.CourseId == courseId));
-    }
-
-    [Fact]
-    public async Task Course_is_locked_once_the_trainee_is_accepted()
-    {
-        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة مقفلة {Guid.NewGuid():N}"[..24]);
-        var otherCourseId = await _fixture.Factory.CreateCourseAsync($"دورة بديلة {Guid.NewGuid():N}"[..24]);
-        var name = UniqueName("متدرب مقبول");
-        var registrationId = await CreateRegistrationAsync(courseId, name, status: "Accepted");
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
-
-        var page = WebUtility.HtmlDecode(await manager.GetStringAsync($"/Registrations/Edit/{registrationId}"));
-        Assert.Contains("الدورة غير قابلة للتغيير", page);
-        Assert.Contains("disabled", page);
-
-        var response = await manager.PostFormAsync($"/Registrations/Edit/{registrationId}", $"/Registrations/Edit/{registrationId}",
-            new Dictionary<string, string>
-            {
-                ["FullNameArabic"] = name,
-                ["FullNameEnglish"] = "Accepted Trainee",
-                ["Phone"] = "0771111111",
-                ["Gender"] = "Male",
-                ["CourseId"] = otherCourseId.ToString()
-            });
-
-        response.EnsureSuccessStatusCode();
-        var registration = await LoadRegistrationAsync(name);
-        Assert.Equal(courseId, registration.CourseId);
+        var invoiceCount = await _fixture.Factory.WithDbAsync(db =>
+            db.Invoices.CountAsync(i => i.RegistrationId == registration.RegistrationId));
+        Assert.Equal(1, invoiceCount);
     }
 
     [Fact]
     public async Task Inconsistent_academic_chain_is_rejected()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة أكاديمية {Guid.NewGuid():N}"[..24]);
+        var batchId = await CreateOpenBatchAsync(courseId);
         var first = await CreateAcademicChainAsync();
         var second = await CreateAcademicChainAsync();
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
 
-        var response = await manager.PostFormAsync("/Registrations/Create", "/Registrations/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
         {
             ["FullNameArabic"] = "سلسلة خاطئة",
             ["FullNameEnglish"] = "Broken Chain",
             ["Phone"] = "0772222222",
             ["Gender"] = "Male",
             ["CourseId"] = courseId.ToString(),
+            ["BatchId"] = batchId.ToString(),
             ["UniversityId"] = first.UniversityId.ToString(),
             ["CollegeId"] = second.CollegeId.ToString(),
             ["AcademicSpecializationId"] = second.SpecializationId.ToString(),
@@ -202,131 +134,93 @@ public class TraineeManagementTests
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("لا تنتمي إلى الجامعة", html);
 
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
-        Assert.False(await db.Registrations.AnyAsync(r => r.FullNameArabic == "سلسلة خاطئة"));
+        var created = await _fixture.Factory.WithDbAsync(db =>
+            db.Applications.AnyAsync(a => a.SubmittedFullNameArabic == "سلسلة خاطئة"));
+        Assert.False(created);
     }
 
     [Fact]
-    public async Task Read_only_user_cannot_reach_the_trainee_forms()
+    public async Task Read_only_user_cannot_reach_the_intake_forms()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة قراءة {Guid.NewGuid():N}"[..24]);
-        var registrationId = await CreateRegistrationAsync(courseId, "متدرب للقراءة");
-        var viewer = await SignInWithPermissionsAsync(AdminPermissions.ViewRegistrations);
+        await CreateOpenBatchAsync(courseId);
+        var viewer = await SignInWithPermissionsAsync(AdminPermissions.ViewApplications);
 
-        Assert.True(await viewer.IsDeniedAsync("/Registrations/Create"));
-        Assert.True(await viewer.IsDeniedAsync($"/Registrations/Edit/{registrationId}"));
+        Assert.True(await viewer.IsDeniedAsync("/Applications/Create"));
 
-        var list = WebUtility.HtmlDecode(await viewer.GetStringAsync("/Registrations"));
-        Assert.DoesNotContain("href=\"/Registrations/Create", list);
-        Assert.DoesNotContain($"/Registrations/Edit/{registrationId}", list);
-
-        var details = WebUtility.HtmlDecode(await viewer.GetStringAsync($"/Registrations/Details/{registrationId}"));
-        Assert.DoesNotContain("تعديل البيانات", details);
+        var list = WebUtility.HtmlDecode(await viewer.GetStringAsync("/Applications"));
+        Assert.DoesNotContain("href=\"/Applications/Create", list);
+        Assert.DoesNotContain("متدرب جديد", list);
     }
 
     [Fact]
-    public async Task Manager_sees_add_and_edit_entry_points()
+    public async Task Manager_sees_the_add_entry_point()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة أزرار {Guid.NewGuid():N}"[..24]);
-        var registrationId = await CreateRegistrationAsync(courseId, "متدرب أزرار");
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
+        await CreateOpenBatchAsync(courseId);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
 
-        var list = WebUtility.HtmlDecode(await manager.GetStringAsync("/Registrations"));
-        Assert.Contains("/Registrations/Create", list);
-        Assert.Contains($"/Registrations/Edit/{registrationId}", list);
-
-        var details = WebUtility.HtmlDecode(await manager.GetStringAsync($"/Registrations/Details/{registrationId}"));
-        Assert.Contains("/Registrations/Edit/" + registrationId, details);
-
-        var form = WebUtility.HtmlDecode(await manager.GetStringAsync($"/Registrations/Edit/{registrationId}"));
-        Assert.Contains("action=\"/Registrations/Edit/" + registrationId + "\"", form);
-        Assert.Contains("متدرب أزرار", form);
+        var list = WebUtility.HtmlDecode(await manager.GetStringAsync("/Applications"));
+        Assert.Contains("/Applications/Create", list);
+        Assert.Contains("متدرب جديد", list);
     }
 
     [Fact]
-    public async Task Manager_enrollment_links_the_pending_application_to_the_new_registration()
+    public async Task Registration_only_role_cannot_use_the_intake_forms()
     {
-        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة ربط {Guid.NewGuid():N}"[..24]);
+        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة قيود {Guid.NewGuid():N}"[..24]);
+        await CreateOpenBatchAsync(courseId);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
+
+        Assert.True(await manager.IsDeniedAsync("/Applications/Create"));
+        var list = WebUtility.HtmlDecode(await manager.GetStringAsync("/Applications"));
+        Assert.DoesNotContain("href=\"/Applications/Create", list);
+    }
+
+    [Fact]
+    public async Task Existing_student_is_reused_by_phone_instead_of_duplicated()
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة هوية {Guid.NewGuid():N}"[..24]);
+        var batchId = await CreateOpenBatchAsync(courseId);
         var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
-        var suffix = Guid.NewGuid().ToString("N")[..6];
 
-        var (batchId, studentId, applicationId) = await _fixture.Factory.WithDbAsync(async db =>
+        var studentId = await _fixture.Factory.WithDbAsync(async db =>
         {
-            var batch = new CourseBatch
+            var student = new Student
             {
-                CourseId = courseId,
-                BatchCode = $"B-{suffix}",
-                Name = "دفعة ربط",
-                Capacity = 10,
-                Status = BatchStatuses.Open,
-                DeliveryMode = DeliveryModes.InPerson,
-                SeatHoldHours = 72,
-                PaymentPolicy = PaymentPolicies.AnyPayment,
-                StartDate = DateTime.Today.AddDays(30),
-                CreatedAt = DateTime.Now
-            };
-            db.CourseBatches.Add(batch);
-
-            var student = new ECert.Models.Student
-            {
-                StudentNumber = $"STU-TEST-{Guid.NewGuid():N}"[..24],
-                FullName = "طالب طلب",
-                FullNameArabic = "طالب طلب",
-                FullNameEnglish = "Applicant",
+                StudentNumber = $"STU-{Guid.NewGuid():N}"[..18],
+                FullName = "طالب قائم",
+                FullNameArabic = "طالب قائم",
+                FullNameEnglish = "Existing Student",
                 Gender = "Male",
-                Phone = PhoneNumbers.Normalize(phone)!,
+                Phone = phone,
                 Status = StudentStatuses.Active,
                 CreatedAt = DateTime.Now
             };
             db.Students.Add(student);
             await db.SaveChangesAsync();
-
-            var application = new Application
-            {
-                ApplicationNumber = $"APP-TEST-{Guid.NewGuid():N}"[..20],
-                StudentId = student.StudentId,
-                CourseId = courseId,
-                BatchId = batch.BatchId,
-                Stage = ApplicationStages.Submitted,
-                Source = ApplicationSources.Public,
-                SubmittedAt = DateTime.Now,
-                CreatedAt = DateTime.Now,
-                SubmittedFullNameArabic = student.FullNameArabic,
-                SubmittedFullNameEnglish = student.FullNameEnglish,
-                SubmittedPhone = student.Phone,
-                SubmittedGender = student.Gender
-            };
-            db.Applications.Add(application);
-            await db.SaveChangesAsync();
-            return (batch.BatchId, student.StudentId, application.ApplicationId);
+            return student.StudentId;
         });
 
-        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageRegistrations);
-        var name = UniqueName("متدرب مربوط");
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var name = $"متدرب مرتبط {Guid.NewGuid():N}"[..24];
 
-        var response = await manager.PostFormAsync("/Registrations/Create", "/Registrations/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
         {
             ["FullNameArabic"] = name,
-            ["FullNameEnglish"] = "Linked Trainee",
+            ["FullNameEnglish"] = "Reused Student",
             ["Phone"] = phone,
             ["Gender"] = "Male",
             ["CourseId"] = courseId.ToString(),
-            ["BatchId"] = batchId.ToString(),
-            ["AcceptImmediately"] = "true"
+            ["BatchId"] = batchId.ToString()
         });
 
         response.EnsureSuccessStatusCode();
-        var registration = await LoadRegistrationAsync(name);
-        Assert.Equal(studentId, registration.StudentId);
-        Assert.Equal(batchId, registration.BatchId);
 
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
-        var linked = await db.Applications.AsNoTracking().SingleAsync(a => a.ApplicationId == applicationId);
-        Assert.Equal(ApplicationStages.Enrolled, linked.Stage);
-        Assert.Equal(registration.RegistrationId, linked.EnrollmentId);
-        Assert.Equal(1, await db.Applications.CountAsync(a => a.StudentId == studentId && a.BatchId == batchId));
+        var application = await LoadApplicationAsync(name);
+        Assert.Equal(studentId, application.StudentId);
+        Assert.Equal(1, await _fixture.Factory.WithDbAsync(db =>
+            db.Students.CountAsync(s => s.Phone == phone)));
     }
 
     private async Task<AppClient> SignInAdminAsync()
@@ -374,37 +268,44 @@ public class TraineeManagementTests
         return client;
     }
 
-    /// <summary>Creates a registration directly, so a test can start from an existing trainee.</summary>
-    private async Task<int> CreateRegistrationAsync(int courseId, string name, string status = "Pending")
+    private Task<int> CreateOpenBatchAsync(int courseId) =>
+        _fixture.Factory.WithDbAsync(async db =>
+        {
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Name = "دفعة اختبار",
+                Capacity = 10,
+                Status = BatchStatuses.Open,
+                DeliveryMode = DeliveryModes.InPerson,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
+                RegistrationOpenTo = DateTime.Today.AddDays(30),
+                StartDate = DateTime.Today.AddDays(40),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+            return batch.BatchId;
+        });
+
+    private async Task<Application> LoadApplicationAsync(string name)
     {
         using var scope = _fixture.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
-        var registration = new Registration
-        {
-            RequestNumber = $"REG-TEST-{Guid.NewGuid():N}"[..24],
-            FullName = name,
-            FullNameArabic = name,
-            FullNameEnglish = "Trainee",
-            Gender = "Male",
-            Phone = "+967771111111",
-            CourseId = courseId,
-            Status = status,
-            RegistrationDate = DateTime.Now
-        };
-        db.Registrations.Add(registration);
-        await db.SaveChangesAsync();
-        return registration.RegistrationId;
+        var application = await db.Applications.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.SubmittedFullNameArabic == name);
+        Assert.NotNull(application);
+        return application!;
     }
 
-    private static string UniqueName(string prefix) => $"{prefix} {Guid.NewGuid().ToString("N")[..8]}";
-
-    private async Task<Registration> LoadRegistrationAsync(string name)
+    private async Task<Student> LoadStudentAsync(int studentId)
     {
         using var scope = _fixture.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
-        var registration = await db.Registrations.AsNoTracking().FirstOrDefaultAsync(r => r.FullNameArabic == name);
-        Assert.NotNull(registration);
-        return registration!;
+        return await db.Students.AsNoTracking().SingleAsync(s => s.StudentId == studentId);
     }
 
     private sealed record AcademicChain(int UniversityId, string UniversityName, int CollegeId,

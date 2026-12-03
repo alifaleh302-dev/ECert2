@@ -234,7 +234,7 @@ ECert.Tests/                   # اختبارات تكامل حقيقية عبر
 - المستويات: `view-*` قراءة، `manage-*` كتابة، `approve-*` اعتماد. لا تخلط بينها.
 - الواجهة تخفي الأزرار غير المصرّح بها، لكن **الخادم يجب أن يرفض** كل طلب غير مصرّح به.
 - نطاق الدورات: استخدم `User.CanAccessCourse(...)` و`CourseScopeQueries` قبل أي وصول لكيان مرتبط بدورة، بما في ذلك قوائم الطلاب.
-- `Enrollments` تفتح بصلاحيات التسجيلات (`manage-registrations`/`view-registrations`) فقط؛ صلاحيات الطلبات لا تمنح سحب قيد أو نقله أو إغلاق دفعة.
+- `Applications` هي مساحة العمل الوحيدة للقبول: قرارات الطلبات والاستيراد والإضافة اليدوية تحتاج `manage-applications`، بينما سحب القيد ونقله وإغلاق الدفعة داخل `Applications/Details` تحتاج `manage-registrations`؛ صلاحيات الطلبات لا تمنح سحب قيد أو نقله أو إغلاق دفعة. `/Registrations` يعيد التوجيه دائماً إلى `/Applications`.
 - التسجيل العام لا يحدّث هوية طالب قائم؛ راجع `StudentDirectoryService.ApplyProfile` قبل أي تغيير.
 - رمز OTP لا يوضع في عنوان البريد، والرمز المستهلك/المنتهي لا يُعاد وصفه لإعادة الإرسال.
 - تقارير الدفعات للقراءة فقط: `/BatchReports` و`/BatchReports/Details/{id}` و`/BatchReports/Export/{id}`، وتستخدم `manage-batches`/`view-batches`.
@@ -306,7 +306,7 @@ dotnet test ECert.slnx
 | `ECert/Data/ECertDbContext.cs` | DbSets والعلاقات |
 | `ECert/Controllers/ApplicationsController.cs` | مراجعة الطلبات وقراراتها |
 | `ECert/Controllers/BatchesManageController.cs` | إدارة الدفعات وتغيير الحالة |
-| `ECert/Controllers/EnrollmentsController.cs` | الانسحاب والنقل وإغلاق الدفعة |
+| `ECert/Controllers/InvoicesController.cs` | الإعفاءات ورسوم الشهادة والروابط المالية |
 | `ECert/Controllers/StudentsController.cs` | سجل الطلاب والدمج |
 | `ECert/Controllers/BatchReportsController.cs` | تقارير الدفعات وتصدير CSV |
 | `ECert/Services/BatchReportService.cs` | قمع الطلبات وملخص الفواتير وروستر الدفعة |

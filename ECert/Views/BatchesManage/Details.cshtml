@@ -150,8 +150,8 @@
                                         var withdrawConfirm = enrollment.CertificateIssued
                                             ? "تأكيد انسحاب الطالب وتحرير المقعد؟ سيتم إلغاء الشهادة الصادرة نهائياً ولن تظهر صالحة في التحقق العام."
                                             : "تأكيد انسحاب الطالب وتحرير المقعد؟";
-                                        <form asp-controller="Enrollments" asp-action="Withdraw" method="post" class="d-inline"
-                                              onsubmit="return confirm('@withdrawConfirm');">
+                                        <form asp-controller="Applications" asp-action="Withdraw" method="post" class="d-inline"
+                                              data-confirm="@withdrawConfirm" data-confirm-tone="danger">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@enrollment.RegistrationId" />
                                             <input type="hidden" name="reason" value="انسحاب مسجل من شاشة الدفعة" />
@@ -160,7 +160,7 @@
                                         </form>
                                         @if (siblings.Any())
                                         {
-                                            <form asp-controller="Enrollments" asp-action="Transfer" method="post" class="d-inline-flex gap-1 mt-1">
+                                            <form asp-controller="Applications" asp-action="Transfer" method="post" class="d-inline-flex gap-1 mt-1">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@enrollment.RegistrationId" />
                                                 <input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = Model.BatchId })" />

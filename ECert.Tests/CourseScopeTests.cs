@@ -80,7 +80,7 @@ public class CourseScopeTests
     }
 
     [Fact]
-    public async Task Restricted_user_sees_only_assigned_course_registrations()
+    public async Task Restricted_user_sees_only_assigned_course_applications()
     {
         var allowedCourse = await _fixture.Factory.CreateCourseAsync($"دورة مسموحة {Guid.NewGuid():N}"[..30]);
         var otherCourse = await _fixture.Factory.CreateCourseAsync($"دورة أخرى {Guid.NewGuid():N}"[..30]);
@@ -91,7 +91,7 @@ public class CourseScopeTests
         await _fixture.Factory.AssignCoursesAsync(user.Username, allowedCourse);
         var client = await SignInAsync(user.Username, user.Password);
 
-        var html = await client.GetStringAsync("/Registrations");
+        var html = await client.GetStringAsync("/Applications");
         Assert.Contains($"value=\"{allowedCourse}\"", html);
         Assert.DoesNotContain($"value=\"{otherCourse}\"", html);
     }

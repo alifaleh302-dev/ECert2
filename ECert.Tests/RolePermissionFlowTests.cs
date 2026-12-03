@@ -176,10 +176,11 @@ public class RolePermissionFlowTests
         var client = await SignInAsync(user.Username, user.Password);
 
         // The one granted section is reachable; every other admin section is denied.
-        Assert.True(await client.CanOpenAsync("/Registrations"));
+        Assert.True(await client.CanOpenAsync("/Applications"));
+        Assert.True(await client.CanOpenAsync("/Invoices"));
         Assert.False(await client.CanOpenAsync("/Users"));
         Assert.False(await client.CanOpenAsync("/Roles"));
-        Assert.False(await client.CanOpenAsync("/Invoices"));
+        Assert.False(await client.CanOpenAsync("/Payments"));
         Assert.False(await client.CanOpenAsync("/AuditLog"));
     }
 

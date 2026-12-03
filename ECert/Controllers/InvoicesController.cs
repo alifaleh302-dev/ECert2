@@ -15,7 +15,16 @@ public class InvoicesController : Controller
     private readonly AuditLogService _audit;
     private readonly FinancialLedgerService _ledger;
     private readonly RegistrationInvoiceService _invoiceService;
-    public InvoicesController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger, RegistrationInvoiceService invoiceService) { _db = db; _audit = audit; _ledger = ledger; _invoiceService = invoiceService; }
+    private readonly RegistrationFeeService _feeService;
+    public InvoicesController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger,
+        RegistrationInvoiceService invoiceService, RegistrationFeeService feeService)
+    {
+        _db = db;
+        _audit = audit;
+        _ledger = ledger;
+        _invoiceService = invoiceService;
+        _feeService = feeService;
+    }
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
 
@@ -82,10 +91,126 @@ public class InvoicesController : Controller
     {
         // Same gate as the listing: the finance umbrella also opens an invoice's detail page.
         if (!User.CanAccessSection("Invoices")) return Forbid();
-        var invoice = await _db.Invoices.Include(i => i.Payments).Include(i => i.Items).Include(i => i.Registration).ThenInclude(r => r!.Course).FirstOrDefaultAsync(i => i.InvoiceId == id);
+        var invoice = await _db.Invoices
+            .Include(i => i.Payments)
+            .Include(i => i.Items)
+            .Include(i => i.Registration).ThenInclude(r => r!.Course).ThenInclude(c => c!.Fees)
+            .Include(i => i.Registration).ThenInclude(r => r!.Fees)
+            .FirstOrDefaultAsync(i => i.InvoiceId == id);
         if (invoice == null) return NotFound();
         if (!CanAccess(invoice)) return Forbid();
+
+        var registration = invoice.Registration;
+        var application = invoice.RegistrationId > 0
+            ? await _db.Applications.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.EnrollmentId == invoice.RegistrationId)
+            : null;
+
+        var certificateFee = registration?.Course?.CertificateFee;
+        var certificateActive = registration != null &&
+            (registration.Fees.Any(f => f.IsSelected &&
+                    string.Equals(f.FeeType, CourseFeeTypes.Certificate, StringComparison.OrdinalIgnoreCase)) ||
+             invoice.Items.Any(i =>
+                    string.Equals(i.FeeType, CourseFeeTypes.Certificate, StringComparison.OrdinalIgnoreCase)));
+
+        ViewBag.LinkedApplicationId = application?.ApplicationId;
+        ViewBag.StudentId = registration?.StudentId;
+        ViewBag.CanManageFees = User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations);
+        ViewBag.CertificateFee = certificateFee;
+        ViewBag.CertificateActive = certificateActive;
+        ViewBag.RegistrationStatus = registration?.Status;
         return View(invoice);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApplyExemption(ApplyExemptionViewModel model)
+    {
+        if (!User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations)) return Forbid();
+
+        var registration = await _db.Registrations
+            .Include(r => r.Course)
+            .Include(r => r.Invoice)
+            .FirstOrDefaultAsync(r => r.RegistrationId == model.RegistrationId);
+        if (registration == null) return NotFound();
+        if (!User.CanAccessCourseOf(registration)) return Forbid();
+
+        var invoiceId = registration.Invoice?.InvoiceId;
+        if (registration.Status is not (EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted))
+        {
+            TempData["Error"] = "يمكن تطبيق الإعفاء على القيود النشطة أو بانتظار الدفع فقط.";
+            return invoiceId.HasValue ? RedirectToAction(nameof(Details), new { id = invoiceId }) : RedirectToAction(nameof(Index));
+        }
+
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            return invoiceId.HasValue ? RedirectToAction(nameof(Details), new { id = invoiceId }) : RedirectToAction(nameof(Index));
+        }
+
+        try
+        {
+            await _invoiceService.ApplyExemptionAsync(registration, model.ExemptionAmount, model.Reason,
+                User.Identity?.Name ?? "System");
+            await _db.SaveChangesAsync();
+
+            _ledger.AddAudit(User.Identity?.Name ?? "System", FinancialActionTypes.Exemption, registration.ExemptionAmount,
+                referenceType: "Registration", referenceId: registration.RegistrationId,
+                details: $"إعفاء على القيد {registration.RequestNumber} — السبب: {registration.ExemptionReason ?? "-"}");
+            await _db.SaveChangesAsync();
+
+            await _audit.LogAsync(User.Identity?.Name ?? "", "ApplyExemption", "Invoice", invoiceId, null,
+                $"Exemption: {registration.ExemptionAmount}; Reason: {registration.ExemptionReason ?? "-"}");
+            TempData["Success"] = registration.ExemptionAmount > 0
+                ? $"تم تطبيق إعفاء بقيمة {registration.ExemptionAmount:N2} وتحديث رصيد الفاتورة."
+                : "تم إلغاء الإعفاء وإعادة الرسوم إلى قيمتها الأصلية.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["Error"] = ex.Message;
+        }
+
+        return invoiceId.HasValue ? RedirectToAction(nameof(Details), new { id = invoiceId }) : RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ActivateCertificateFee(int registrationId)
+    {
+        if (!User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations)) return Forbid();
+
+        var registration = await _db.Registrations
+            .Include(r => r.Course).ThenInclude(c => c!.Fees)
+            .Include(r => r.Invoice)
+            .FirstOrDefaultAsync(r => r.RegistrationId == registrationId);
+        if (registration == null) return NotFound();
+        if (!User.CanAccessCourseOf(registration)) return Forbid();
+
+        var result = await _feeService.ActivateCertificateFeeAsync(registration, User.Identity?.Name ?? "System");
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
+        return registration.Invoice != null
+            ? RedirectToAction(nameof(Details), new { id = registration.Invoice.InvoiceId })
+            : RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelCertificateFee(int registrationId)
+    {
+        if (!User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations)) return Forbid();
+
+        var registration = await _db.Registrations
+            .Include(r => r.Course).ThenInclude(c => c!.Fees)
+            .Include(r => r.Invoice)
+            .FirstOrDefaultAsync(r => r.RegistrationId == registrationId);
+        if (registration == null) return NotFound();
+        if (!User.CanAccessCourseOf(registration)) return Forbid();
+
+        var result = await _feeService.CancelCertificateFeeAsync(registration, User.Identity?.Name ?? "System");
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
+        return registration.Invoice != null
+            ? RedirectToAction(nameof(Details), new { id = registration.Invoice.InvoiceId })
+            : RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
