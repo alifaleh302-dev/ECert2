@@ -74,6 +74,10 @@ public static class Sections
     public const string ManagePosts = AdminPermissions.ManagePosts;
     public const string ManageNews = AdminPermissions.ManageNews;
     public const string ManageHomepage = AdminPermissions.ManageHomepage;
+    public const string ManageContent = AdminPermissions.ManageContent;
+    public const string ViewContent = AdminPermissions.ViewContent;
+    public const string ManageNotifications = AdminPermissions.ManageNotifications;
+    public const string ViewNotifications = AdminPermissions.ViewNotifications;
     public const string ManageUsers = AdminPermissions.ManageUsers;
     public const string ManageRoles = AdminPermissions.ManageRoles;
     public const string ViewAuditLog = AdminPermissions.ViewAuditLog;
@@ -111,6 +115,8 @@ public static class Sections
         new("PostsManage", "/PostsManage", new[] { ManagePosts }),
         new("NewsManage", "/NewsManage", new[] { ManageNews }),
         new("HomepageManage", "/HomepageManage", new[] { ManageHomepage }),
+        new("Content", "/Content", new[] { ManageContent, ViewContent }),
+        new("Notifications", "/NotificationsAdmin", new[] { ManageNotifications, ViewNotifications }),
         new("Users", "/Users", new[] { ManageUsers }),
         new("Roles", "/Roles", new[] { ManageRoles }),
         new("AuditLog", "/AuditLog", new[] { ViewAuditLog, ViewSecurityAudit }),

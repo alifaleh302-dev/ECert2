@@ -126,6 +126,9 @@ builder.Services.AddHostedService<SeatHoldSweeperService>();
 // Student portal: one-time-code sign-in, its own cookie, and a mobile-ready JSON surface.
 builder.Services.AddScoped<StudentPortalSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalService>();
+builder.Services.AddScoped<IContentQueryService, ContentQueryService>();
+builder.Services.AddScoped<INotificationInboxService, NotificationInboxService>();
+builder.Services.AddScoped<ContentNotificationSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<StudentAuthService>();
@@ -440,6 +443,10 @@ using (var scope = app.Services.CreateScope())
         await studentPortalMigration.EnsureAsync();
         DbSeeder.Seed(db, bootstrapLogger);
         DbSeeder.SeedHomepageCms(db);
+        // Structured content and notification tables, then the one-time mirror of legacy Posts.
+        // Runs after seeding so the seeded posts are mirrored too; LegacyPostId keeps it idempotent.
+        var contentNotificationMigration = scope.ServiceProvider.GetRequiredService<ContentNotificationSchemaMigrationService>();
+        await contentNotificationMigration.EnsureAsync();
         // Unique invoice numbers are a data guarantee, applied after the tables are seeded.
         var invoiceNumberIndexMigration = scope.ServiceProvider.GetRequiredService<InvoiceNumberIndexSchemaMigrationService>();
         await invoiceNumberIndexMigration.EnsureAsync();

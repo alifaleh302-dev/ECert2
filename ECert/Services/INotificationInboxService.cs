@@ -1,0 +1,37 @@
+using ECert.Models;
+
+namespace ECert.Services;
+
+/// <summary>Values needed to put one event in a student's in-app inbox.</summary>
+public sealed record InAppNotificationRequest(
+    int StudentId,
+    string NotificationType,
+    string Title,
+    string Body,
+    string? Url = null,
+    string Priority = ContentPriorities.Normal,
+    string? DedupeKey = null,
+    string? RelatedEntityType = null,
+    int? RelatedEntityId = null);
+
+/// <summary>
+/// The student's in-app inbox. Delivery channels keep writing to <see cref="AppNotification"/>; this
+/// contract owns the portal inbox and its read state.
+/// </summary>
+public interface INotificationInboxService
+{
+    Task<IReadOnlyList<InAppNotification>> GetInboxAsync(
+        int studentId, int take = 100, CancellationToken ct = default);
+
+    Task<int> GetUnreadCountAsync(int studentId, CancellationToken ct = default);
+
+    Task<bool> MarkReadAsync(int studentId, int notificationId, CancellationToken ct = default);
+
+    Task<int> MarkAllReadAsync(int studentId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Creates an inbox row, or returns the existing one when <see cref="InAppNotificationRequest.DedupeKey"/>
+    /// already exists for the student.
+    /// </summary>
+    Task<InAppNotification> EnqueueAsync(InAppNotificationRequest request, CancellationToken ct = default);
+}
