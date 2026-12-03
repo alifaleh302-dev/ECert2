@@ -1,5 +1,6 @@
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Services;
@@ -161,6 +162,73 @@ public sealed class NotificationInboxService : INotificationInboxService
 
         await _db.SaveChangesAsync(ct);
     }
+
+    public async Task<NotificationEngagementSnapshot> GetEngagementAsync(CancellationToken ct = default)
+    {
+        var inAppTotal = await _db.InAppNotifications.AsNoTracking().CountAsync(ct);
+        var inAppRead = await _db.InAppNotifications.AsNoTracking().CountAsync(n => n.ReadAt != null, ct);
+        var readRate = inAppTotal == 0
+            ? 0m
+            : Math.Round(inAppRead / (decimal)inAppTotal, 4);
+
+        var statusRows = await _db.Notifications.AsNoTracking()
+            .GroupBy(n => new { n.Channel, n.Status })
+            .Select(g => new { g.Key.Channel, g.Key.Status, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var channels = statusRows
+            .GroupBy(r => r.Channel)
+            .Select(group =>
+            {
+                var sent = group.Where(r => IsSentStatus(r.Status)).Sum(r => r.Count);
+                var failed = group.Where(r => r.Status == "Failed").Sum(r => r.Count);
+                var queued = group.Where(r => r.Status is "Queued" or "Pending").Sum(r => r.Count);
+                var total = group.Sum(r => r.Count);
+                return new NotificationChannelStat(
+                    group.Key,
+                    ChannelLabel(group.Key),
+                    total,
+                    sent,
+                    failed,
+                    queued,
+                    Math.Max(0, total - sent - failed - queued));
+            })
+            .OrderByDescending(c => c.Total)
+            .ThenBy(c => c.Channel, StringComparer.Ordinal)
+            .ToList();
+
+        var typeRows = await _db.InAppNotifications.AsNoTracking()
+            .GroupBy(n => n.NotificationType)
+            .Select(g => new { Type = g.Key, Count = g.Count() })
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.Type)
+            .Take(10)
+            .ToListAsync(ct);
+
+        var topTypes = typeRows
+            .Select(r => new NotificationTypeStat(r.Type, NotificationTypes.Label(r.Type), r.Count))
+            .ToList();
+
+        return new NotificationEngagementSnapshot(
+            inAppTotal,
+            inAppRead,
+            Math.Max(0, inAppTotal - inAppRead),
+            readRate,
+            channels,
+            topTypes);
+    }
+
+    private static bool IsSentStatus(string? status) =>
+        status is "Sent" or "Delivered";
+
+    private static string ChannelLabel(string? channel) => channel switch
+    {
+        NotificationChannels.Sms => "رسائل SMS",
+        NotificationChannels.WhatsApp => "واتساب",
+        NotificationChannels.Email => "البريد الإلكتروني",
+        NotificationChannels.InApp => "داخل البوابة",
+        _ => channel ?? "قناة أخرى"
+    };
 
     private sealed class PreferenceKeyComparer : IEqualityComparer<(string Type, string Channel)>
     {

@@ -1,0 +1,152 @@
+@model ECert.Models.ViewModels.NotificationEngagementSnapshot
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "تحليلات الإشعارات";
+    ViewData["PageIcon"] = "bi-graph-up-arrow";
+    ViewData["PageDesc"] = "معدل قراءة صندوق الوارد ونتائج التسليم حسب القناة وأكثر الأنواع";
+
+    string ProgressClass(int percent) => percent >= 50 ? "bg-success" : percent > 0 ? "bg-warning" : "bg-secondary";
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-right" aria-hidden="true"></i> العودة إلى الإشعارات
+        </a>
+        <a asp-action="DeliveryLog" class="btn btn-outline-secondary">
+            <i class="bi bi-send-check" aria-hidden="true"></i> سجل الإرسال
+        </a>
+    </div>
+</div>
+
+<p class="visually-hidden" role="status" aria-live="polite">
+    تم تحميل تحليلات الإشعارات: @Model.InAppTotal إشعار في صندوق الوارد ومعدل قراءة @Model.InAppReadPercent بالمئة.
+</p>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">إشعارات صندوق الوارد</p>
+            <p class="fs-3 fw-bold mb-1">@Model.InAppTotal</p>
+            <p class="small text-muted mb-0">إجمالي الإشعارات داخل البوابة</p>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">تمت قراءتها</p>
+            <p class="fs-3 fw-bold mb-1">@Model.InAppRead</p>
+            <p class="small text-muted mb-0">@Model.InAppUnread غير مقروء</p>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">معدل القراءة</p>
+            <p class="fs-3 fw-bold mb-1">@Model.InAppReadPercent%</p>
+            <div class="progress" role="progressbar" aria-valuenow="@Model.InAppReadPercent"
+                 aria-valuemin="0" aria-valuemax="100" aria-label="معدل قراءة الإشعارات @Model.InAppReadPercent بالمئة">
+                <div class="progress-bar @ProgressClass(Model.InAppReadPercent)" style="width:@(Model.InAppReadPercent)%"></div>
+            </div>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">قنوات التسليم</p>
+            <p class="fs-3 fw-bold mb-1">@Model.Channels.Count</p>
+            <p class="small text-muted mb-0">قنوات لها رسائل مسجّلة</p>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="a-card h-100">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-send-check" aria-hidden="true"></i> نتائج التسليم حسب القناة</h2>
+            </div>
+            <div class="a-card__body a-card__body--flush">
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle mb-0">
+                        <caption class="visually-hidden">حالة التسليم لكل قناة إشعار</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">القناة</th>
+                                <th scope="col">الإجمالي</th>
+                                <th scope="col">تم الإرسال</th>
+                                <th scope="col">فشل</th>
+                                <th scope="col">في الانتظار</th>
+                                <th scope="col">نسبة النجاح</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Channels.Count == 0)
+                            {
+                                <tr><td colspan="6" class="text-muted">لا توجد رسائل خارجية مسجّلة بعد.</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var row in Model.Channels)
+                                {
+                                    <tr>
+                                        <th scope="row" class="fw-semibold">@row.Label</th>
+                                        <td>@row.Total</td>
+                                        <td>@row.Sent</td>
+                                        <td>@row.Failed</td>
+                                        <td>@row.Queued</td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="progress flex-grow-1" style="min-width:70px"
+                                                     role="progressbar" aria-valuenow="@row.SuccessPercent"
+                                                     aria-valuemin="0" aria-valuemax="100"
+                                                     aria-label="نسبة نجاح @row.Label @row.SuccessPercent بالمئة">
+                                                    <div class="progress-bar @ProgressClass(row.SuccessPercent)" style="width:@(row.SuccessPercent)%"></div>
+                                                </div>
+                                                <span class="small">@row.SuccessPercent%</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="a-card h-100">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-bar-chart" aria-hidden="true"></i> أكثر أنواع الإشعارات</h2>
+            </div>
+            <div class="a-card__body a-card__body--flush">
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle mb-0">
+                        <caption class="visually-hidden">أكثر أنواع الإشعارات ظهوراً في صندوق الوارد</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">النوع</th>
+                                <th scope="col">العدد</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.TopTypes.Count == 0)
+                            {
+                                <tr><td colspan="2" class="text-muted">لا توجد إشعارات في صندوق الوارد بعد.</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var row in Model.TopTypes)
+                                {
+                                    <tr>
+                                        <th scope="row" class="fw-normal">@row.Label</th>
+                                        <td><span class="badge bg-light text-dark border">@row.Count</span></td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

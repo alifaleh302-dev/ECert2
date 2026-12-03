@@ -67,6 +67,18 @@ public class ContentController : Controller
         });
     }
 
+    [HttpGet("Analytics")]
+    public async Task<IActionResult> Analytics(CancellationToken ct = default)
+    {
+        if (!CanView) return Forbid();
+
+        ViewData["Title"] = "تحليلات المحتوى";
+        ViewData["PageIcon"] = "bi-bar-chart-line";
+        ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً وتوزّع الجمهور";
+
+        return View(await _content.GetAnalyticsAsync(ct));
+    }
+
     [HttpGet("Details/{id:int}")]
     public async Task<IActionResult> Details(int id, CancellationToken ct = default)
     {

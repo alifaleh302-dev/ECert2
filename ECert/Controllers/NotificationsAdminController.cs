@@ -21,13 +21,16 @@ public class NotificationsAdminController : Controller
 
     private readonly ECertDbContext _db;
     private readonly NotificationService _notifications;
+    private readonly INotificationInboxService _inbox;
     private readonly AuditLogService _audit;
 
     public NotificationsAdminController(
-        ECertDbContext db, NotificationService notifications, AuditLogService audit)
+        ECertDbContext db, NotificationService notifications, INotificationInboxService inbox,
+        AuditLogService audit)
     {
         _db = db;
         _notifications = notifications;
+        _inbox = inbox;
         _audit = audit;
     }
 
@@ -54,6 +57,18 @@ public class NotificationsAdminController : Controller
         };
 
         return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Analytics(CancellationToken ct)
+    {
+        if (!CanView) return Forbid();
+
+        ViewData["Title"] = "تحليلات الإشعارات";
+        ViewData["PageIcon"] = "bi-graph-up-arrow";
+        ViewData["PageDesc"] = "معدل قراءة صندوق الوارد ونتائج التسليم حسب القناة وأكثر الأنواع";
+
+        return View(await _inbox.GetEngagementAsync(ct));
     }
 
     public async Task<IActionResult> Templates(

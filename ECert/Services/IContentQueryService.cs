@@ -1,4 +1,5 @@
 using ECert.Models;
+using ECert.Models.ViewModels;
 
 namespace ECert.Services;
 
@@ -44,4 +45,17 @@ public interface IContentQueryService
 
     /// <summary>True when the item is live and its audience includes the student.</summary>
     Task<bool> IsVisibleToStudentAsync(int studentId, ContentItem item, CancellationToken ct = default);
+
+    /// <summary>Content ids the student has already read, optionally limited to a candidate set.</summary>
+    Task<IReadOnlySet<int>> GetReadContentIdsAsync(
+        int studentId, IReadOnlyCollection<int>? contentItemIds = null, CancellationToken ct = default);
+
+    /// <summary>Marks an item read for a student. Idempotent; returns false only for an unknown item.</summary>
+    Task<bool> MarkReadAsync(int studentId, int contentItemId, CancellationToken ct = default);
+
+    /// <summary>Number of distinct students who read an item.</summary>
+    Task<int> GetReadCountAsync(int contentItemId, CancellationToken ct = default);
+
+    /// <summary>Aggregated content engagement, computed with capped SQL aggregates (no new tables).</summary>
+    Task<ContentAnalyticsSnapshot> GetAnalyticsAsync(CancellationToken ct = default);
 }

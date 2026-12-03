@@ -1,4 +1,5 @@
 using ECert.Models;
+using ECert.Models.ViewModels;
 
 namespace ECert.Services;
 
@@ -48,4 +49,10 @@ public interface INotificationInboxService
     /// <summary>Upserts preference rows, forcing security-critical types on.</summary>
     Task SavePreferencesAsync(
         int studentId, IEnumerable<NotificationPreference> preferences, CancellationToken ct = default);
+
+    /// <summary>
+    /// In-app read rate, delivery outcomes by channel and the most frequent notification types.
+    /// Aggregated in SQL and capped so the admin tab stays cheap.
+    /// </summary>
+    Task<NotificationEngagementSnapshot> GetEngagementAsync(CancellationToken ct = default);
 }

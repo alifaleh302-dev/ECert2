@@ -236,6 +236,10 @@ function isCacheablePortalPage(response) {
     // the portal cache hold a form or a confirmation page.
     if (path === '/portal/registration' || path.startsWith('/portal/registration/')) return false;
 
+    // The content opener is an authenticated redirect that records a read. It is never a page to
+    // replay from a shared cache.
+    if (path === '/portal/content' || path.startsWith('/portal/content/')) return false;
+
     return true;
 }
 

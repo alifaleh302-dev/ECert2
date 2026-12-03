@@ -27,6 +27,27 @@
 
     string PriorityChipClass(int priority) => priority >= 30 ? "is-danger" : "is-warning";
 
+    string FeedIcon(string kind) => kind switch
+    {
+        "news" => "bi-newspaper",
+        "announcement" => "bi-megaphone",
+        "alert" => "bi-exclamation-triangle",
+        "article" => "bi-file-text",
+        "event" => "bi-calendar-event",
+        "notification" => "bi-bell",
+        "course" => "bi-mortarboard",
+        _ => "bi-stars"
+    };
+
+    var feed = Model.PersonalizedFeed ?? Array.Empty<PortalFeedCard>();
+    var feedKinds = feed
+        .GroupBy(card => card.Kind)
+        .Select(group => new { Value = group.Key, Label = group.First().KindLabel })
+        .ToList();
+
+    string NoticeUrl(PortalNotice item) =>
+        item.ContentItemId > 0 ? $"/portal/content/{item.ContentItemId}" : item.Url ?? string.Empty;
+
     var newsKinds = Model.News
         .GroupBy(n => n.Kind)
         .Select(g => new { Value = g.Key, Label = g.First().KindLabel })
@@ -44,6 +65,103 @@
     <h1>الأحداث</h1>
     <p>الأخبار والإعلانات والدورات الجديدة المرتبطة باهتماماتك ودوراتك.</p>
 </div>
+
+@if (feed.Count > 0)
+{
+    <section class="pt-reco-section" aria-labelledby="portalFeedTitle">
+        <div class="pt-section-head">
+            <h2 id="portalFeedTitle" class="pt-section-title"><i class="bi bi-stars" aria-hidden="true"></i> مخصص لك</h2>
+        </div>
+        <p class="pt-reco-lead">محتوى موجّه لدوراتك واهتماماتك، مع تنبيهات تحتاج انتباهك ودورات مقترحة لم تسجّل فيها.</p>
+
+        <div class="pt-toolbar" data-portal-filter-scope="feed">
+            <div class="pt-toolbar__field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" data-role="search" placeholder="ابحث في المخصص لك..." aria-label="البحث في المحتوى المخصص لك" />
+            </div>
+            <div class="pt-toolbar__field">
+                <select data-role="filter" data-filter-key="kind" aria-label="تصفية حسب نوع البطاقة">
+                    <option value="">الكل</option>
+                    @foreach (var kind in feedKinds)
+                    {
+                        <option value="@kind.Value">@kind.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="pt-toolbar__field">
+                <select data-role="sort" aria-label="ترتيب المحتوى المخصص">
+                    <option value="default">الترتيب المخصص</option>
+                    <option value="priority">الأهمية</option>
+                    <option value="date-desc">الأحدث أولاً</option>
+                    <option value="date-asc">الأقدم أولاً</option>
+                    <option value="name-asc">الاسم (أ – ي)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="pt-feed-grid" data-portal-list="feed">
+            @foreach (var card in feed)
+            {
+                var cardText = $"{card.Title} {card.Summary} {card.Reason} {card.KindLabel} {card.CategoryName}";
+                <article class="pt-feed-card @(card.IsPriorityAlert ? "is-alert" : "")"
+                         data-name="@card.Title"
+                         data-text="@cardText"
+                         data-date="@card.PublishedAt.ToString("yyyy-MM-dd")"
+                         data-kind="@card.Kind"
+                         data-priority="@card.Priority">
+                    <div class="pt-feed-card__head">
+                        <span class="pt-chip is-muted">
+                            <i class="bi @FeedIcon(card.Kind)" aria-hidden="true"></i> @card.KindLabel
+                        </span>
+                        @if (card.IsPriorityAlert)
+                        {
+                            <span class="pt-chip is-danger">
+                                <i class="bi bi-exclamation-octagon" aria-hidden="true"></i> عاجل
+                            </span>
+                        }
+                        @if (!card.IsRead && card.Kind != "course")
+                        {
+                            <span class="pt-chip is-warning"><i class="bi bi-dot" aria-hidden="true"></i> جديد</span>
+                        }
+                    </div>
+                    <h3 class="pt-feed-card__title">
+                        @if (!string.IsNullOrWhiteSpace(card.Url))
+                        {
+                            if (card.Kind == "notification")
+                            {
+                                <a href="@card.Url">@card.Title</a>
+                            }
+                            else
+                            {
+                                <a href="@card.Url" data-requires-network>@card.Title</a>
+                            }
+                        }
+                        else
+                        {
+                            @card.Title
+                        }
+                    </h3>
+                    @if (!string.IsNullOrWhiteSpace(card.Summary))
+                    {
+                        <p class="pt-feed-card__text">@card.Summary</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(card.Reason))
+                    {
+                        <p class="pt-feed-card__reason"><i class="bi bi-lightbulb" aria-hidden="true"></i> @card.Reason</p>
+                    }
+                    <p class="pt-feed-card__meta">
+                        <time datetime="@card.PublishedAt.ToString("yyyy-MM-dd")">@card.PublishedAt.ToString("dd/MM/yyyy")</time>
+                        @if (!string.IsNullOrWhiteSpace(card.CategoryName))
+                        {
+                            <span> · @card.CategoryName</span>
+                        }
+                    </p>
+                </article>
+            }
+        </div>
+        <p class="pt-filter-empty" data-portal-empty="feed" hidden>لا توجد نتائج مطابقة.</p>
+    </section>
+}
 
 <section class="pt-notices" aria-labelledby="portalNewsTitle">
     <h2 id="portalNewsTitle" class="pt-section-title"><i class="bi bi-newspaper"></i> الأخبار والإعلانات</h2>
@@ -89,7 +207,7 @@
                 var body = item.Body ?? string.Empty;
                 var isLongBody = body.Length > 160;
                 var bodyPreview = isLongBody ? body.Substring(0, 160).TrimEnd() + "…" : body;
-                <article class="pt-notice @(item.IsImportant ? "is-important" : "")"
+                <article class="pt-notice @(item.IsImportant ? "is-important" : "") @(item.IsRead ? "" : "is-unread")"
                          data-name="@item.Title"
                          data-text="@itemText"
                          data-date="@item.PublishedAt.ToString("yyyy-MM-dd")"
@@ -99,6 +217,10 @@
                     <div class="pt-notice__body">
                         <div class="pt-notice__head">
                             <span class="pt-chip @NoticeChipClass(item.Kind)">@item.KindLabel</span>
+                            @if (!item.IsRead)
+                            {
+                                <span class="pt-chip is-warning"><i class="bi bi-dot" aria-hidden="true"></i> جديد</span>
+                            }
                             @if (item.Priority >= 20)
                             {
                                 <span class="pt-chip @PriorityChipClass(item.Priority)">
@@ -116,9 +238,9 @@
                             <time datetime="@item.PublishedAt.ToString("yyyy-MM-dd")">@item.PublishedAt.ToString("dd/MM/yyyy")</time>
                         </div>
                         <h3 class="pt-notice__title">
-                            @if (!string.IsNullOrWhiteSpace(item.Url))
+                            @if (!string.IsNullOrWhiteSpace(NoticeUrl(item)))
                             {
-                                <a href="@item.Url" data-requires-network>@item.Title</a>
+                                <a href="@NoticeUrl(item)" data-requires-network>@item.Title</a>
                             }
                             else
                             {
@@ -136,9 +258,9 @@
                                 </details>
                             }
                         }
-                        @if (!string.IsNullOrWhiteSpace(item.Url))
+                        @if (!string.IsNullOrWhiteSpace(NoticeUrl(item)))
                         {
-                            <a class="pt-notice__link" href="@item.Url" data-requires-network>
+                            <a class="pt-notice__link" href="@NoticeUrl(item)" data-requires-network>
                                 عرض التفاصيل <i class="bi bi-arrow-left" aria-hidden="true"></i>
                             </a>
                         }

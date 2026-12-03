@@ -28,6 +28,24 @@
         _ => "bi-info-circle"
     };
 
+    string FeedIcon(string kind) => kind switch
+    {
+        "news" => "bi-newspaper",
+        "announcement" => "bi-megaphone",
+        "alert" => "bi-exclamation-triangle",
+        "article" => "bi-file-text",
+        "event" => "bi-calendar-event",
+        "notification" => "bi-bell",
+        "course" => "bi-mortarboard",
+        _ => "bi-stars"
+    };
+
+    var feed = ViewData["PersonalizedFeed"] as IReadOnlyList<PortalFeedCard>
+        ?? Array.Empty<PortalFeedCard>();
+
+    string NoticeUrl(PortalNotice item) =>
+        item.ContentItemId > 0 ? $"/portal/content/{item.ContentItemId}" : item.Url ?? string.Empty;
+
     var courses = Model.Courses.Take(3).ToList();
     var applications = Model.Applications.Take(3).ToList();
     var payments = Model.RecentPayments.Take(2).ToList();
@@ -68,6 +86,70 @@
         </div>
     </div>
 </div>
+
+@if (feed.Count > 0)
+{
+    <section class="pt-reco-section" aria-labelledby="portalFeedTitle">
+        <div class="pt-section-head">
+            <h2 id="portalFeedTitle" class="pt-section-title"><i class="bi bi-stars" aria-hidden="true"></i> مخصص لك</h2>
+            <a class="pt-section-head__link" asp-action="Events">عرض الكل <i class="bi bi-arrow-left" aria-hidden="true"></i></a>
+        </div>
+        <div class="pt-feed-grid">
+            @foreach (var card in feed)
+            {
+                <article class="pt-feed-card @(card.IsPriorityAlert ? "is-alert" : "")">
+                    <div class="pt-feed-card__head">
+                        <span class="pt-chip is-muted">
+                            <i class="bi @FeedIcon(card.Kind)" aria-hidden="true"></i> @card.KindLabel
+                        </span>
+                        @if (card.IsPriorityAlert)
+                        {
+                            <span class="pt-chip is-danger">
+                                <i class="bi bi-exclamation-octagon" aria-hidden="true"></i> عاجل
+                            </span>
+                        }
+                        @if (!card.IsRead && card.Kind != "course")
+                        {
+                            <span class="pt-chip is-warning"><i class="bi bi-dot" aria-hidden="true"></i> جديد</span>
+                        }
+                    </div>
+                    <h3 class="pt-feed-card__title">
+                        @if (!string.IsNullOrWhiteSpace(card.Url))
+                        {
+                            if (card.Kind == "notification")
+                            {
+                                <a href="@card.Url">@card.Title</a>
+                            }
+                            else
+                            {
+                                <a href="@card.Url" data-requires-network>@card.Title</a>
+                            }
+                        }
+                        else
+                        {
+                            @card.Title
+                        }
+                    </h3>
+                    @if (!string.IsNullOrWhiteSpace(card.Summary))
+                    {
+                        <p class="pt-feed-card__text">@card.Summary</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(card.Reason))
+                    {
+                        <p class="pt-feed-card__reason"><i class="bi bi-lightbulb" aria-hidden="true"></i> @card.Reason</p>
+                    }
+                    <p class="pt-feed-card__meta">
+                        <time datetime="@card.PublishedAt.ToString("yyyy-MM-dd")">@card.PublishedAt.ToString("dd/MM/yyyy")</time>
+                        @if (!string.IsNullOrWhiteSpace(card.CategoryName))
+                        {
+                            <span> · @card.CategoryName</span>
+                        }
+                    </p>
+                </article>
+            }
+        </div>
+    </section>
+}
 
 @if (Model.NextSession is not null)
 {
@@ -288,9 +370,9 @@
                             <div class="pt-summary-item__icon"><i class="bi @NewsIcon(item.Kind)"></i></div>
                             <div class="pt-summary-item__body">
                                 <p class="pt-summary-item__title">
-                                    @if (!string.IsNullOrWhiteSpace(item.Url))
+                                    @if (!string.IsNullOrWhiteSpace(NoticeUrl(item)))
                                     {
-                                        <a class="pt-summary-item__link" href="@item.Url">@item.Title</a>
+                                        <a class="pt-summary-item__link" href="@NoticeUrl(item)" data-requires-network>@item.Title</a>
                                     }
                                     else
                                     {
@@ -299,6 +381,10 @@
                                 </p>
                                 <p class="pt-summary-item__meta">@item.PublishedAt.ToString("dd/MM/yyyy") · @item.KindLabel</p>
                             </div>
+                            @if (!item.IsRead)
+                            {
+                                <span class="pt-chip is-warning"><i class="bi bi-dot" aria-hidden="true"></i> جديد</span>
+                            }
                         </div>
                     }
                 </div>

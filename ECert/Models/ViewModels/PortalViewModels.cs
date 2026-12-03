@@ -196,7 +196,9 @@ public record PortalNotice(
     DateTime PublishedAt,
     bool IsImportant,
     int Priority,
-    string? CategoryName);
+    string? CategoryName,
+    bool IsRead = false,
+    int ContentItemId = 0);
 
 /// <summary>A personal notification addressed to the signed-in student.</summary>
 public record PortalNotification(
@@ -217,7 +219,8 @@ public record PortalNotificationsPage(
 public record PortalEventsPage(
     IReadOnlyList<PortalNotice> News,
     IReadOnlyList<PortalRecommendedCourse> NewCourses,
-    bool HasCategoryHistory = false);
+    bool HasCategoryHistory = false,
+    IReadOnlyList<PortalFeedCard>? PersonalizedFeed = null);
 
 public record PortalRecommendedCourse(
     int CourseId,
@@ -229,7 +232,31 @@ public record PortalRecommendedCourse(
     DateTime? StartDate,
     string? BatchCode,
     string? DeliveryLabel,
-    string? Reason = null);
+    string? Reason = null,
+    int? CategoryId = null);
+
+/// <summary>
+/// One card in the «مخصص لك» feed. The ranking inputs are exposed so the order is testable:
+/// alert bucket, then audience match (course &gt; category &gt; batch &gt; all), then interest,
+/// then priority, then recency.
+/// </summary>
+public record PortalFeedCard(
+    string Id,
+    string Kind,
+    string KindLabel,
+    string Title,
+    string? Summary,
+    string? Url,
+    DateTime PublishedAt,
+    bool IsImportant,
+    bool IsRead,
+    int Priority,
+    string? CategoryName,
+    string? Reason,
+    string AudienceType,
+    int AudienceRank,
+    bool InterestMatch,
+    bool IsPriorityAlert);
 
 public record PortalDashboard(
     PortalProfile Profile,
