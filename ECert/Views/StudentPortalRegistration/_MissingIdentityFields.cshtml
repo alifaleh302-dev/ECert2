@@ -1,0 +1,121 @@
+@model PortalRegistrationViewModel
+@{
+    var showArabic = Model.NeedsArabicName;
+    var showEnglish = Model.NeedsEnglishName;
+    var showGender = Model.NeedsGender;
+    var showAcademic = Model.NeedsAcademicCompletion;
+}
+@if (showArabic || showEnglish || showGender || showAcademic)
+{
+    <div class="pt-card">
+        <h2 class="pt-card__title"><i class="bi bi-pencil-square"></i> أكمل بياناتك</h2>
+        <p class="pt-hint">
+            الحقول التالية ناقصة في ملفك الشخصي. عبّئها هنا مرة واحدة وستُحفظ في ملفك قبل إرسال الطلب.
+        </p>
+
+        @if (showArabic)
+        {
+            <div class="pt-field">
+                <label for="FullNameArabic">الاسم بالعربية</label>
+                <input id="FullNameArabic" name="FullNameArabic" type="text" class="pt-input"
+                       value="@Model.FullNameArabic" maxlength="100" required autocomplete="name" />
+            </div>
+        }
+
+        @if (showEnglish)
+        {
+            <div class="pt-field">
+                <label for="FullNameEnglish">الاسم بالإنجليزية</label>
+                <input id="FullNameEnglish" name="FullNameEnglish" type="text" class="pt-input is-ltr"
+                       value="@Model.FullNameEnglish" maxlength="100" required autocomplete="name" />
+            </div>
+        }
+
+        @if (showGender)
+        {
+            <div class="pt-field">
+                <label for="Gender">الجنس</label>
+                <select id="Gender" name="Gender" class="pt-input" required>
+                    <option value="">اختر</option>
+                    <option value="Male" selected="@(Model.Gender == "Male" ? "selected" : null)">ذكر</option>
+                    <option value="Female" selected="@(Model.Gender == "Female" ? "selected" : null)">أنثى</option>
+                </select>
+            </div>
+        }
+
+        @if (showAcademic)
+        {
+            <div class="pt-field">
+                <label for="UniversityId">الجامعة</label>
+                @if (Model.NeedsUniversitySelection)
+                {
+                    <select id="UniversityId" name="UniversityId" class="pt-input" required>
+                        <option value="">اختر الجامعة</option>
+                        @foreach (var university in Model.Universities)
+                        {
+                            <option value="@university.Id" selected="@(Model.UniversityId == university.Id ? "selected" : null)">@university.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <p class="pt-row__sub">@Model.UniversityName</p>
+                }
+            </div>
+
+            <div class="pt-field">
+                <label for="CollegeId">الكلية</label>
+                @if (Model.NeedsCollegeSelection)
+                {
+                    <select id="CollegeId" name="CollegeId" class="pt-input" required>
+                        <option value="">اختر الكلية</option>
+                        @foreach (var college in Model.Colleges)
+                        {
+                            <option value="@college.Id" selected="@(Model.CollegeId == college.Id ? "selected" : null)">@college.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <p class="pt-row__sub">@Model.CollegeName</p>
+                }
+            </div>
+
+            <div class="pt-field">
+                <label for="AcademicSpecializationId">التخصص</label>
+                @if (Model.NeedsSpecializationSelection)
+                {
+                    <select id="AcademicSpecializationId" name="AcademicSpecializationId" class="pt-input" required>
+                        <option value="">اختر التخصص</option>
+                        @foreach (var specialization in Model.Specializations)
+                        {
+                            <option value="@specialization.Id" selected="@(Model.AcademicSpecializationId == specialization.Id ? "selected" : null)">@specialization.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <p class="pt-row__sub">@Model.SpecializationName</p>
+                }
+            </div>
+
+            <div class="pt-field">
+                <label for="AcademicLevel">المستوى الدراسي</label>
+                @if (Model.NeedsLevelSelection)
+                {
+                    <select id="AcademicLevel" name="AcademicLevel" class="pt-input" required>
+                        <option value="">اختر المستوى</option>
+                        @foreach (var level in Model.Levels)
+                        {
+                            <option value="@level.Name" selected="@(Model.AcademicLevel == level.Name ? "selected" : null)">@level.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <p class="pt-row__sub">@Model.AcademicLevel</p>
+                }
+            </div>
+        }
+    </div>
+}

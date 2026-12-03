@@ -232,6 +232,10 @@ function isCacheablePortalPage(response) {
     // the whole subtree so new profile sections can never be captured by the portal cache.
     if (path === '/portal/profile' || path.startsWith('/portal/profile/')) return false;
 
+    // Registration pages carry identity, fees and consent data and are served no-store. Never let
+    // the portal cache hold a form or a confirmation page.
+    if (path === '/portal/registration' || path.startsWith('/portal/registration/')) return false;
+
     return true;
 }
 

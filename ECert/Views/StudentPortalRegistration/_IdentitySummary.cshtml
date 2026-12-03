@@ -1,0 +1,88 @@
+@model PortalRegistrationViewModel
+@{
+    string ValueOrMissing(string? value) => string.IsNullOrWhiteSpace(value) ? "غير مكتمل" : value;
+}
+<div class="pt-card">
+    <h2 class="pt-card__title"><i class="bi bi-person-vcard"></i> بياناتك المسجلة</h2>
+    <p class="pt-hint">
+        هذه البيانات محفوظة في ملفك الشخصي. لا يمكن تعديلها من نموذج التسجيل؛ استخدم روابط الملف الشخصي أدناه.
+    </p>
+
+    <div class="pt-row">
+        <p class="pt-row__title">رقم الطالب</p>
+        <span class="pt-row__sub" dir="ltr">@Model.StudentNumber</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">الاسم بالعربية</p>
+        <span class="pt-row__sub">
+            @ValueOrMissing(Model.FullNameArabic)
+            @if (Model.NeedsArabicName && !string.IsNullOrWhiteSpace(Model.FullNameArabic))
+            {
+                <span class="pt-chip is-warning">سيُحفظ</span>
+            }
+        </span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">الاسم بالإنجليزية</p>
+        <span class="pt-row__sub" dir="ltr">
+            @ValueOrMissing(Model.FullNameEnglish)
+            @if (Model.NeedsEnglishName && !string.IsNullOrWhiteSpace(Model.FullNameEnglish))
+            {
+                <span class="pt-chip is-warning">سيُحفظ</span>
+            }
+        </span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">الجنس</p>
+        <span class="pt-row__sub">
+            @if (string.IsNullOrWhiteSpace(Model.Gender))
+            {
+                <text>غير مكتمل</text>
+            }
+            else
+            {
+                @Model.GenderLabel
+                @if (Model.NeedsGender)
+                {
+                    <span class="pt-chip is-warning">سيُحفظ</span>
+                }
+            }
+        </span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">رقم الواتساب</p>
+        <span class="pt-row__sub" dir="ltr">@Model.Phone</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">البريد الإلكتروني</p>
+        <span class="pt-row__sub" dir="ltr">
+            @(string.IsNullOrWhiteSpace(Model.Email) ? "غير مضاف" : Model.Email)
+            <span class="pt-chip @(Model.EmailVerified ? "is-success" : "is-muted")">@Model.EmailStateLabel</span>
+        </span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">الجامعة</p>
+        <span class="pt-row__sub">@ValueOrMissing(Model.UniversityName)</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">الكلية</p>
+        <span class="pt-row__sub">@ValueOrMissing(Model.CollegeName)</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">التخصص</p>
+        <span class="pt-row__sub">@ValueOrMissing(Model.SpecializationName)</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">المستوى الدراسي</p>
+        <span class="pt-row__sub">@ValueOrMissing(Model.AcademicLevel)</span>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <a class="pt-btn is-ghost" href="/portal/profile">
+            <i class="bi bi-person-lines-fill"></i> تعديل الاسم والجنس والبيانات الأكاديمية
+        </a>
+        <a class="pt-btn is-ghost" href="/portal/profile/contact">
+            <i class="bi bi-telephone"></i> تعديل الجوال والبريد
+        </a>
+    </div>
+</div>

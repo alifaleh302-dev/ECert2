@@ -163,7 +163,7 @@
 
         @if (applications.Count > 0)
         {
-            <div class="pt-section-head">
+            <div class="pt-section-head" id="applications">
                 <h2 class="pt-section-title"><i class="bi bi-hourglass-split"></i> طلبات الالتحاق</h2>
             </div>
             <div class="pt-card">
@@ -338,7 +338,7 @@
                         </div>
                         <div class="pt-reco__foot">
                             <span class="pt-reco__price">@course.Price.ToString("N0") @Currency.Symbol</span>
-                            <a class="pt-btn is-primary" asp-controller="Registration" asp-action="Register" asp-route-courseId="@course.CourseId" data-requires-network>
+                            <a class="pt-btn is-primary" asp-controller="StudentPortalRegistration" asp-action="Index" asp-route-courseId="@course.CourseId" data-requires-network>
                                 <i class="bi bi-pencil-square"></i> سجّل الآن
                             </a>
                         </div>

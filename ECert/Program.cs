@@ -126,6 +126,7 @@ builder.Services.AddHostedService<SeatHoldSweeperService>();
 // Student portal: one-time-code sign-in, its own cookie, and a mobile-ready JSON surface.
 builder.Services.AddScoped<StudentPortalSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalService>();
+builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<StudentAuthService>();
 builder.Services.AddScoped<StudentLoginService>();
@@ -318,6 +319,15 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("portal-registration", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

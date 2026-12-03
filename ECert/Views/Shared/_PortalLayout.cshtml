@@ -26,6 +26,9 @@
 
     var notificationsActive = IsActive("StudentPortal", "Notifications");
     var profileActive = IsActive("StudentPortal", "Profile", "ProfileContact", "ProfileSecurity");
+    // The registration flow belongs to the "دوراتي" destination even though it has its own controller.
+    var registrationActive = string.Equals(currentController, "StudentPortalRegistration",
+        StringComparison.OrdinalIgnoreCase);
 
     // Desktop keeps the full set; the mobile app bar exposes the five primary destinations.
     // Profile lives in the top bar on mobile, so it is intentionally absent from the bottom bar.
@@ -48,7 +51,7 @@
     };
     bool TabActive(string controller, string tabAction)
         => tabAction == "Courses" && controller == "StudentPortal"
-            ? IsActive("StudentPortal", "Courses", "Course")
+            ? IsActive("StudentPortal", "Courses", "Course") || registrationActive
             : tabAction == "Profile" && controller == "StudentPortal"
                 ? profileActive
                 : IsActive(controller, tabAction);
