@@ -1,46 +1,138 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using ECert.Data;
 using ECert.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Services;
 
 /// <summary>
-/// Records every user-facing notification and dispatches it. SMS and email are still simulated (the
-/// row is marked sent immediately); WhatsApp rows are queued and delivered by
-/// <see cref="WhatsAppBackgroundService"/>, which writes the real outcome back to the same row, so a
-/// WhatsApp notification is never reported as sent before WhatsApp accepted it.
+/// Renders a notification template's placeholders. Unknown placeholders are left untouched so a
+/// typo is visible in the admin preview instead of silently disappearing from the message.
+/// </summary>
+public static class NotificationTemplateRenderer
+{
+    private static readonly Regex Placeholder = new(
+        @"\{\{\s*(?<name>[\p{L}\p{N}_]+)\s*\}\}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static string Render(string? template, IReadOnlyDictionary<string, string?> variables)
+    {
+        if (string.IsNullOrEmpty(template)) return string.Empty;
+
+        return Placeholder.Replace(template, match =>
+        {
+            var name = match.Groups["name"].Value;
+            return variables.TryGetValue(name, out var value) && value is not null
+                ? value
+                : match.Value;
+        });
+    }
+
+    /// <summary>Drops the "بوابة الطالب: …" sign-in line that belongs in SMS, not the portal inbox.</summary>
+    public static string StripPortalLinkLine(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return message ?? string.Empty;
+
+        var lines = message.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var kept = lines.Where(line =>
+            !line.TrimStart().StartsWith("بوابة الطالب:", StringComparison.Ordinal));
+        return string.Join("\n", kept).Trim();
+    }
+}
+
+/// <summary>
+/// Records every user-facing notification and dispatches it. The in-app inbox row is written first,
+/// so the student keeps the message even when an external channel fails. Templates are rendered when
+/// an active template exists; otherwise the caller's message is used. SMS and email are still
+/// simulated (the row is marked sent immediately); WhatsApp rows are queued and delivered by
+/// <see cref="WhatsAppBackgroundService"/>, which writes the real outcome back to the same row.
 /// </summary>
 public class NotificationService
 {
-    private const string WhatsAppChannel = "WhatsApp";
+    private const string WhatsAppChannel = NotificationChannels.WhatsApp;
     private const string PortalLoginPath = "/portal/login";
+    private const string TemplateLanguage = "ar";
+    private const int DedupeKeyMaxLength = 128;
 
     private static readonly HashSet<string> PortalLinkNotificationTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ApplicationSubmitted",
-        "ApplicationApproved",
-        "RegistrationAccepted",
-        "PaymentReceipt",
-        "CertificateIssued"
+        NotificationTypes.ApplicationSubmitted,
+        NotificationTypes.ApplicationApproved,
+        NotificationTypes.RegistrationAccepted,
+        NotificationTypes.PaymentReceipt,
+        NotificationTypes.CertificateIssued
     };
 
     private readonly ECertDbContext _db;
     private readonly IWhatsAppQueue _queue;
     private readonly WhatsAppSettingsService _whatsAppSettings;
     private readonly IConfiguration _configuration;
+    private readonly INotificationInboxService _inbox;
 
     public NotificationService(ECertDbContext db, IWhatsAppQueue queue,
-        WhatsAppSettingsService whatsAppSettings, IConfiguration configuration)
+        WhatsAppSettingsService whatsAppSettings, IConfiguration configuration,
+        INotificationInboxService inbox)
     {
         _db = db;
         _queue = queue;
         _whatsAppSettings = whatsAppSettings;
         _configuration = configuration;
+        _inbox = inbox;
     }
 
-    public async Task SendAsync(string recipient, string phone, string? email, string type, string message, string channel = "SMS", string? entityType = null, int? entityId = null)
+    public async Task SendAsync(
+        string recipient,
+        string phone,
+        string? email,
+        string type,
+        string message,
+        string channel = NotificationChannels.Sms,
+        string? entityType = null,
+        int? entityId = null,
+        int? studentId = null,
+        CancellationToken ct = default)
     {
         channel = await ResolveChannelAsync(channel);
-        message = AppendPortalLink(type, message);
+        var student = await ResolveStudentAsync(studentId, phone, email, ct);
+
+        var template = await FindTemplateAsync(type, channel, ct);
+        var variables = BuildVariables(recipient, message, type, channel, entityType, entityId, student);
+        var renderedBody = template is null
+            ? message
+            : NotificationTemplateRenderer.Render(template.Body, variables);
+        if (string.IsNullOrWhiteSpace(renderedBody)) renderedBody = message;
+
+        var renderedSubject = template?.Subject is { Length: > 0 }
+            ? NotificationTemplateRenderer.Render(template.Subject, variables)
+            : null;
+
+        // The portal inbox is independent of external delivery: write it first so a failed SMS,
+        // WhatsApp or email can never hide the event from the student.
+        if (student is not null)
+        {
+            var inAppBody = NotificationTemplateRenderer.StripPortalLinkLine(renderedBody);
+            var title = string.IsNullOrWhiteSpace(renderedSubject)
+                ? NotificationTypes.Title(type)
+                : renderedSubject.Trim();
+
+            await _inbox.EnqueueAsync(new InAppNotificationRequest(
+                student.StudentId,
+                type,
+                title,
+                inAppBody,
+                NotificationTypes.Url(type),
+                NotificationTypes.Priority(type),
+                BuildDedupeKey(type, entityType, entityId, inAppBody),
+                entityType,
+                entityId), ct);
+
+            if (!await _inbox.IsChannelEnabledAsync(student.StudentId, type, channel, ct))
+                return;
+        }
+
+        var externalMessage = AppendPortalLink(type, renderedBody);
 
         var notification = new AppNotification
         {
@@ -48,7 +140,7 @@ public class NotificationService
             PhoneNumber = phone,
             Email = email,
             NotificationType = type,
-            Message = message,
+            Message = externalMessage,
             Channel = channel,
             Status = "Pending",
             CreatedAt = DateTime.Now,
@@ -63,22 +155,21 @@ public class NotificationService
                 notification.ErrorMessage = "لا يوجد رقم هاتف لإرسال رسالة واتساب.";
 
             _db.Notifications.Add(notification);
-            await _db.SaveChangesAsync();
+            await _db.SaveChangesAsync(ct);
 
             if (notification.Status == "Queued")
                 await _queue.EnqueueAsync(new WhatsAppMessageJob(
-                    notification.NotificationId, recipient, phone, message));
+                    notification.NotificationId, recipient, phone, externalMessage));
 
             return;
         }
 
-        // In production, integrate with SMS/Email gateway here
-        // For now, mark as sent (simulated)
+        // In production, integrate with SMS/Email gateway here. Until then the row is simulated.
         notification.Status = "Sent";
         notification.SentAt = DateTime.Now;
 
         _db.Notifications.Add(notification);
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(ct);
     }
 
     public async Task RetryAsync(int notificationId)
@@ -140,7 +231,104 @@ public class NotificationService
         return string.IsNullOrEmpty(baseUrl) ? PortalLoginPath : $"{baseUrl}{PortalLoginPath}";
     }
 
+    private async Task<NotificationTemplate?> FindTemplateAsync(
+        string type, string channel, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(type) || string.IsNullOrWhiteSpace(channel)) return null;
+
+        return await _db.NotificationTemplates.AsNoTracking()
+            .Where(t => t.IsActive &&
+                        t.Key == type &&
+                        t.Channel == channel &&
+                        t.Language == TemplateLanguage)
+            .OrderByDescending(t => t.UpdatedAt ?? t.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    private IReadOnlyDictionary<string, string?> BuildVariables(
+        string recipient,
+        string message,
+        string type,
+        string channel,
+        string? entityType,
+        int? entityId,
+        Student? student)
+    {
+        var portalUrl = BuildPortalLoginLink();
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["name"] = recipient,
+            ["recipient"] = recipient,
+            ["studentName"] = recipient,
+            ["studentNumber"] = student?.StudentNumber,
+            ["message"] = message,
+            ["type"] = type,
+            ["channel"] = channel,
+            ["entityType"] = entityType,
+            ["entityId"] = entityId?.ToString(),
+            ["date"] = DateTime.Now.ToString("dd/MM/yyyy"),
+            ["portalUrl"] = portalUrl,
+            ["الاسم"] = recipient,
+            ["الرسالة"] = message,
+            ["الرقم"] = student?.StudentNumber
+        };
+    }
+
+    private async Task<Student?> ResolveStudentAsync(
+        int? studentId, string? phone, string? email, CancellationToken ct)
+    {
+        Student? student = null;
+
+        if (studentId is { } id)
+        {
+            student = await _db.Students.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.StudentId == id, ct);
+        }
+
+        if (student is null)
+        {
+            var phoneKey = PhoneNumbers.Normalize(phone);
+            if (phoneKey is not null)
+                student = await _db.Students.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Phone == phoneKey, ct);
+        }
+
+        if (student is null && !string.IsNullOrWhiteSpace(email))
+        {
+            var emailKey = StudentDirectoryService.NormalizeEmail(email);
+            if (!string.IsNullOrWhiteSpace(emailKey))
+            {
+                var key = emailKey.Trim().ToLowerInvariant();
+                student = await _db.Students.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Email != null && s.Email.Trim().ToLower() == key, ct);
+            }
+        }
+
+        for (var hops = 0; student?.MergedIntoStudentId is { } keeperId && hops < 5; hops++)
+            student = await _db.Students.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.StudentId == keeperId, ct);
+
+        return student is { MergedIntoStudentId: null } ? student : null;
+    }
+
+    /// <summary>
+    /// Stable per-event key: entity-backed events collapse on the entity, message-only events on a
+    /// hash of the body. The unique (StudentId, DedupeKey) index keeps a repeated send to one row.
+    /// </summary>
+    private static string BuildDedupeKey(
+        string type, string? entityType, int? entityId, string body)
+    {
+        var raw = !string.IsNullOrWhiteSpace(entityType) && entityId.HasValue
+            ? $"{type}|{entityType}|{entityId.Value}"
+            : $"{type}|{Hash(body)}";
+
+        return raw.Length <= DedupeKeyMaxLength ? raw : Hash(raw);
+    }
+
+    private static string Hash(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value ?? string.Empty)))
+            .ToLowerInvariant();
+
     private static bool IsWhatsApp(string? channel) =>
         string.Equals(channel, WhatsAppChannel, StringComparison.OrdinalIgnoreCase);
 }
-

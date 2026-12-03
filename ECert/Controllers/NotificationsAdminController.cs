@@ -1,20 +1,432 @@
+using ECert.Data;
+using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Controllers;
 
-/// <summary>Entry point for notification templates, preferences and delivery. The full editor arrives with the notification module.</summary>
+/// <summary>
+/// Notification workspace: reusable templates, rendered previews and the external delivery log.
+/// Reads need view-notifications; every write needs manage-notifications. The in-app inbox and the
+/// student preference matrix live in the portal.
+/// </summary>
 [Authorize]
 public class NotificationsAdminController : Controller
 {
-    public IActionResult Index()
+    private const int DeliveryPageSize = 50;
+    private const string DefaultLanguage = "ar";
+
+    private readonly ECertDbContext _db;
+    private readonly NotificationService _notifications;
+    private readonly AuditLogService _audit;
+
+    public NotificationsAdminController(
+        ECertDbContext db, NotificationService notifications, AuditLogService audit)
     {
-        if (!User.CanAccessSection("Notifications")) return Forbid();
+        _db = db;
+        _notifications = notifications;
+        _audit = audit;
+    }
+
+    private bool CanView => User.HasAnyPermission(
+        AdminPermissions.ManageNotifications, AdminPermissions.ViewNotifications);
+
+    private bool CanManage => User.HasPermission(AdminPermissions.ManageNotifications);
+
+    public async Task<IActionResult> Index(CancellationToken ct)
+    {
+        if (!CanView) return Forbid();
 
         ViewData["Title"] = "الإشعارات";
         ViewData["PageIcon"] = "bi-bell";
-        ViewData["PageDesc"] = "قوالب الإشعارات وتفضيلات الطلاب وقنوات التسليم وصندوق الوارد";
-        return View();
+        ViewData["PageDesc"] = "قوالب الإشعارات وقنوات التسليم وسجل الإرسال";
+
+        var model = new NotificationAdminIndexViewModel
+        {
+            TemplateCount = await _db.NotificationTemplates.CountAsync(ct),
+            ActiveTemplateCount = await _db.NotificationTemplates.CountAsync(t => t.IsActive, ct),
+            FailedDeliveryCount = await _db.Notifications.CountAsync(n => n.Status == "Failed", ct),
+            QueuedDeliveryCount = await _db.Notifications.CountAsync(n => n.Status == "Queued", ct),
+            InAppNotificationCount = await _db.InAppNotifications.CountAsync(ct)
+        };
+
+        return View(model);
+    }
+
+    public async Task<IActionResult> Templates(
+        string? key, string? channel, string? language, bool? active, CancellationToken ct)
+    {
+        if (!CanView) return Forbid();
+
+        ViewData["Title"] = "قوالب الإشعارات";
+        ViewData["PageIcon"] = "bi-file-earmark-text";
+        ViewData["PageDesc"] = "قوالب الرسائل لكل نوع وقناة ولغة";
+
+        var query = _db.NotificationTemplates.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            var value = key.Trim();
+            query = query.Where(t => t.Key.Contains(value));
+        }
+        if (!string.IsNullOrWhiteSpace(channel))
+        {
+            var value = channel.Trim();
+            query = query.Where(t => t.Channel == value);
+        }
+        if (!string.IsNullOrWhiteSpace(language))
+        {
+            var value = language.Trim();
+            query = query.Where(t => t.Language == value);
+        }
+        if (active.HasValue)
+            query = query.Where(t => t.IsActive == active.Value);
+
+        var templates = await query
+            .OrderBy(t => t.Key)
+            .ThenBy(t => t.Channel)
+            .ThenBy(t => t.Language)
+            .ToListAsync(ct);
+
+        return View(new NotificationTemplateListViewModel
+        {
+            Key = key,
+            Channel = channel,
+            Language = language,
+            IsActive = active,
+            Templates = templates
+        });
+    }
+
+    [HttpGet]
+    public IActionResult CreateTemplate()
+    {
+        if (!CanManage) return Forbid();
+
+        ViewData["Title"] = "قالب إشعار جديد";
+        ViewData["PageIcon"] = "bi-plus-circle";
+        ViewData["PageDesc"] = "أنشئ قالباً قابلاً لإعادة الاستخدام مع متغيرات";
+        return View("TemplateEdit", new NotificationTemplate
+        {
+            Channel = NotificationChannels.WhatsApp,
+            Language = DefaultLanguage,
+            IsActive = true
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateTemplate(
+        [Bind("Key,Channel,Subject,Body,Language,IsActive")] NotificationTemplate model,
+        CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+
+        NormalizeTemplate(model);
+        await ValidateTemplateAsync(model, null, ct);
+        if (!ModelState.IsValid) return TemplateEditView(model, "قالب إشعار جديد");
+
+        model.CreatedAt = DateTime.Now;
+        model.UpdatedAt = null;
+        _db.NotificationTemplates.Add(model);
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "NotificationTemplate",
+            model.Id, null, $"{model.Key}/{model.Channel}/{model.Language}");
+        TempData["Success"] = "تم إنشاء قالب الإشعار.";
+        return RedirectToAction(nameof(Templates));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> EditTemplate(int id, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+
+        var template = await _db.NotificationTemplates.FindAsync([id], ct);
+        if (template is null) return NotFound();
+
+        return TemplateEditView(template, "تعديل قالب إشعار");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditTemplate(
+        int id, [Bind("Key,Channel,Subject,Body,Language,IsActive")] NotificationTemplate model,
+        CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+
+        var existing = await _db.NotificationTemplates.FindAsync([id], ct);
+        if (existing is null) return NotFound();
+
+        NormalizeTemplate(model);
+        await ValidateTemplateAsync(model, id, ct);
+        if (!ModelState.IsValid)
+        {
+            model.Id = id;
+            return TemplateEditView(model, "تعديل قالب إشعار");
+        }
+
+        existing.Key = model.Key;
+        existing.Channel = model.Channel;
+        existing.Subject = model.Subject;
+        existing.Body = model.Body;
+        existing.Language = model.Language;
+        existing.IsActive = model.IsActive;
+        existing.UpdatedAt = DateTime.Now;
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "NotificationTemplate",
+            id, null, $"{existing.Key}/{existing.Channel}/{existing.Language}");
+        TempData["Success"] = "تم تحديث قالب الإشعار.";
+        return RedirectToAction(nameof(Templates));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteTemplate(int id, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+
+        var template = await _db.NotificationTemplates.FindAsync([id], ct);
+        if (template is null) return NotFound();
+
+        _db.NotificationTemplates.Remove(template);
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Delete", "NotificationTemplate",
+            id, $"{template.Key}/{template.Channel}/{template.Language}", null);
+        TempData["Success"] = "تم حذف قالب الإشعار.";
+        return RedirectToAction(nameof(Templates));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> PreviewTemplate(
+        int id, string? studentName, string? message, string? entityType, int? entityId,
+        CancellationToken ct)
+    {
+        if (!CanView) return Forbid();
+
+        var template = await _db.NotificationTemplates.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (template is null) return NotFound();
+
+        var sampleName = string.IsNullOrWhiteSpace(studentName) ? "أحمد محمد" : studentName.Trim();
+        var sampleMessage = string.IsNullOrWhiteSpace(message)
+            ? "تم قبول طلبك في الدورة وسنبلغك بموعد البدء."
+            : message.Trim();
+
+        var variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["name"] = sampleName,
+            ["recipient"] = sampleName,
+            ["studentName"] = sampleName,
+            ["studentNumber"] = "STU-2026-00001",
+            ["message"] = sampleMessage,
+            ["type"] = template.Key,
+            ["channel"] = template.Channel,
+            ["entityType"] = entityType,
+            ["entityId"] = entityId?.ToString(),
+            ["date"] = DateTime.Now.ToString("dd/MM/yyyy"),
+            ["portalUrl"] = "/portal/login",
+            ["الاسم"] = sampleName,
+            ["الرسالة"] = sampleMessage,
+            ["الرقم"] = "STU-2026-00001"
+        };
+
+        ViewData["Title"] = "معاينة القالب";
+        ViewData["PageIcon"] = "bi-eye";
+        ViewData["PageDesc"] = "معاينة فورية بمتغيرات تجريبية";
+
+        return View(new NotificationTemplatePreviewViewModel
+        {
+            Template = template,
+            RenderedSubject = NotificationTemplateRenderer.Render(template.Subject, variables),
+            RenderedBody = NotificationTemplateRenderer.Render(template.Body, variables),
+            StudentName = sampleName,
+            Message = sampleMessage,
+            EntityType = entityType,
+            EntityId = entityId
+        });
+    }
+
+    public async Task<IActionResult> DeliveryLog(
+        string? status, string? channel, string? type, DateTime? from, DateTime? to,
+        int page = 1, CancellationToken ct = default)
+    {
+        if (!CanView) return Forbid();
+
+        ViewData["Title"] = "سجل الإرسال";
+        ViewData["PageIcon"] = "bi-send-check";
+        ViewData["PageDesc"] = "حالة الرسائل الخارجية وأسباب الفشل وإعادة المحاولة";
+
+        var query = _db.Notifications.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var value = status.Trim();
+            query = query.Where(n => n.Status == value);
+        }
+        if (!string.IsNullOrWhiteSpace(channel))
+        {
+            var value = channel.Trim();
+            query = query.Where(n => n.Channel == value);
+        }
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            var value = type.Trim();
+            query = query.Where(n => n.NotificationType.Contains(value));
+        }
+        if (from.HasValue)
+            query = query.Where(n => n.CreatedAt >= from.Value.Date);
+        if (to.HasValue)
+        {
+            var endExclusive = to.Value.Date.AddDays(1);
+            query = query.Where(n => n.CreatedAt < endExclusive);
+        }
+
+        var total = await query.CountAsync(ct);
+        var currentPage = Math.Max(1, page);
+        var rows = await query
+            .OrderByDescending(n => n.NotificationId)
+            .Skip((currentPage - 1) * DeliveryPageSize)
+            .Take(DeliveryPageSize)
+            .ToListAsync(ct);
+
+        return View(new NotificationDeliveryLogViewModel
+        {
+            Status = status,
+            Channel = channel,
+            Type = type,
+            From = from,
+            To = to,
+            Page = currentPage,
+            PageSize = DeliveryPageSize,
+            TotalCount = total,
+            Rows = rows.Select(ToDeliveryRow).ToList()
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RetryDelivery(int id, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+
+        var notification = await _db.Notifications.AsNoTracking()
+            .FirstOrDefaultAsync(n => n.NotificationId == id, ct);
+        if (notification is null) return NotFound();
+
+        if (notification.Status != "Failed" ||
+            !string.Equals(notification.Channel, NotificationChannels.WhatsApp, StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["Error"] = "إعادة المحاولة متاحة فقط لرسائل واتساب الفاشلة.";
+            return RedirectToAction(nameof(DeliveryLog));
+        }
+
+        await _notifications.RetryAsync(id);
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Retry", "Notification", id,
+            notification.Status, "Queued");
+        TempData["Success"] = "أُعيدت الرسالة إلى قائمة الإرسال.";
+        return RedirectToAction(nameof(DeliveryLog));
+    }
+
+    private IActionResult TemplateEditView(NotificationTemplate model, string title)
+    {
+        ViewData["Title"] = title;
+        ViewData["PageIcon"] = model.Id > 0 ? "bi-pencil-square" : "bi-plus-circle";
+        ViewData["PageDesc"] = "استخدم {{studentName}} و{{message}} و{{date}} و{{portalUrl}} كمتغيرات";
+        return View("TemplateEdit", model);
+    }
+
+    private async Task ValidateTemplateAsync(
+        NotificationTemplate model, int? currentId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(model.Key))
+            ModelState.AddModelError(nameof(model.Key), "مفتاح القالب مطلوب.");
+        else if (model.Key.Length > 120)
+            ModelState.AddModelError(nameof(model.Key), "مفتاح القالب أطول من الحد المسموح.");
+
+        if (!NotificationChannels.Values.Contains(model.Channel, StringComparer.OrdinalIgnoreCase))
+            ModelState.AddModelError(nameof(model.Channel), "اختر قناة صحيحة.");
+
+        if (string.IsNullOrWhiteSpace(model.Body))
+            ModelState.AddModelError(nameof(model.Body), "نص القالب مطلوب.");
+
+        if (model.Language.Length > 10)
+            ModelState.AddModelError(nameof(model.Language), "رمز اللغة أطول من الحد المسموح.");
+
+        if (!ModelState.IsValid) return;
+
+        var duplicate = await _db.NotificationTemplates.AsNoTracking().AnyAsync(t =>
+            t.Key == model.Key && t.Channel == model.Channel && t.Language == model.Language &&
+            (!currentId.HasValue || t.Id != currentId.Value), ct);
+
+        if (duplicate)
+            ModelState.AddModelError(nameof(model.Key),
+                "يوجد قالب مطابق لنفس المفتاح والقناة واللغة. عدّل القالب الموجود بدلاً من إنشاء نسخة.");
+    }
+
+    private static void NormalizeTemplate(NotificationTemplate model)
+    {
+        model.Key = (model.Key ?? string.Empty).Trim();
+        model.Channel = (model.Channel ?? string.Empty).Trim();
+        model.Language = string.IsNullOrWhiteSpace(model.Language)
+            ? DefaultLanguage
+            : model.Language.Trim().ToLowerInvariant();
+        model.Subject = string.IsNullOrWhiteSpace(model.Subject) ? null : model.Subject.Trim();
+        model.Body = (model.Body ?? string.Empty).Trim();
+    }
+
+    private static NotificationDeliveryRow ToDeliveryRow(AppNotification row) =>
+        new(
+            row.NotificationId,
+            MaskName(row.Recipient),
+            MaskContact(row),
+            row.NotificationType,
+            row.Channel,
+            row.Status,
+            row.RetryCount,
+            row.CreatedAt,
+            row.SentAt,
+            SanitizeError(row.ErrorMessage, row.PhoneNumber, row.Email),
+            row.Status == "Failed" &&
+                string.Equals(row.Channel, NotificationChannels.WhatsApp, StringComparison.OrdinalIgnoreCase));
+
+    private static string MaskName(string? name)
+    {
+        var value = (name ?? string.Empty).Trim();
+        if (value.Length == 0) return "—";
+        return value.Length == 1 ? "***" : $"{value[0]}***";
+    }
+
+    private static string MaskContact(AppNotification row)
+    {
+        var phone = (row.PhoneNumber ?? string.Empty).Trim();
+        if (phone.Length > 0)
+            return phone.Length <= 4 ? "****" : $"****{phone[^4..]}";
+
+        var email = (row.Email ?? string.Empty).Trim();
+        if (email.Length == 0) return "—";
+
+        var at = email.IndexOf('@');
+        if (at <= 0) return "***";
+        var domain = email[(at + 1)..];
+        return $"***@{domain}";
+    }
+
+    private static string? SanitizeError(string? error, string? phone, string? email)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return null;
+
+        var value = error.Trim();
+        if (!string.IsNullOrWhiteSpace(phone) && phone.Length > 4)
+            value = value.Replace(phone, $"****{phone[^4..]}", StringComparison.Ordinal);
+        if (!string.IsNullOrWhiteSpace(email) && email.Contains('@'))
+            value = value.Replace(email, $"***@{email[(email.IndexOf('@') + 1)..]}",
+                StringComparison.OrdinalIgnoreCase);
+
+        return value.Length <= 200 ? value : value[..200];
     }
 }

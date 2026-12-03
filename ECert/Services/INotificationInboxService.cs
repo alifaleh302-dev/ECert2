@@ -34,4 +34,18 @@ public interface INotificationInboxService
     /// already exists for the student.
     /// </summary>
     Task<InAppNotification> EnqueueAsync(InAppNotificationRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether an external channel may be used for this type. Security-critical types always return
+    /// true; an absent preference row means enabled.
+    /// </summary>
+    Task<bool> IsChannelEnabledAsync(
+        int studentId, string notificationType, string channel, CancellationToken ct = default);
+
+    Task<IReadOnlyList<NotificationPreference>> GetPreferencesAsync(
+        int studentId, CancellationToken ct = default);
+
+    /// <summary>Upserts preference rows, forcing security-critical types on.</summary>
+    Task SavePreferencesAsync(
+        int studentId, IEnumerable<NotificationPreference> preferences, CancellationToken ct = default);
 }

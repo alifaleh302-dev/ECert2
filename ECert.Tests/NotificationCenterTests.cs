@@ -1,0 +1,278 @@
+using System.Net;
+using ECert.Models;
+using ECert.Services;
+using ECert.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace ECert.Tests;
+
+/// <summary>
+/// Notification centre behaviour: the in-app inbox survives external failure, dedupes events, tracks
+/// read state, renders templates with a safe fallback, respects preferences, and drives the portal
+/// filters and offline mark-read guard.
+/// </summary>
+[Collection(AppCollection.Name)]
+public class NotificationCenterTests
+{
+    private readonly AppFixture _fixture;
+
+    public NotificationCenterTests(AppFixture fixture) => _fixture = fixture;
+
+    private TestAppFactory Factory => _fixture.Factory;
+
+    [Fact]
+    public async Task In_app_notification_is_created_even_when_external_channel_fails()
+    {
+        var phone = NewPhone();
+        var email = NewEmail();
+        var seed = await Factory.SeedPortalStudentAsync(phone, email: email, fullName: "طالب فشل القناة");
+        var entityId = Random.Shared.Next(1, int.MaxValue);
+
+        await SendAsync("طالب فشل القناة", phone: string.Empty, email: email,
+            NotificationTypes.PaymentReminder, "رسالة تذكير بالدفع", NotificationChannels.WhatsApp,
+            entityType: "Payment", entityId: entityId, studentId: seed.StudentId);
+
+        var inApp = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .Where(n => n.StudentId == seed.StudentId &&
+                        n.NotificationType == NotificationTypes.PaymentReminder)
+            .ToListAsync());
+        Assert.Single(inApp);
+
+        var failed = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .Where(n => n.NotificationType == NotificationTypes.PaymentReminder &&
+                        n.RelatedEntityType == "Payment" && n.RelatedEntityId == entityId)
+            .SingleAsync());
+        Assert.Equal("Failed", failed.Status);
+        Assert.Equal(NotificationChannels.WhatsApp, failed.Channel);
+    }
+
+    [Fact]
+    public async Task Dedupe_prevents_duplicate_in_app_rows_for_the_same_event()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "طالب التكرار");
+        var entityId = Random.Shared.Next(1, int.MaxValue);
+
+        for (var i = 0; i < 2; i++)
+        {
+            await SendAsync("طالب التكرار", phone, null,
+                NotificationTypes.CenterAnnouncement, "إعلان متكرر", NotificationChannels.WhatsApp,
+                entityType: "Announcement", entityId: entityId, studentId: seed.StudentId);
+        }
+
+        var rows = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .Where(n => n.StudentId == seed.StudentId &&
+                        n.NotificationType == NotificationTypes.CenterAnnouncement)
+            .ToListAsync());
+
+        Assert.Single(rows);
+        Assert.Equal($"CenterAnnouncement|Announcement|{entityId}", rows[0].DedupeKey);
+    }
+
+    [Fact]
+    public async Task Mark_one_and_all_read_updates_the_unread_count()
+    {
+        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب القراءة");
+        using var scope = Factory.Services.CreateScope();
+        var inbox = scope.ServiceProvider.GetRequiredService<INotificationInboxService>();
+
+        var first = await inbox.EnqueueAsync(new InAppNotificationRequest(
+            seed.StudentId, NotificationTypes.CenterAnnouncement, "الأول", "نص",
+            DedupeKey: $"read-{Guid.NewGuid():N}"));
+        await inbox.EnqueueAsync(new InAppNotificationRequest(
+            seed.StudentId, NotificationTypes.MarketingOffer, "الثاني", "نص",
+            DedupeKey: $"read-{Guid.NewGuid():N}"));
+
+        Assert.Equal(2, await inbox.GetUnreadCountAsync(seed.StudentId));
+        Assert.True(await inbox.MarkReadAsync(seed.StudentId, first.Id));
+        Assert.Equal(1, await inbox.GetUnreadCountAsync(seed.StudentId));
+        Assert.Equal(1, await inbox.MarkAllReadAsync(seed.StudentId));
+        Assert.Equal(0, await inbox.GetUnreadCountAsync(seed.StudentId));
+    }
+
+    [Fact]
+    public async Task Template_rendering_and_fallback_message_are_both_applied()
+    {
+        var key = $"TemplateCenter{Guid.NewGuid():N}"[..30];
+        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب القالب");
+        var entityId = Random.Shared.Next(1, int.MaxValue);
+
+        await Factory.WithDbAsync(async db =>
+        {
+            db.NotificationTemplates.Add(new NotificationTemplate
+            {
+                Key = key,
+                Channel = NotificationChannels.WhatsApp,
+                Language = "ar",
+                Subject = "مرحباً {{studentName}}",
+                Body = "المحتوى: {{message}}",
+                IsActive = true,
+                CreatedAt = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        await SendAsync("طالب القالب", phone: string.Empty, email: null,
+            key, "النص الأصلي", NotificationChannels.WhatsApp,
+            entityType: "Template", entityId: entityId, studentId: seed.StudentId);
+
+        var rendered = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .SingleAsync(n => n.StudentId == seed.StudentId && n.NotificationType == key));
+        Assert.Equal("مرحباً طالب القالب", rendered.Title);
+        Assert.Equal("المحتوى: النص الأصلي", rendered.Body);
+
+        var delivery = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .SingleAsync(n => n.NotificationType == key && n.RelatedEntityId == entityId));
+        Assert.Equal("المحتوى: النص الأصلي", delivery.Message);
+
+        var fallbackKey = $"{key}Missing";
+        await SendAsync("طالب القالب", phone: string.Empty, email: null,
+            fallbackKey, "رسالة افتراضية", NotificationChannels.WhatsApp,
+            entityType: "Template", entityId: entityId + 1, studentId: seed.StudentId);
+
+        var fallback = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .SingleAsync(n => n.StudentId == seed.StudentId && n.NotificationType == fallbackKey));
+        Assert.Equal("رسالة افتراضية", fallback.Body);
+    }
+
+    [Fact]
+    public async Task Preferences_block_optional_channels_but_never_security_critical_ones()
+    {
+        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب التفضيلات");
+
+        await Factory.WithDbAsync(async db =>
+        {
+            db.NotificationPreferences.AddRange(
+                new NotificationPreference
+                {
+                    StudentId = seed.StudentId,
+                    NotificationType = NotificationTypes.CourseAnnouncement,
+                    Channel = NotificationChannels.WhatsApp,
+                    IsEnabled = false
+                },
+                new NotificationPreference
+                {
+                    StudentId = seed.StudentId,
+                    NotificationType = NotificationTypes.PasswordChanged,
+                    Channel = NotificationChannels.WhatsApp,
+                    IsEnabled = false
+                });
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        await SendAsync("طالب التفضيلات", phone: string.Empty, email: null,
+            NotificationTypes.CourseAnnouncement, "عرض اختياري", NotificationChannels.WhatsApp,
+            entityType: "Preference", entityId: 1, studentId: seed.StudentId);
+
+        var optionalRows = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .Where(n => n.NotificationType == NotificationTypes.CourseAnnouncement &&
+                        n.RelatedEntityType == "Preference" && n.RelatedEntityId == 1)
+            .ToListAsync());
+        Assert.Empty(optionalRows);
+
+        var optionalInApp = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .AnyAsync(n => n.StudentId == seed.StudentId &&
+                           n.NotificationType == NotificationTypes.CourseAnnouncement));
+        Assert.True(optionalInApp, "the portal inbox must still receive the optional event");
+
+        await SendAsync("طالب التفضيلات", phone: string.Empty, email: null,
+            NotificationTypes.PasswordChanged, "تغيير كلمة المرور", NotificationChannels.WhatsApp,
+            entityType: "Preference", entityId: 2, studentId: seed.StudentId);
+
+        var securityRows = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .Where(n => n.NotificationType == NotificationTypes.PasswordChanged &&
+                        n.RelatedEntityType == "Preference" && n.RelatedEntityId == 2)
+            .ToListAsync());
+        Assert.Single(securityRows);
+    }
+
+    [Fact]
+    public async Task Portal_filters_and_mark_read_are_scoped_and_require_network()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "طالب التصفية");
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        var importantTitle = $"تذكير مهم {marker}";
+        var unreadTitle = $"إعلان غير مقروء {marker}";
+        var readTitle = $"إعلان مقروء {marker}";
+
+        using var scope = Factory.Services.CreateScope();
+        var inbox = scope.ServiceProvider.GetRequiredService<INotificationInboxService>();
+        var important = await inbox.EnqueueAsync(new InAppNotificationRequest(
+            seed.StudentId, NotificationTypes.PaymentReminder, importantTitle, "نص مهم",
+            DedupeKey: $"filter-important-{marker}"));
+        var unread = await inbox.EnqueueAsync(new InAppNotificationRequest(
+            seed.StudentId, NotificationTypes.CenterAnnouncement, unreadTitle, "نص عادي",
+            DedupeKey: $"filter-unread-{marker}"));
+        var read = await inbox.EnqueueAsync(new InAppNotificationRequest(
+            seed.StudentId, NotificationTypes.CenterAnnouncement, readTitle, "نص مقروء",
+            DedupeKey: $"filter-read-{marker}"));
+        Assert.True(await inbox.MarkReadAsync(seed.StudentId, read.Id));
+
+        var client = await SignInPortalAsync(phone);
+
+        var allHtml = Decode(await client.GetStringAsync("/portal/notifications"));
+        Assert.Contains(importantTitle, allHtml);
+        Assert.Contains(unreadTitle, allHtml);
+        Assert.Contains(readTitle, allHtml);
+        Assert.Contains("data-requires-network", allHtml);
+
+        var unreadHtml = Decode(await client.GetStringAsync("/portal/notifications?filter=unread"));
+        Assert.Contains(importantTitle, unreadHtml);
+        Assert.Contains(unreadTitle, unreadHtml);
+        Assert.DoesNotContain(readTitle, unreadHtml);
+
+        var importantHtml = Decode(await client.GetStringAsync("/portal/notifications?filter=important"));
+        Assert.Contains(importantTitle, importantHtml);
+        Assert.DoesNotContain(unreadTitle, importantHtml);
+        Assert.DoesNotContain(readTitle, importantHtml);
+
+        var token = await client.FetchTokenAsync("/portal/notifications");
+        var markResponse = await client.PostFormWithTokenAsync(token, "/portal/notifications/read", new[]
+        {
+            new KeyValuePair<string, string>("key", $"inapp:{unread.Id}")
+        });
+        markResponse.EnsureSuccessStatusCode();
+
+        var updated = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .SingleAsync(n => n.Id == unread.Id));
+        Assert.NotNull(updated.ReadAt);
+
+        var offlineScript = await client.GetStringAsync("/js/portal-offline.js");
+        Assert.Contains("يتطلب هذا الإجراء اتصالاً", offlineScript);
+    }
+
+    private async Task SendAsync(
+        string recipient, string phone, string? email, string type, string message, string channel,
+        string? entityType = null, int? entityId = null, int? studentId = null)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
+        await notifications.SendAsync(recipient, phone, email, type, message, channel,
+            entityType, entityId, studentId);
+    }
+
+    private async Task<AppClient> SignInPortalAsync(string phone)
+    {
+        var client = AppClient.Create(Factory);
+        var token = await client.FetchTokenAsync("/portal/login");
+        var response = await client.PostFormWithTokenAsync(token, "/portal/login", new[]
+        {
+            new KeyValuePair<string, string>("Identifier", phone),
+            new KeyValuePair<string, string>("Password", TestAppFactory.PortalPassword)
+        });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("/portal", response.RequestMessage?.RequestUri?.AbsolutePath);
+        return client;
+    }
+
+    private static string Decode(string html) => WebUtility.HtmlDecode(html);
+
+    private static string NewPhone() => "+9677" + Random.Shared.Next(1000000, 9999999);
+
+    private static string NewEmail() => $"notify-{Guid.NewGuid():N}@example.com";
+}

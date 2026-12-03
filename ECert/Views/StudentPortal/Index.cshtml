@@ -243,9 +243,22 @@
                         <div class="pt-summary-item">
                             <div class="pt-summary-item__icon"><i class="bi @NotificationIcon(notification.Type)"></i></div>
                             <div class="pt-summary-item__body">
-                                <p class="pt-summary-item__title">@notification.Title</p>
+                                <p class="pt-summary-item__title">
+                                    @if (!string.IsNullOrWhiteSpace(notification.Url))
+                                    {
+                                        <a class="pt-summary-item__link" href="@notification.Url">@notification.Title</a>
+                                    }
+                                    else
+                                    {
+                                        @notification.Title
+                                    }
+                                </p>
                                 <p class="pt-summary-item__meta">@notification.Message</p>
                             </div>
+                            @if (notification.IsImportant)
+                            {
+                                <span class="pt-chip is-danger">مهم</span>
+                            }
                             @if (!notification.IsRead)
                             {
                                 <span class="pt-chip is-warning">جديد</span>

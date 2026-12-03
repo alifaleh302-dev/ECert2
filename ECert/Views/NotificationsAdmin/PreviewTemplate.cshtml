@@ -1,0 +1,73 @@
+@model NotificationTemplatePreviewViewModel
+@{
+    Layout = "_AdminLayout";
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="EditTemplate" asp-route-id="@Model.Template.Id" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل القالب</a>
+        <a asp-action="Templates" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للقوالب</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="a-card h-100">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-sliders" aria-hidden="true"></i> متغيرات المعاينة</h2>
+            </div>
+            <div class="a-card__body">
+                <form method="get" asp-action="PreviewTemplate" asp-route-id="@Model.Template.Id">
+                    <div class="a-field">
+                        <label class="a-label" for="studentName">اسم الطالب</label>
+                        <input id="studentName" name="studentName" value="@Model.StudentName" class="form-control" />
+                    </div>
+                    <div class="a-field">
+                        <label class="a-label" for="message">الرسالة الأصلية</label>
+                        <textarea id="message" name="message" class="form-control" rows="3">@Model.Message</textarea>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="a-field">
+                                <label class="a-label" for="entityType">نوع الكيان</label>
+                                <input id="entityType" name="entityType" value="@Model.EntityType" class="form-control" dir="ltr" />
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="a-field">
+                                <label class="a-label" for="entityId">معرّف الكيان</label>
+                                <input id="entityId" name="entityId" value="@Model.EntityId" class="form-control" dir="ltr" type="number" />
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-arrow-repeat"></i> إعادة المعاينة</button>
+                </form>
+
+                <hr />
+                <dl class="row small mb-0">
+                    <dt class="col-4">المفتاح</dt><dd class="col-8" dir="ltr">@Model.Template.Key</dd>
+                    <dt class="col-4">القناة</dt><dd class="col-8">@Model.Template.Channel</dd>
+                    <dt class="col-4">اللغة</dt><dd class="col-8" dir="ltr">@Model.Template.Language</dd>
+                    <dt class="col-4">الحالة</dt>
+                    <dd class="col-8">@(Model.Template.IsActive ? "نشط" : "غير نشط")</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="a-card h-100">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-eye" aria-hidden="true"></i> النتيجة</h2>
+            </div>
+            <div class="a-card__body">
+                <p class="text-muted small mb-1">العنوان</p>
+                <p class="fw-bold">@(string.IsNullOrWhiteSpace(Model.RenderedSubject) ? "—" : Model.RenderedSubject)</p>
+                <p class="text-muted small mb-1">النص</p>
+                <div class="border rounded p-3 bg-light" style="white-space:pre-wrap">@Model.RenderedBody</div>
+                <p class="a-hint mt-3 mb-0">المتغيرات غير المعروفة تبقى كما هي حتى تظهر الأخطاء المطبعية بوضوح.</p>
+            </div>
+        </div>
+    </div>
+</div>
