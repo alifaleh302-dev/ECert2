@@ -380,6 +380,18 @@ public class ContentAdminTests
         var duplicateHtml = System.Net.WebUtility.HtmlDecode(await duplicate.Content.ReadAsStringAsync());
         Assert.Contains("الرابط المختصر مستخدم بالفعل", duplicateHtml);
     }
+
+    [Fact]
+    public async Task Admin_navigation_no_longer_shows_legacy_posts_or_news_tabs()
+    {
+        var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
+
+        var html = await admin.GetStringAsync("/Dashboard");
+
+        Assert.DoesNotContain("/PostsManage", html);
+        Assert.DoesNotContain("/NewsManage", html);
+        Assert.Contains("/Content", html);
+    }
 }
 
 /// <summary>Shared HTTP and database helpers for the content test suites.</summary>

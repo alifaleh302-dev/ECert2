@@ -109,7 +109,6 @@ public class DashboardViewModel
     public int PendingRegistrations { get; set; }
     public int UnpaidInvoices { get; set; }
     public int ActiveCourses { get; set; }
-    public int NewPosts { get; set; }
     public decimal TotalRevenue { get; set; }
     public int TotalTrainees { get; set; }
     public List<Application> RecentApplications { get; set; } = new();
