@@ -185,10 +185,75 @@ public record PortalApplicationRow(
 
 public record PortalNextSession(string CourseName, string? BatchCode, DateTime StartDate, string? DeliveryLabel);
 
+/// <summary>A published news item or announcement surfaced to the student, already prioritised.</summary>
+public record PortalNotice(
+    string Id,
+    string Kind,
+    string KindLabel,
+    string Title,
+    string Body,
+    string? Url,
+    DateTime PublishedAt,
+    bool IsImportant,
+    int Priority,
+    string? CategoryName);
+
+/// <summary>A personal notification addressed to the signed-in student.</summary>
+public record PortalNotification(
+    int NotificationId,
+    string Key,
+    string Type,
+    string Title,
+    string Message,
+    string? Url,
+    DateTime PublishedAt,
+    bool IsImportant,
+    bool IsRead);
+
+public record PortalNotificationsPage(
+    IReadOnlyList<PortalNotification> Notifications,
+    int UnreadCount);
+
+public record PortalEventsPage(
+    IReadOnlyList<PortalNotice> News,
+    IReadOnlyList<PortalRecommendedCourse> NewCourses,
+    bool HasCategoryHistory = false);
+
+public record PortalRecommendedCourse(
+    int CourseId,
+    string CourseName,
+    string? ImageUrl,
+    string? CategoryName,
+    string? ShortDescription,
+    decimal Price,
+    DateTime? StartDate,
+    string? BatchCode,
+    string? DeliveryLabel,
+    string? Reason = null);
+
 public record PortalDashboard(
     PortalProfile Profile,
     PortalStats Stats,
     IReadOnlyList<PortalCourseCard> Courses,
     IReadOnlyList<PortalPaymentRow> RecentPayments,
     IReadOnlyList<PortalApplicationRow> Applications,
-    PortalNextSession? NextSession);
+    PortalNextSession? NextSession,
+    IReadOnlyList<PortalNotification> Notifications,
+    int UnreadNotifications,
+    IReadOnlyList<PortalNotice> News,
+    IReadOnlyList<PortalRecommendedCourse> RecommendedCourses);
+
+/// <summary>Everything the portal shows, bundled so the client can persist one snapshot offline.</summary>
+public record PortalOfflineSnapshot(
+    DateTime GeneratedAt,
+    int StudentId,
+    string StudentNumber,
+    PortalDashboard Dashboard,
+    IReadOnlyList<PortalCourseCard> Courses,
+    IReadOnlyList<PortalCertificateRow> Certificates,
+    IReadOnlyList<PortalPaymentRow> Payments,
+    IReadOnlyList<PortalInvoiceRow> Invoices,
+    IReadOnlyList<PortalNotification> Notifications,
+    int UnreadNotifications,
+    IReadOnlyList<PortalNotice> News,
+    IReadOnlyList<PortalRecommendedCourse> Recommendations);

@@ -32,9 +32,10 @@ public class StudentAuthController : Controller
     }
 
     [HttpGet("login")]
-    public IActionResult Login(string? returnUrl = null)
+    public async Task<IActionResult> Login(string? returnUrl = null)
     {
-        if (User.Identity?.IsAuthenticated == true && User.StudentId() is not null)
+        var student = await HttpContext.AuthenticateAsync(StudentAuth.Scheme);
+        if (student.Succeeded && student.Principal?.StudentId() is not null)
             return RedirectToAction("Index", "StudentPortal");
 
         return View(new PortalLoginViewModel
@@ -266,6 +267,11 @@ public class StudentAuthController : Controller
             await _auth.RevokeAllRefreshTokensAsync(id.Value, ct);
 
         await HttpContext.SignOutAsync(StudentAuth.Scheme);
+
+        // Drop the service-worker caches and the IndexedDB snapshot as soon as the browser sees the
+        // logout response, even if the page unloads before the client-side cleanup finishes.
+        Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
+
         return RedirectToAction(nameof(Login));
     }
 

@@ -20,10 +20,38 @@
 }
 else
 {
-    <div class="row g-3">
+    <div class="pt-toolbar" data-portal-filter-scope="certificates">
+        <div class="pt-toolbar__field">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-role="search" placeholder="ابحث في شهاداتك..." aria-label="البحث في الشهادات" />
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="filter" data-filter-key="status" aria-label="تصفية حسب حالة الشهادة">
+                <option value="">الكل</option>
+                <option value="valid">سارية</option>
+                <option value="revoked">غير سارية</option>
+            </select>
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="sort" aria-label="ترتيب الشهادات">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="name-asc">الاسم (أ – ي)</option>
+                <option value="name-desc">الاسم (ي – أ)</option>
+                <option value="date-desc">الأحدث أولاً</option>
+                <option value="date-asc">الأقدم أولاً</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="row g-3" data-portal-list="certificates">
         @foreach (var certificate in Model)
         {
-            <div class="col-12 col-md-6">
+            var certificateText = $"{certificate.CourseName} {certificate.CertificateNumber} {certificate.StatusLabel}";
+            <div class="col-12 col-md-6"
+                 data-name="@certificate.CourseName"
+                 data-text="@certificateText"
+                 data-date="@certificate.IssueDate.ToString("yyyy-MM-dd")"
+                 data-status="@(certificate.IsValid ? "valid" : "revoked")">
                 <div class="pt-card h-100">
                     <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                         <span class="pt-chip @(certificate.IsValid ? "is-success" : "is-danger")">@certificate.StatusLabel</span>
@@ -36,12 +64,14 @@ else
                     {
                         <a class="pt-btn is-gold is-block" target="_blank" rel="noopener"
                            asp-controller="Certificates" asp-action="PublicPdf"
-                           asp-route-publicId="@certificate.PublicId" asp-route-sig="@certificate.Signature">
+                           asp-route-publicId="@certificate.PublicId" asp-route-sig="@certificate.Signature"
+                           data-requires-network>
                             <i class="bi bi-download"></i> تحميل PDF
                         </a>
                         <a class="pt-btn is-ghost is-block mt-2" target="_blank" rel="noopener"
                            asp-controller="Certificates" asp-action="PublicVerify"
-                           asp-route-publicId="@certificate.PublicId" asp-route-sig="@certificate.Signature">
+                           asp-route-publicId="@certificate.PublicId" asp-route-sig="@certificate.Signature"
+                           data-requires-network>
                             <i class="bi bi-qr-code"></i> صفحة التحقق
                         </a>
                     }
@@ -53,4 +83,5 @@ else
             </div>
         }
     </div>
+    <p class="pt-filter-empty" data-portal-empty="certificates" hidden>لا توجد نتائج مطابقة.</p>
 }

@@ -15,7 +15,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#08322c" />
     <meta name="robots" content="noindex, nofollow" />
-    <link rel="manifest" href="~/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="بوابة الطالب" />
+    <link rel="manifest" href="~/student-manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="~/icons/student/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="~/icons/student/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="~/icons/student/icon-512.png" />
@@ -35,10 +38,8 @@
     {
         <link rel="icon" href="@favicon" />
     }
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet" />
+    <link href="~/css/portal-fonts.css" rel="stylesheet" asp-append-version="true" />
+    <link href="~/lib/bootstrap/bootstrap.rtl.min.css" rel="stylesheet" asp-append-version="true" />
     <link href="~/lib/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" asp-append-version="true" />
     <link href="~/css/portal.css" rel="stylesheet" asp-append-version="true" />
 </head>
@@ -86,8 +87,8 @@
         <button type="button" class="pwa-install__action" id="pwaInstallBtn">تثبيت</button>
         <button type="button" class="pwa-install__close" id="pwaInstallClose" aria-label="إغلاق">×</button>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/pwa-public.js" asp-append-version="true"></script>
+    <script src="~/js/portal-session-cleanup.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

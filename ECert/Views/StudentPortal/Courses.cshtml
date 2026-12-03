@@ -11,6 +11,11 @@
         ECert.Models.EnrollmentStatuses.Completed => "is-muted",
         _ => "is-muted"
     };
+
+    var courseStatusOptions = Model
+        .GroupBy(c => c.Status)
+        .Select(g => new { Value = g.Key, Label = g.First().StatusLabel })
+        .ToList();
 }
 
 <div class="pt-page-head">
@@ -23,56 +28,89 @@
     <div class="pt-card pt-empty">
         <div class="pt-empty__icon"><i class="bi bi-journal-plus"></i></div>
         <h3>لا توجد دورات في حسابك</h3>
-        <p>بعد قبول طلبك ستظهر الدورة هنا مع تفاصيل الدفعة والمدفوعات.</p>
-        <a class="pt-btn is-primary" asp-controller="PublicCourses" asp-action="Index">استعرض الدورات</a>
+        <p>بعد قبول طلبك ستظهر الدورة هنا مع تفاصيل الدفعة والمدفوعات. يمكنك أيضاً الاطلاع على الدورات المقترحة من صفحة الأحداث.</p>
+        <a class="pt-btn is-primary" asp-action="Events">تصفّح الدورات المقترحة</a>
     </div>
 }
 else
 {
-    foreach (var course in Model)
-    {
-        <a class="pt-course" asp-action="Course" asp-route-id="@course.RegistrationId">
-            <div class="pt-course__thumb">
-                @if (!string.IsNullOrWhiteSpace(course.ImageUrl))
+    <div class="pt-toolbar" data-portal-filter-scope="courses">
+        <div class="pt-toolbar__field">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-role="search" placeholder="ابحث في دوراتك..." aria-label="البحث في الدورات" />
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="filter" data-filter-key="status" aria-label="تصفية حسب حالة القيد">
+                <option value="">الكل</option>
+                @foreach (var option in courseStatusOptions)
                 {
-                    <img src="@course.ImageUrl" alt="@course.CourseName" loading="lazy" />
+                    <option value="@option.Value">@option.Label</option>
                 }
-                else
-                {
-                    <i class="bi bi-mortarboard"></i>
-                }
-            </div>
-            <div class="pt-course__body">
-                <div class="d-flex align-items-start justify-content-between gap-2">
-                    <h3 class="pt-course__title">@course.CourseName</h3>
-                    <span class="pt-chip @ChipClass(course.Status)">@course.StatusLabel</span>
-                </div>
-                <div class="pt-course__meta mt-1">
-                    @if (!string.IsNullOrWhiteSpace(course.BatchCode))
+            </select>
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="sort" aria-label="ترتيب الدورات">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="name-asc">الاسم (أ – ي)</option>
+                <option value="name-desc">الاسم (ي – أ)</option>
+                <option value="date-desc">الأحدث أولاً</option>
+                <option value="date-asc">الأقدم أولاً</option>
+            </select>
+        </div>
+    </div>
+
+    <div data-portal-list="courses">
+        @foreach (var course in Model)
+        {
+            var courseText = $"{course.CourseName} {course.BatchCode} {course.DeliveryLabel} {course.StatusLabel} {course.InvoiceNumber}";
+            <a class="pt-course" asp-action="Course" asp-route-id="@course.RegistrationId"
+               data-name="@course.CourseName"
+               data-text="@courseText"
+               data-date="@(course.StartDate?.ToString("yyyy-MM-dd") ?? "")"
+               data-status="@course.Status">
+                <div class="pt-course__thumb">
+                    @if (!string.IsNullOrWhiteSpace(course.ImageUrl))
                     {
-                        <span><i class="bi bi-collection"></i> @course.BatchCode</span>
+                        <img src="@course.ImageUrl" alt="@course.CourseName" loading="lazy" />
                     }
-                    @if (course.StartDate is not null)
+                    else
                     {
-                        <span><i class="bi bi-calendar3"></i> @course.StartDate.Value.ToString("dd/MM/yyyy")</span>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(course.DeliveryLabel))
-                    {
-                        <span><i class="bi bi-geo-alt"></i> @course.DeliveryLabel</span>
-                    }
-                </div>
-                <div class="pt-course__foot">
-                    <span class="pt-row__sub">@(course.CertificateValid ? "الشهادة متاحة" : course.Due > 0 ? "باقٍ للدفع" : "لا مستحقات")</span>
-                    @if (course.Due > 0)
-                    {
-                        <span class="pt-money is-due">@course.Due.ToString("N0") @Currency.Symbol</span>
-                    }
-                    else if (course.Total > 0)
-                    {
-                        <span class="pt-money is-paid">مسددة</span>
+                        <i class="bi bi-mortarboard"></i>
                     }
                 </div>
-            </div>
-        </a>
-    }
+                <div class="pt-course__body">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <h3 class="pt-course__title">@course.CourseName</h3>
+                        <span class="pt-chip @ChipClass(course.Status)">@course.StatusLabel</span>
+                    </div>
+                    <div class="pt-course__meta mt-1">
+                        @if (!string.IsNullOrWhiteSpace(course.BatchCode))
+                        {
+                            <span><i class="bi bi-collection"></i> @course.BatchCode</span>
+                        }
+                        @if (course.StartDate is not null)
+                        {
+                            <span><i class="bi bi-calendar3"></i> @course.StartDate.Value.ToString("dd/MM/yyyy")</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(course.DeliveryLabel))
+                        {
+                            <span><i class="bi bi-geo-alt"></i> @course.DeliveryLabel</span>
+                        }
+                    </div>
+                    <div class="pt-course__foot">
+                        <span class="pt-row__sub">@(course.CertificateValid ? "الشهادة متاحة" : course.Due > 0 ? "باقٍ للدفع" : "لا مستحقات")</span>
+                        @if (course.Due > 0)
+                        {
+                            <span class="pt-money is-due">@course.Due.ToString("N0") @Currency.Symbol</span>
+                        }
+                        else if (course.Total > 0)
+                        {
+                            <span class="pt-money is-paid">مسددة</span>
+                        }
+                    </div>
+                </div>
+            </a>
+        }
+    </div>
+    <p class="pt-filter-empty" data-portal-empty="courses" hidden>لا توجد نتائج مطابقة.</p>
 }

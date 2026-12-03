@@ -1,0 +1,242 @@
+@model PortalEventsPage
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "الأحداث";
+
+    string NoticeIcon(string kind) => kind switch
+    {
+        "news" => "bi-newspaper",
+        "announcement" => "bi-megaphone",
+        _ => "bi-info-circle"
+    };
+
+    string NoticeChipClass(string kind) => kind switch
+    {
+        "news" => "is-muted",
+        "announcement" => "is-warning",
+        _ => "is-success"
+    };
+
+    var newsKinds = Model.News
+        .GroupBy(n => n.Kind)
+        .Select(g => new { Value = g.Key, Label = g.First().KindLabel })
+        .ToList();
+
+    var categories = Model.NewCourses
+        .Where(c => !string.IsNullOrWhiteSpace(c.CategoryName))
+        .Select(c => c.CategoryName!)
+        .Distinct()
+        .OrderBy(c => c)
+        .ToList();
+}
+
+<div class="pt-page-head">
+    <h1>الأحداث</h1>
+    <p>الأخبار والإعلانات والدورات الجديدة المرتبطة باهتماماتك ودوراتك.</p>
+</div>
+
+<section class="pt-notices" aria-labelledby="portalNewsTitle">
+    <h2 id="portalNewsTitle" class="pt-section-title"><i class="bi bi-newspaper"></i> الأخبار والإعلانات</h2>
+
+    @if (Model.News.Count == 0)
+    {
+        <div class="pt-card pt-empty">
+            <div class="pt-empty__icon"><i class="bi bi-newspaper"></i></div>
+            <h3>لا توجد أخبار حالياً</h3>
+            <p>ستظهر هنا الأخبار والإعلانات المنشورة من المركز.</p>
+        </div>
+    }
+    else
+    {
+        <div class="pt-toolbar" data-portal-filter-scope="news">
+            <div class="pt-toolbar__field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" data-role="search" placeholder="ابحث في الأخبار..." aria-label="البحث في الأخبار والإعلانات" />
+            </div>
+            <div class="pt-toolbar__field">
+                <select data-role="filter" data-filter-key="kind" aria-label="تصفية حسب نوع الخبر">
+                    <option value="">الكل</option>
+                    @foreach (var kind in newsKinds)
+                    {
+                        <option value="@kind.Value">@kind.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="pt-toolbar__field">
+                <select data-role="sort" aria-label="ترتيب الأخبار">
+                    <option value="default">الترتيب الافتراضي</option>
+                    <option value="priority">الأهمية</option>
+                    <option value="date-desc">الأحدث أولاً</option>
+                    <option value="date-asc">الأقدم أولاً</option>
+                </select>
+            </div>
+        </div>
+
+        <div data-portal-list="news">
+            @foreach (var item in Model.News)
+            {
+                var itemText = $"{item.Title} {item.Body} {item.KindLabel} {item.CategoryName}";
+                var body = item.Body ?? string.Empty;
+                var isLongBody = body.Length > 160;
+                var bodyPreview = isLongBody ? body.Substring(0, 160).TrimEnd() + "…" : body;
+                <article class="pt-notice @(item.IsImportant ? "is-important" : "")"
+                         data-name="@item.Title"
+                         data-text="@itemText"
+                         data-date="@item.PublishedAt.ToString("yyyy-MM-dd")"
+                         data-kind="@item.Kind"
+                         data-priority="@item.Priority">
+                    <div class="pt-notice__icon"><i class="bi @NoticeIcon(item.Kind)" aria-hidden="true"></i></div>
+                    <div class="pt-notice__body">
+                        <div class="pt-notice__head">
+                            <span class="pt-chip @NoticeChipClass(item.Kind)">@item.KindLabel</span>
+                            @if (item.IsImportant)
+                            {
+                                <span class="pt-chip is-danger"><i class="bi bi-exclamation-octagon"></i> مهم</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(item.CategoryName))
+                            {
+                                <span class="pt-chip is-muted">@item.CategoryName</span>
+                            }
+                            <time datetime="@item.PublishedAt.ToString("yyyy-MM-dd")">@item.PublishedAt.ToString("dd/MM/yyyy")</time>
+                        </div>
+                        <h3 class="pt-notice__title">
+                            @if (!string.IsNullOrWhiteSpace(item.Url))
+                            {
+                                <a href="@item.Url" data-requires-network>@item.Title</a>
+                            }
+                            else
+                            {
+                                @item.Title
+                            }
+                        </h3>
+                        @if (!string.IsNullOrWhiteSpace(body))
+                        {
+                            <p class="pt-notice__text">@bodyPreview</p>
+                            @if (isLongBody)
+                            {
+                                <details class="pt-notice__more">
+                                    <summary>المزيد</summary>
+                                    <p class="pt-notice__text">@body</p>
+                                </details>
+                            }
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.Url))
+                        {
+                            <a class="pt-notice__link" href="@item.Url" data-requires-network>
+                                عرض التفاصيل <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                            </a>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+        <p class="pt-filter-empty" data-portal-empty="news" hidden>لا توجد نتائج مطابقة.</p>
+    }
+</section>
+
+<section class="pt-reco-section" aria-labelledby="portalNewCoursesTitle">
+    <h2 id="portalNewCoursesTitle" class="pt-section-title"><i class="bi bi-stars"></i> دورات جديدة ومقترحة</h2>
+    <p class="pt-reco-lead">
+        @(Model.HasCategoryHistory
+            ? "اقتراحات مبنية على الفئات التي سجّلت فيها، مع استثناء الدورات المسجّلة مسبقاً."
+            : "دورات جديدة من الكتالوج تناسب تخصصك، مع استثناء الدورات المسجّلة مسبقاً.")
+    </p>
+
+    @if (Model.NewCourses.Count == 0)
+    {
+        <div class="pt-card pt-empty">
+            <div class="pt-empty__icon"><i class="bi bi-stars"></i></div>
+            <h3>لا توجد اقتراحات حالياً</h3>
+            <p>ستظهر هنا دورات جديدة بناءً على اهتماماتك ودوراتك السابقة.</p>
+        </div>
+    }
+    else
+    {
+        <div class="pt-toolbar" data-portal-filter-scope="events-courses">
+            <div class="pt-toolbar__field">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" data-role="search" placeholder="ابحث في الدورات الجديدة..." aria-label="البحث في الدورات الجديدة" />
+            </div>
+            @if (categories.Count > 0)
+            {
+                <div class="pt-toolbar__field">
+                    <select data-role="filter" data-filter-key="category" aria-label="تصفية حسب الفئة">
+                        <option value="">الكل</option>
+                        @foreach (var category in categories)
+                        {
+                            <option value="@category">@category</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="pt-toolbar__field">
+                <select data-role="sort" aria-label="ترتيب الدورات الجديدة">
+                    <option value="default">الترتيب الافتراضي</option>
+                    <option value="name-asc">الاسم (أ – ي)</option>
+                    <option value="name-desc">الاسم (ي – أ)</option>
+                    <option value="date-desc">الأحدث أولاً</option>
+                    <option value="date-asc">الأقدم أولاً</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="pt-reco-grid" data-portal-list="events-courses">
+            @foreach (var course in Model.NewCourses)
+            {
+                var courseText = $"{course.CourseName} {course.CategoryName} {course.ShortDescription} {course.BatchCode} {course.DeliveryLabel}";
+                <article class="pt-reco"
+                         data-name="@course.CourseName"
+                         data-text="@courseText"
+                         data-date="@(course.StartDate?.ToString("yyyy-MM-dd") ?? "")"
+                         data-category="@(course.CategoryName ?? "")">
+                    <div class="pt-reco__thumb">
+                        @if (!string.IsNullOrWhiteSpace(course.ImageUrl))
+                        {
+                            <img src="@course.ImageUrl" alt="@course.CourseName" loading="lazy" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-mortarboard" aria-hidden="true"></i>
+                        }
+                    </div>
+                    <div class="pt-reco__body">
+                        @if (!string.IsNullOrWhiteSpace(course.CategoryName))
+                        {
+                            <span class="pt-chip is-muted">@course.CategoryName</span>
+                        }
+                        <h3 class="pt-reco__title">@course.CourseName</h3>
+                        @if (!string.IsNullOrWhiteSpace(course.Reason))
+                        {
+                            <p class="pt-reco__reason"><i class="bi bi-lightbulb" aria-hidden="true"></i> @course.Reason</p>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(course.ShortDescription))
+                        {
+                            <p class="pt-reco__desc">@course.ShortDescription</p>
+                        }
+                        <div class="pt-reco__meta">
+                            @if (course.StartDate is not null)
+                            {
+                                <span><i class="bi bi-calendar3"></i> @course.StartDate.Value.ToString("dd/MM/yyyy")</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(course.BatchCode))
+                            {
+                                <span><i class="bi bi-collection"></i> @course.BatchCode</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(course.DeliveryLabel))
+                            {
+                                <span><i class="bi bi-geo-alt"></i> @course.DeliveryLabel</span>
+                            }
+                        </div>
+                        <div class="pt-reco__foot">
+                            <span class="pt-reco__price">@course.Price.ToString("N0") @Currency.Symbol</span>
+                            <a class="pt-btn is-primary" asp-controller="Registration" asp-action="Register" asp-route-courseId="@course.CourseId" data-requires-network>
+                                <i class="bi bi-pencil-square"></i> سجّل الآن
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+        <p class="pt-filter-empty" data-portal-empty="events-courses" hidden>لا توجد نتائج مطابقة.</p>
+    }
+</section>

@@ -3,6 +3,18 @@
     Layout = "_PortalLayout";
     ViewData["Title"] = "مدفوعاتي";
     var invoices = ViewData["Invoices"] as IReadOnlyList<PortalInvoiceRow> ?? Array.Empty<PortalInvoiceRow>();
+
+    var invoiceStatusOptions = invoices
+        .GroupBy(i => i.Status)
+        .Select(g => new { Value = g.Key, Label = g.First().StatusLabel })
+        .ToList();
+
+    var paymentMethodOptions = Model
+        .Select(p => p.Method)
+        .Where(m => !string.IsNullOrWhiteSpace(m))
+        .Distinct()
+        .OrderBy(m => m)
+        .ToList();
 }
 
 <div class="pt-page-head">
@@ -17,30 +29,63 @@
 }
 else
 {
-    <div class="pt-card">
-        @foreach (var invoice in invoices)
-        {
-            <div class="pt-row">
-                <div class="pt-row__main">
-                    <p class="pt-row__title">@invoice.CourseName</p>
-                    <p class="pt-row__sub">
-                        فاتورة <span dir="ltr">@invoice.InvoiceNumber</span>
-                        @if (invoice.DueDate.HasValue)
-                        {
-                            <span> · استحقاق @invoice.DueDate.Value.ToString("dd/MM/yyyy")</span>
-                        }
-                    </p>
-                </div>
-                <div class="text-end">
-                    <span class="pt-chip @(invoice.IsPaid ? "is-success" : invoice.Paid > 0 ? "is-warning" : "is-danger")">@invoice.StatusLabel</span>
-                    <p class="pt-money @(invoice.Due > 0 ? "is-due" : "is-paid") mb-0 mt-1">
-                        @invoice.Due.ToString("N0") @Currency.Symbol
-                    </p>
-                    <p class="pt-row__sub mb-0">من أصل @invoice.Total.ToString("N0")</p>
-                </div>
-            </div>
-        }
+    <div class="pt-toolbar" data-portal-filter-scope="invoices">
+        <div class="pt-toolbar__field">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-role="search" placeholder="ابحث في الفواتير..." aria-label="البحث في الفواتير" />
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="filter" data-filter-key="status" aria-label="تصفية حسب حالة الفاتورة">
+                <option value="">الكل</option>
+                @foreach (var option in invoiceStatusOptions)
+                {
+                    <option value="@option.Value">@option.Label</option>
+                }
+            </select>
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="sort" aria-label="ترتيب الفواتير">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="name-asc">الاسم (أ – ي)</option>
+                <option value="name-desc">الاسم (ي – أ)</option>
+                <option value="date-desc">الأحدث أولاً</option>
+                <option value="date-asc">الأقدم أولاً</option>
+            </select>
+        </div>
     </div>
+
+    <div class="pt-card">
+        <div data-portal-list="invoices">
+            @foreach (var invoice in invoices)
+            {
+                var invoiceText = $"{invoice.CourseName} {invoice.InvoiceNumber} {invoice.StatusLabel}";
+                <div class="pt-row"
+                     data-name="@invoice.CourseName"
+                     data-text="@invoiceText"
+                     data-date="@(invoice.DueDate?.ToString("yyyy-MM-dd") ?? "")"
+                     data-status="@invoice.Status">
+                    <div class="pt-row__main">
+                        <p class="pt-row__title">@invoice.CourseName</p>
+                        <p class="pt-row__sub">
+                            فاتورة <span dir="ltr">@invoice.InvoiceNumber</span>
+                            @if (invoice.DueDate.HasValue)
+                            {
+                                <span> · استحقاق @invoice.DueDate.Value.ToString("dd/MM/yyyy")</span>
+                            }
+                        </p>
+                    </div>
+                    <div class="text-end">
+                        <span class="pt-chip @(invoice.IsPaid ? "is-success" : invoice.Paid > 0 ? "is-warning" : "is-danger")">@invoice.StatusLabel</span>
+                        <p class="pt-money @(invoice.Due > 0 ? "is-due" : "is-paid") mb-0 mt-1">
+                            @invoice.Due.ToString("N0") @Currency.Symbol
+                        </p>
+                        <p class="pt-row__sub mb-0">من أصل @invoice.Total.ToString("N0")</p>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+    <p class="pt-filter-empty" data-portal-empty="invoices" hidden>لا توجد نتائج مطابقة.</p>
 }
 
 <h2 class="pt-section-title"><i class="bi bi-receipt"></i> سجل الدفعات</h2>
@@ -54,22 +99,55 @@ else
 }
 else
 {
-    <div class="pt-card">
-        @foreach (var payment in Model)
-        {
-            <div class="pt-row">
-                <div class="pt-row__main">
-                    <p class="pt-row__title">@payment.CourseName</p>
-                    <p class="pt-row__sub">
-                        @payment.Date.ToString("dd/MM/yyyy") · @payment.Method
-                        @if (!string.IsNullOrWhiteSpace(payment.Reference))
-                        {
-                            <span> · سند <span dir="ltr">@payment.Reference</span></span>
-                        }
-                    </p>
-                </div>
-                <span class="pt-money is-paid">@payment.Amount.ToString("N0") @Currency.Symbol</span>
-            </div>
-        }
+    <div class="pt-toolbar" data-portal-filter-scope="payments">
+        <div class="pt-toolbar__field">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-role="search" placeholder="ابحث في الدفعات..." aria-label="البحث في الدفعات" />
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="filter" data-filter-key="category" aria-label="تصفية حسب طريقة الدفع">
+                <option value="">الكل</option>
+                @foreach (var method in paymentMethodOptions)
+                {
+                    <option value="@method">@method</option>
+                }
+            </select>
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="sort" aria-label="ترتيب الدفعات">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="name-asc">الاسم (أ – ي)</option>
+                <option value="name-desc">الاسم (ي – أ)</option>
+                <option value="date-desc">الأحدث أولاً</option>
+                <option value="date-asc">الأقدم أولاً</option>
+            </select>
+        </div>
     </div>
+
+    <div class="pt-card">
+        <div data-portal-list="payments">
+            @foreach (var payment in Model)
+            {
+                var paymentText = $"{payment.CourseName} {payment.Method} {payment.Reference} {payment.InvoiceNumber}";
+                <div class="pt-row"
+                     data-name="@payment.CourseName"
+                     data-text="@paymentText"
+                     data-date="@payment.Date.ToString("yyyy-MM-dd")"
+                     data-category="@payment.Method">
+                    <div class="pt-row__main">
+                        <p class="pt-row__title">@payment.CourseName</p>
+                        <p class="pt-row__sub">
+                            @payment.Date.ToString("dd/MM/yyyy") · @payment.Method
+                            @if (!string.IsNullOrWhiteSpace(payment.Reference))
+                            {
+                                <span> · سند <span dir="ltr">@payment.Reference</span></span>
+                            }
+                        </p>
+                    </div>
+                    <span class="pt-money is-paid">@payment.Amount.ToString("N0") @Currency.Symbol</span>
+                </div>
+            }
+        </div>
+    </div>
+    <p class="pt-filter-empty" data-portal-empty="payments" hidden>لا توجد نتائج مطابقة.</p>
 }

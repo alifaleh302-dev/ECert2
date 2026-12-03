@@ -111,11 +111,58 @@ public class StudentPortalController : Controller
         return View(await _portal.GetPaymentsAsync(studentId.Value, ct));
     }
 
+    [HttpGet("events")]
+    public async Task<IActionResult> Events(CancellationToken ct)
+    {
+        var studentId = User.StudentId();
+        if (studentId is null) return await SignOutAndRedirectAsync();
+
+        return View(await _portal.GetEventsAsync(studentId.Value, ct));
+    }
+
+    [HttpGet("notifications")]
+    public async Task<IActionResult> Notifications(CancellationToken ct)
+    {
+        var studentId = User.StudentId();
+        if (studentId is null) return await SignOutAndRedirectAsync();
+
+        return View(await _portal.GetNotificationsPageAsync(studentId.Value, ct));
+    }
+
+    [HttpPost("notifications/read")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkNotificationRead([FromForm] string? key, CancellationToken ct)
+    {
+        var studentId = User.StudentId();
+        if (studentId is null) return await SignOutAndRedirectAsync();
+
+        if (!string.IsNullOrWhiteSpace(key))
+            await _portal.MarkNotificationReadAsync(studentId.Value, key, ct);
+
+        return RedirectToAction(nameof(Notifications));
+    }
+
+    [HttpPost("notifications/read-all")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkAllNotificationsRead(CancellationToken ct)
+    {
+        var studentId = User.StudentId();
+        if (studentId is null) return await SignOutAndRedirectAsync();
+
+        await _portal.MarkAllNotificationsReadAsync(studentId.Value, ct);
+        return RedirectToAction(nameof(Notifications));
+    }
+
     [HttpGet("profile")]
     public async Task<IActionResult> Profile(CancellationToken ct)
     {
         var studentId = User.StudentId();
         if (studentId is null) return await SignOutAndRedirectAsync();
+
+        // The profile contains the most sensitive identity fields; never persist it in an HTTP or
+        // service-worker cache. Offline users are routed back to the cached portal home instead.
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
 
         var student = await _auth.FindByIdAsync(studentId.Value, ct);
         var profile = await _portal.GetProfileAsync(studentId.Value, ct);
@@ -819,6 +866,9 @@ public class StudentPortalController : Controller
     private async Task<IActionResult> SignOutAndRedirectAsync()
     {
         await HttpContext.SignOutAsync(StudentAuth.Scheme);
+        // Rejected or expired sessions must not leave the offline snapshot or cached portal pages
+        // behind on a shared device.
+        Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
         return RedirectToAction("Login", "StudentAuth");
     }
 }
