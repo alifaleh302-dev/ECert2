@@ -39,6 +39,7 @@ public class StudentPortalController : Controller
     private readonly AuditLogService _audit;
     private readonly ECertDbContext _db;
     private readonly StudentSecurityNotificationService _security;
+    private readonly IContentQueryService _content;
 
     public StudentPortalController(
         StudentPortalService portal,
@@ -47,7 +48,8 @@ public class StudentPortalController : Controller
         StudentOtpService otp,
         AuditLogService audit,
         ECertDbContext db,
-        StudentSecurityNotificationService security)
+        StudentSecurityNotificationService security,
+        IContentQueryService content)
     {
         _portal = portal;
         _auth = auth;
@@ -56,6 +58,7 @@ public class StudentPortalController : Controller
         _audit = audit;
         _db = db;
         _security = security;
+        _content = content;
     }
 
     [HttpGet("")]
@@ -67,6 +70,7 @@ public class StudentPortalController : Controller
         var dashboard = await _portal.GetDashboardAsync(studentId.Value, ct);
         if (dashboard is null) return await SignOutAndRedirectAsync();
 
+        ViewData["PersonalizedFeed"] = await _portal.GetPersonalizedFeedAsync(studentId.Value, ct, take: 4);
         return View(dashboard);
     }
 
@@ -118,6 +122,26 @@ public class StudentPortalController : Controller
         if (studentId is null) return await SignOutAndRedirectAsync();
 
         return View(await _portal.GetEventsAsync(studentId.Value, ct));
+    }
+
+    /// <summary>
+    /// Opens a content item from the portal and records the read for the signed-in student before
+    /// handing off to the public reading surface. Anonymous visitors never reach this route.
+    /// </summary>
+    [HttpGet("content/{id:int}")]
+    public async Task<IActionResult> Content(int id, CancellationToken ct)
+    {
+        var studentId = User.StudentId();
+        if (studentId is null) return await SignOutAndRedirectAsync();
+
+        var item = await _content.GetByIdAsync(id, ct);
+        if (item is null) return NotFound();
+        if (!await _content.IsVisibleToStudentAsync(studentId.Value, item, ct)) return NotFound();
+
+        await _content.MarkReadAsync(studentId.Value, id, ct);
+
+        var target = !string.IsNullOrWhiteSpace(item.Slug) ? item.Slug : id.ToString();
+        return Redirect($"/Posts/Details/{target}");
     }
 
     [HttpGet("notifications")]

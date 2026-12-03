@@ -1,5 +1,6 @@
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Services;
@@ -225,6 +226,283 @@ public sealed class ContentQueryService : IContentQueryService
             _ => false
         };
     }
+
+    public async Task<IReadOnlySet<int>> GetReadContentIdsAsync(
+        int studentId, IReadOnlyCollection<int>? contentItemIds = null, CancellationToken ct = default)
+    {
+        if (contentItemIds is { Count: 0 }) return new HashSet<int>();
+
+        var query = _db.ContentReads.AsNoTracking().Where(r => r.StudentId == studentId);
+        if (contentItemIds is not null)
+        {
+            var ids = contentItemIds.ToList();
+            query = query.Where(r => ids.Contains(r.ContentItemId));
+        }
+
+        var read = await query.Select(r => r.ContentItemId).Distinct().ToListAsync(ct);
+        return new HashSet<int>(read);
+    }
+
+    public async Task<bool> MarkReadAsync(int studentId, int contentItemId, CancellationToken ct = default)
+    {
+        if (contentItemId <= 0 || studentId <= 0) return false;
+
+        var known = await _db.ContentItems.AsNoTracking().AnyAsync(c => c.Id == contentItemId, ct) &&
+                    await _db.Students.AsNoTracking().AnyAsync(s => s.StudentId == studentId, ct);
+        if (!known) return false;
+
+        if (await _db.ContentReads.AsNoTracking().AnyAsync(
+                r => r.StudentId == studentId && r.ContentItemId == contentItemId, ct))
+            return true;
+
+        var read = new ContentRead
+        {
+            StudentId = studentId,
+            ContentItemId = contentItemId,
+            ReadAt = DateTime.Now
+        };
+        _db.ContentReads.Add(read);
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent tab inserted the same marker; the unique key keeps one row.
+            _db.Entry(read).State = EntityState.Detached;
+        }
+
+        return true;
+    }
+
+    public Task<int> GetReadCountAsync(int contentItemId, CancellationToken ct = default) =>
+        _db.ContentReads.AsNoTracking().CountAsync(r => r.ContentItemId == contentItemId, ct);
+
+    public async Task<ContentAnalyticsSnapshot> GetAnalyticsAsync(CancellationToken ct = default)
+    {
+        var now = DateTime.Now;
+        var published = _db.ContentItems.AsNoTracking().Where(c =>
+            (c.Status == ContentStatuses.Published ||
+             (c.Status == ContentStatuses.Scheduled && c.PublishAt != null)) &&
+            (c.PublishAt == null || c.PublishAt <= now) &&
+            (c.ExpireAt == null || c.ExpireAt >= now));
+
+        var totalPublished = await published.CountAsync(ct);
+        var publishedIds = await published.Select(c => c.Id).ToListAsync(ct);
+
+        var readCounts = publishedIds.Count == 0
+            ? new List<ReadCountRow>()
+            : (await _db.ContentReads.AsNoTracking()
+                .Where(r => publishedIds.Contains(r.ContentItemId))
+                .GroupBy(r => r.ContentItemId)
+                .Select(g => new ReadCountRow(g.Key, g.Count()))
+                .ToListAsync(ct));
+
+        var totalReads = readCounts.Sum(r => r.Count);
+        var itemsRead = readCounts.Count;
+        var readRate = totalPublished == 0
+            ? 0m
+            : Math.Round(itemsRead / (decimal)totalPublished, 4);
+
+        var topContent = await BuildTopContentAsync(readCounts, ct);
+        var byType = await BuildTypeBreakdownAsync(published, readCounts, ct);
+        var byAudience = await BuildAudienceBreakdownAsync(published, readCounts, ct);
+        var byCategory = await BuildCategoryBreakdownAsync(publishedIds, readCounts, ct);
+
+        return new ContentAnalyticsSnapshot(
+            totalPublished,
+            totalReads,
+            itemsRead,
+            Math.Max(0, totalPublished - itemsRead),
+            readRate,
+            topContent,
+            byType,
+            byCategory,
+            byAudience);
+    }
+
+    private async Task<IReadOnlyList<ContentAnalyticsTopItem>> BuildTopContentAsync(
+        List<ReadCountRow> readCounts, CancellationToken ct)
+    {
+        var top = readCounts
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.ContentItemId)
+            .Take(10)
+            .ToList();
+        if (top.Count == 0) return Array.Empty<ContentAnalyticsTopItem>();
+
+        var ids = top.Select(r => r.ContentItemId).ToList();
+        var items = await _db.ContentItems.AsNoTracking()
+            .Where(c => ids.Contains(c.Id))
+            .Select(c => new { c.Id, c.Title, c.Type })
+            .ToListAsync(ct);
+        var byId = items.ToDictionary(i => i.Id);
+
+        return top
+            .Where(r => byId.ContainsKey(r.ContentItemId))
+            .Select(r =>
+            {
+                var item = byId[r.ContentItemId];
+                return new ContentAnalyticsTopItem(
+                    item.Id, item.Title, item.Type, ContentTypes.Label(item.Type), r.Count);
+            })
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<ContentAnalyticsBreakdown>> BuildTypeBreakdownAsync(
+        IQueryable<ContentItem> published, List<ReadCountRow> readCounts, CancellationToken ct)
+    {
+        var counts = await published.GroupBy(c => c.Type)
+            .Select(g => new CountRow(g.Key, g.Count()))
+            .ToListAsync(ct);
+        var meta = await LoadReadMetaAsync(readCounts, ct);
+        var readByType = AggregateReads(readCounts, meta, m => m.Type);
+
+        return counts
+            .Select(c => new ContentAnalyticsBreakdown(
+                c.Key,
+                ContentTypes.Label(c.Key),
+                c.Count,
+                readByType.GetValueOrDefault(c.Key).Reads,
+                readByType.GetValueOrDefault(c.Key).Items))
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.Key, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<ContentAnalyticsBreakdown>> BuildAudienceBreakdownAsync(
+        IQueryable<ContentItem> published, List<ReadCountRow> readCounts, CancellationToken ct)
+    {
+        var counts = await published.GroupBy(c => c.AudienceType)
+            .Select(g => new CountRow(g.Key, g.Count()))
+            .ToListAsync(ct);
+        var meta = await LoadReadMetaAsync(readCounts, ct);
+        var readByAudience = AggregateReads(readCounts, meta, m => m.AudienceType);
+
+        return counts
+            .Select(c => new ContentAnalyticsBreakdown(
+                c.Key,
+                ContentAudienceTypes.Label(c.Key),
+                c.Count,
+                readByAudience.GetValueOrDefault(c.Key).Reads,
+                readByAudience.GetValueOrDefault(c.Key).Items))
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.Key, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<ContentAnalyticsBreakdown>> BuildCategoryBreakdownAsync(
+        List<int> publishedIds, List<ReadCountRow> readCounts, CancellationToken ct)
+    {
+        var categoryTags = await _db.ContentTags.AsNoTracking()
+            .Where(t => t.Slug != null && t.Slug.StartsWith(ContentCategoryTags.SlugPrefix))
+            .Select(t => new { t.Id, t.Slug })
+            .ToListAsync(ct);
+        if (categoryTags.Count == 0) return Array.Empty<ContentAnalyticsBreakdown>();
+
+        var tagToCategory = new Dictionary<int, int>();
+        foreach (var tag in categoryTags)
+        {
+            var categoryId = ContentCategoryTags.CategoryId(tag.Slug);
+            if (categoryId.HasValue) tagToCategory[tag.Id] = categoryId.Value;
+        }
+        if (tagToCategory.Count == 0) return Array.Empty<ContentAnalyticsBreakdown>();
+
+        var names = await _db.ContentCategories.AsNoTracking()
+            .Select(c => new { c.Id, c.Name })
+            .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+
+        var tagIds = tagToCategory.Keys.ToList();
+        var links = publishedIds.Count == 0
+            ? new List<CategoryLinkRow>()
+            : await _db.ContentItemTags.AsNoTracking()
+                .Where(t => tagIds.Contains(t.ContentTagId) && publishedIds.Contains(t.ContentItemId))
+                .Select(t => new CategoryLinkRow(t.ContentItemId, t.ContentTagId))
+                .ToListAsync(ct);
+
+        var readByItem = readCounts.ToDictionary(r => r.ContentItemId, r => r.Count);
+        var categories = new Dictionary<int, (int Count, int Reads, HashSet<int> Items)>();
+        var categorizedItems = new HashSet<int>();
+
+        foreach (var link in links)
+        {
+            if (!tagToCategory.TryGetValue(link.ContentTagId, out var categoryId)) continue;
+            categorizedItems.Add(link.ContentItemId);
+
+            var entry = categories.TryGetValue(categoryId, out var current)
+                ? current
+                : (Count: 0, Reads: 0, Items: new HashSet<int>());
+            entry.Count++;
+            if (readByItem.TryGetValue(link.ContentItemId, out var reads))
+            {
+                entry.Reads += reads;
+                entry.Items.Add(link.ContentItemId);
+            }
+            categories[categoryId] = entry;
+        }
+
+        var rows = categories
+            .Select(pair => new ContentAnalyticsBreakdown(
+                pair.Key.ToString(),
+                names.TryGetValue(pair.Key, out var name) ? name : $"فئة #{pair.Key}",
+                pair.Value.Count,
+                pair.Value.Reads,
+                pair.Value.Items.Count))
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.Label, StringComparer.CurrentCulture)
+            .Take(20)
+            .ToList();
+
+        var uncategorizedCount = Math.Max(0, publishedIds.Count - categorizedItems.Count);
+        if (uncategorizedCount > 0)
+        {
+            var uncategorizedReads = readCounts
+                .Where(r => !categorizedItems.Contains(r.ContentItemId))
+                .ToList();
+            rows.Add(new ContentAnalyticsBreakdown(
+                "none",
+                "بدون فئة",
+                uncategorizedCount,
+                uncategorizedReads.Sum(r => r.Count),
+                uncategorizedReads.Count));
+        }
+
+        return rows;
+    }
+
+    private async Task<Dictionary<int, ReadMetaRow>> LoadReadMetaAsync(
+        List<ReadCountRow> readCounts, CancellationToken ct)
+    {
+        if (readCounts.Count == 0) return new Dictionary<int, ReadMetaRow>();
+        var ids = readCounts.Select(r => r.ContentItemId).ToList();
+        var meta = await _db.ContentItems.AsNoTracking()
+            .Where(c => ids.Contains(c.Id))
+            .Select(c => new ReadMetaRow(c.Id, c.Type, c.AudienceType))
+            .ToListAsync(ct);
+        return meta.ToDictionary(m => m.Id);
+    }
+
+    private static Dictionary<string, (int Reads, int Items)> AggregateReads(
+        List<ReadCountRow> readCounts,
+        Dictionary<int, ReadMetaRow> meta,
+        Func<ReadMetaRow, string> keySelector)
+    {
+        var result = new Dictionary<string, (int Reads, int Items)>(StringComparer.Ordinal);
+        foreach (var read in readCounts)
+        {
+            if (!meta.TryGetValue(read.ContentItemId, out var row)) continue;
+            var key = keySelector(row);
+            var current = result.TryGetValue(key, out var value) ? value : (0, 0);
+            result[key] = (current.Item1 + read.Count, current.Item2 + 1);
+        }
+        return result;
+    }
+
+    private sealed record ReadCountRow(int ContentItemId, int Count);
+    private sealed record CountRow(string Key, int Count);
+    private sealed record ReadMetaRow(int Id, string Type, string AudienceType);
+    private sealed record CategoryLinkRow(int ContentItemId, int ContentTagId);
 
     private async Task<List<ContentItem>> LoadUnmirroredPostsAsync(
         DateTime now, string? type, string? search, int limit, CancellationToken ct)
