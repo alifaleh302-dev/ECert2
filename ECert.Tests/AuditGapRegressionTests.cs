@@ -360,7 +360,7 @@ public class AuditGapRegressionTests
         var seed = await Factory.SeedPortalStudentAsync(phone);
         var client = await SignInByPhoneAsync(phone);
 
-        var before = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/portal/profile"));
+        var before = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/portal/profile/contact"));
         Assert.Contains("تغيير الرقم (لديك وصول إلى الرقم الحالي)", before);
         Assert.Contains("id=\"PhoneNew\"", before);
         Assert.Contains("id=\"PhoneAdminNew\"", before);
@@ -380,7 +380,7 @@ public class AuditGapRegressionTests
             return true;
         });
 
-        var after = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/portal/profile"));
+        var after = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/portal/profile/contact"));
         Assert.Contains("طلب تغيير رقم قيد مراجعة الإدارة", after);
         Assert.DoesNotContain("id=\"PhoneAdminNew\"", after);
     }

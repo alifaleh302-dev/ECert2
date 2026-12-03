@@ -170,6 +170,10 @@ body.pt-body {
     transition: border-color .15s ease, box-shadow .15s ease, background .15s ease, transform .15s ease;
 }
 .pt-body a.pt-user { color: var(--pt-ink); }
+.pt-user.is-active {
+    border-color: var(--pt-primary);
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, .15), var(--pt-shadow-soft);
+}
 .pt-user:hover,
 .pt-user:focus-visible {
     color: var(--pt-ink);
@@ -227,6 +231,38 @@ body.pt-body {
 .pt-icon-btn:hover { color: var(--pt-danger); border-color: #e7cdc9; background: #fdf5f4; }
 
 .pt-tabs { display: none; }
+
+/* ---------- Profile section navigation ---------- */
+.pt-profile-nav {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin: 0 0 20px;
+    padding: 0;
+}
+.pt-profile-nav__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 12px 14px;
+    border: 1px solid var(--pt-border);
+    border-radius: var(--pt-radius-sm);
+    background: var(--pt-surface);
+    color: var(--pt-ink-soft);
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: var(--pt-shadow-soft);
+}
+.pt-profile-nav__item:hover { color: var(--pt-primary-strong); border-color: #cfc7b4; background: var(--pt-surface-muted); }
+.pt-profile-nav__item.is-active { background: var(--pt-primary-wash); border-color: var(--pt-primary); color: var(--pt-primary-strong); }
+.pt-profile-nav__item:focus-visible { outline: 3px solid rgba(15, 118, 110, .38); outline-offset: 2px; }
+.pt-profile-nav__icon { font-size: 20px; color: var(--pt-gold); flex: 0 0 auto; }
+.pt-profile-nav__item.is-active .pt-profile-nav__icon { color: var(--pt-primary-strong); }
+.pt-profile-nav__label { flex: 1 1 auto; min-width: 0; }
+.pt-profile-nav__badge { width: 9px; height: 9px; border-radius: 50%; background: var(--pt-gold); flex: 0 0 auto; }
+.pt-profile-nav__chevron { font-size: 13px; color: var(--pt-muted); flex: 0 0 auto; }
+.pt-profile-nav__item.is-active .pt-profile-nav__chevron { color: var(--pt-primary-strong); }
 
 .pt-main {
     max-width: 1120px;
@@ -606,6 +642,9 @@ body.pt-body {
         padding: 8px 14px; border-radius: 999px;
     }
     .pt-tabs a.is-active { background: var(--pt-ink); color: #fff; }
+    .pt-profile-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pt-profile-nav__item { min-height: 44px; padding: 9px 16px; border-radius: 999px; box-shadow: none; }
+    .pt-profile-nav__chevron { display: none; }
     .pt-auth { grid-template-columns: 1.05fr .95fr; }
     .pt-auth__brand { display: flex; flex-direction: column; justify-content: center; padding: 60px 54px; }
     .pt-auth__headline { font-size: 34px; }

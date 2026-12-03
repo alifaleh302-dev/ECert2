@@ -228,8 +228,9 @@ function isCacheablePortalPage(response) {
     }
     if (path && !isPortalPagePath(path)) return false;
 
-    // The profile holds identity and contact details and is explicitly served no-store.
-    if (path === '/portal/profile') return false;
+    // The profile holds identity and contact details and is explicitly served no-store. Exclude
+    // the whole subtree so new profile sections can never be captured by the portal cache.
+    if (path === '/portal/profile' || path.startsWith('/portal/profile/')) return false;
 
     return true;
 }

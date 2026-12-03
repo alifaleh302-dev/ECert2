@@ -1,0 +1,108 @@
+@model PortalProfile
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "الأمان";
+    var passwordOtp = ViewData["PasswordOtp"] as PortalPasswordOtpViewModel ?? new PortalPasswordOtpViewModel();
+    var notice = TempData["portal_profile_notice"] as string;
+    var profileError = TempData["portal_profile_error"] as string;
+}
+
+<div class="pt-page-head">
+    <h1>الأمان</h1>
+    <p>تغيير كلمة المرور وإدارة جلسة الدخول.</p>
+</div>
+
+@await Html.PartialAsync("_ProfileNav", Model)
+
+@if (!string.IsNullOrWhiteSpace(notice))
+{
+    <div class="pt-alert is-success"><i class="bi bi-check-circle"></i><span>@notice</span></div>
+}
+@if (!string.IsNullOrWhiteSpace(profileError))
+{
+    <div class="pt-alert is-error"><i class="bi bi-exclamation-circle"></i><span>@profileError</span></div>
+}
+
+<div class="pt-card">
+    <h2 class="pt-card__title mb-3"><i class="bi bi-shield-lock"></i> كلمة المرور</h2>
+    <p class="pt-row__sub mb-3">لتغيير كلمة المرور نرسل رمز تحقق إلى بريدك الإلكتروني أو رقم واتساب المسجّل.</p>
+
+    @if (string.IsNullOrWhiteSpace(passwordOtp.Token))
+    {
+        <form asp-action="RequestPasswordOtp" method="post" data-requires-network>
+            <button type="submit" class="pt-btn is-primary">
+                <i class="bi bi-send"></i> إرسال رمز تغيير كلمة المرور
+            </button>
+        </form>
+    }
+    else
+    {
+        <div class="pt-alert is-info mb-3">
+            <i class="bi bi-info-circle"></i>
+            <span>
+                أرسلنا رمزًا إلى <strong dir="ltr">@passwordOtp.MaskedDestination</strong>
+                @if (!string.IsNullOrWhiteSpace(passwordOtp.ChannelLabel))
+                {
+                    <text>عبر @passwordOtp.ChannelLabel</text>
+                }.
+            </span>
+        </div>
+
+        <form asp-action="ChangePassword" method="post" data-requires-network novalidate>
+            <input type="hidden" name="Token" value="@passwordOtp.Token" />
+
+            <div asp-validation-summary="ModelOnly" class="pt-alert is-error"></div>
+
+            <div class="pt-two-col">
+                <div class="pt-field">
+                    <label for="CurrentPassword">كلمة المرور الحالية</label>
+                    <input id="CurrentPassword" name="CurrentPassword" type="password" class="pt-input is-ltr"
+                           autocomplete="current-password" required />
+                </div>
+                <div class="pt-field">
+                    <label for="Code">رمز التحقق</label>
+                    <input id="Code" name="Code" type="text" class="pt-input is-code" inputmode="numeric"
+                           maxlength="6" autocomplete="one-time-code" placeholder="______" required />
+                </div>
+            </div>
+
+            <div class="pt-two-col">
+                <div class="pt-field">
+                    <label for="NewPassword">كلمة المرور الجديدة</label>
+                    <input id="NewPassword" name="NewPassword" type="password" class="pt-input is-ltr"
+                           autocomplete="new-password" required />
+                </div>
+                <div class="pt-field">
+                    <label for="ConfirmPassword">تأكيد كلمة المرور</label>
+                    <input id="ConfirmPassword" name="ConfirmPassword" type="password" class="pt-input is-ltr"
+                           autocomplete="new-password" required />
+                </div>
+            </div>
+
+            <button type="submit" class="pt-btn is-primary">
+                <i class="bi bi-check2-circle"></i> تغيير كلمة المرور
+            </button>
+        </form>
+
+        <form asp-action="RequestPasswordOtp" method="post" data-requires-network class="mt-2">
+            <button type="submit" class="pt-btn is-ghost">
+                <i class="bi bi-arrow-repeat"></i> إرسال رمز جديد
+            </button>
+        </form>
+    }
+</div>
+
+<div class="pt-card pt-session mt-3" aria-labelledby="ptSessionTitle">
+    <h2 id="ptSessionTitle" class="pt-card__title mb-2"><i class="bi bi-box-arrow-left"></i> إدارة الجلسة</h2>
+    <p class="pt-session__lead">إنهاء الجلسة الحالية على هذا الجهاز. ستحتاج إلى تسجيل الدخول من جديد برقم الواتساب أو بريدك الإلكتروني للوصول إلى البوابة.</p>
+    <p class="pt-session__warning">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+        <span>تنبيه: تسجيل الخروج لا يحذف بياناتك أو شهاداتك، لكنه يوقف الوصول حتى تسجيل الدخول مرة أخرى.</span>
+    </p>
+    <form asp-controller="StudentAuth" asp-action="Logout" method="post" data-portal-logout class="pt-session__form">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="pt-btn is-danger is-block">
+            <i class="bi bi-box-arrow-left" aria-hidden="true"></i> تسجيل الخروج
+        </button>
+    </form>
+</div>

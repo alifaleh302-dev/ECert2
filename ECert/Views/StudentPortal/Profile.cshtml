@@ -2,10 +2,7 @@
 @{
     Layout = "_PortalLayout";
     ViewData["Title"] = "ملفي";
-    var passwordOtp = ViewData["PasswordOtp"] as PortalPasswordOtpViewModel ?? new PortalPasswordOtpViewModel();
     var profileEdit = ViewData["ProfileEditModel"] as PortalProfileEditViewModel ?? new PortalProfileEditViewModel();
-    var emailVerification = ViewData["EmailVerification"] as PortalEmailVerificationViewModel ?? new PortalEmailVerificationViewModel();
-    var phoneChange = ViewData["PhoneChange"] as PortalPhoneChangeViewModel ?? new PortalPhoneChangeViewModel();
     var notice = TempData["portal_profile_notice"] as string;
     var profileError = TempData["portal_profile_error"] as string;
 
@@ -20,6 +17,8 @@
     <p>بياناتك الأساسية ووسيلة الدخول إلى البوابة.</p>
 </div>
 
+@await Html.PartialAsync("_ProfileNav", Model)
+
 @if (!string.IsNullOrWhiteSpace(notice))
 {
     <div class="pt-alert is-success"><i class="bi bi-check-circle"></i><span>@notice</span></div>
@@ -29,117 +28,41 @@
     <div class="pt-alert is-error"><i class="bi bi-exclamation-circle"></i><span>@profileError</span></div>
 }
 
-<div class="pt-two-col">
-    <div class="pt-card">
-        <h2 class="pt-card__title mb-3"><i class="bi bi-person-vcard"></i> البيانات الشخصية</h2>
-        <div class="pt-row">
-            <p class="pt-row__title">الاسم</p>
-            <span class="pt-row__sub">@Model.FullName</span>
-        </div>
-        <div class="pt-row">
-            <p class="pt-row__title">رقم الطالب</p>
-            <span class="pt-row__sub" dir="ltr">@Model.StudentNumber</span>
-        </div>
-        <div class="pt-row">
-            <p class="pt-row__title">رقم الواتساب</p>
-            <span class="pt-row__sub" dir="ltr">@Model.Phone</span>
-        </div>
-        <div class="pt-row">
-            <p class="pt-row__title">البريد الإلكتروني</p>
-            <span class="pt-row__sub" dir="ltr">@(string.IsNullOrWhiteSpace(Model.Email) ? "غير مضاف" : Model.Email)</span>
-        </div>
-        @if (!string.IsNullOrWhiteSpace(Model.University))
-        {
-            <div class="pt-row">
-                <p class="pt-row__title">الجامعة</p>
-                <span class="pt-row__sub">@Model.University</span>
-            </div>
-        }
-        @if (!string.IsNullOrWhiteSpace(Model.Specialization))
-        {
-            <div class="pt-row">
-                <p class="pt-row__title">التخصص</p>
-                <span class="pt-row__sub">@Model.Specialization</span>
-            </div>
-        }
-        <div class="pt-row">
-            <p class="pt-row__title">تاريخ الانضمام</p>
-            <span class="pt-row__sub">@Model.JoinedAt.ToString("dd/MM/yyyy")</span>
-        </div>
+<div class="pt-card">
+    <h2 class="pt-card__title mb-3"><i class="bi bi-person-vcard"></i> البيانات الشخصية</h2>
+    <div class="pt-row">
+        <p class="pt-row__title">الاسم</p>
+        <span class="pt-row__sub">@Model.FullName</span>
     </div>
-
-    <div class="pt-card">
-        <h2 class="pt-card__title mb-3"><i class="bi bi-envelope-at"></i> بريد الدخول</h2>
-
-        @if (emailVerification.IsVerified)
-        {
-            <div class="pt-alert is-success">
-                <i class="bi bi-patch-check"></i>
-                <span>
-                    <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-patch-check"></i> موثّق</span>
-                    البريد الإلكتروني: <strong dir="ltr">@Model.Email</strong>
-                </span>
-            </div>
-            <p class="pt-hint mb-0">يمكنك تسجيل الدخول بهذا البريد أو برقم الواتساب.</p>
-        }
-        else if (!string.IsNullOrWhiteSpace(emailVerification.Token))
-        {
-            <div class="pt-alert is-info">
-                <i class="bi bi-info-circle"></i>
-                <span>
-                    أرسلنا رمز تحقق إلى <strong dir="ltr">@emailVerification.MaskedDestination</strong>
-                    @if (!string.IsNullOrWhiteSpace(emailVerification.ChannelLabel))
-                    {
-                        <text>عبر @emailVerification.ChannelLabel</text>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(emailVerification.PendingEmail))
-                    {
-                        <text> لتأكيد البريد <strong dir="ltr">@emailVerification.PendingEmail</strong></text>
-                    }.
-                </span>
-            </div>
-
-            <form asp-action="VerifyEmailOtp" method="post" data-requires-network novalidate>
-                <input type="hidden" name="Token" value="@emailVerification.Token" />
-
-                <div class="pt-field">
-                    <label for="EmailCode">رمز التحقق</label>
-                    <input id="EmailCode" name="Code" type="text" class="pt-input is-code" inputmode="numeric"
-                           maxlength="6" autocomplete="one-time-code" placeholder="______" required />
-                    @Html.ValidationMessage("Code", "", new { @class = "pt-hint" })
-                </div>
-
-                <button type="submit" class="pt-btn is-primary is-block">
-                    <i class="bi bi-check2-circle"></i> تأكيد البريد
-                </button>
-            </form>
-
-            <form asp-action="RequestEmailOtp" method="post" data-requires-network class="mt-2">
-                <input type="hidden" name="Email" value="@emailVerification.PendingEmail" />
-                <button type="submit" class="pt-btn is-ghost">
-                    <i class="bi bi-arrow-repeat"></i> إرسال رمز جديد
-                </button>
-            </form>
-        }
-        else
-        {
-            <p class="pt-lead pt-row__sub mb-3">أضف بريدًا إلكترونيًا لتستطيع تسجيل الدخول به بدلًا من واتساب أو بالإضافة إليه.</p>
-
-            <form asp-action="RequestEmailOtp" method="post" data-requires-network novalidate>
-                <div class="pt-field">
-                    <label for="Email">البريد الإلكتروني</label>
-                    <input id="Email" name="Email" type="email" class="pt-input is-ltr"
-                           value="@Model.Email" placeholder="name@example.com" maxlength="150" required />
-                    @Html.ValidationMessage("Email", "", new { @class = "pt-hint" })
-                </div>
-
-                <p class="pt-hint">سنرسل رمزًا من 6 أرقام إلى هذا البريد، ولن يُحفظ البريد قبل التحقق منه.</p>
-
-                <button type="submit" class="pt-btn is-primary is-block">
-                    <i class="bi bi-send"></i> إرسال رمز التحقق
-                </button>
-            </form>
-        }
+    <div class="pt-row">
+        <p class="pt-row__title">رقم الطالب</p>
+        <span class="pt-row__sub" dir="ltr">@Model.StudentNumber</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">رقم الواتساب</p>
+        <span class="pt-row__sub" dir="ltr">@Model.Phone</span>
+    </div>
+    <div class="pt-row">
+        <p class="pt-row__title">البريد الإلكتروني</p>
+        <span class="pt-row__sub" dir="ltr">@(string.IsNullOrWhiteSpace(Model.Email) ? "غير مضاف" : Model.Email)</span>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.University))
+    {
+        <div class="pt-row">
+            <p class="pt-row__title">الجامعة</p>
+            <span class="pt-row__sub">@Model.University</span>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Specialization))
+    {
+        <div class="pt-row">
+            <p class="pt-row__title">التخصص</p>
+            <span class="pt-row__sub">@Model.Specialization</span>
+        </div>
+    }
+    <div class="pt-row">
+        <p class="pt-row__title">تاريخ الانضمام</p>
+        <span class="pt-row__sub">@Model.JoinedAt.ToString("dd/MM/yyyy")</span>
     </div>
 </div>
 
@@ -243,182 +166,6 @@
 
         <button type="submit" class="pt-btn is-primary">
             <i class="bi bi-check2"></i> حفظ البيانات
-        </button>
-    </form>
-</div>
-
-<div class="pt-card mt-3">
-    <h2 class="pt-card__title mb-3"><i class="bi bi-phone"></i> رقم الواتساب</h2>
-
-    <div class="pt-row">
-        <p class="pt-row__title">الرقم الحالي</p>
-        <span class="pt-row__sub" dir="ltr">@Model.Phone</span>
-    </div>
-
-    <div class="pt-alert is-info mt-3">
-        <i class="bi bi-exclamation-triangle"></i>
-        <span>تغيير رقم الواتساب يؤثر على فواتيرك وشهاداتك وروابط التحقق المرتبطة بك. يُحفظ الرقم الجديد بعد التحقق منه.</span>
-    </div>
-
-    @if (phoneChange.HasPendingAdminRequest)
-    {
-        <div class="pt-alert is-info">
-            <i class="bi bi-hourglass-split"></i>
-            <span>لديك طلب تغيير رقم قيد مراجعة الإدارة، وسيُطبّق بعد الموافقة عليه.</span>
-        </div>
-    }
-
-    @if (!string.IsNullOrWhiteSpace(phoneChange.Token))
-    {
-        <div class="pt-alert is-info">
-            <i class="bi bi-info-circle"></i>
-            <span>
-                أرسلنا رمز تحقق إلى <strong dir="ltr">@phoneChange.MaskedDestination</strong>
-                @if (!string.IsNullOrWhiteSpace(phoneChange.ChannelLabel))
-                {
-                    <text>عبر @phoneChange.ChannelLabel</text>
-                }.
-            </span>
-        </div>
-
-        <form asp-action="VerifyPhoneOtp" method="post" data-requires-network novalidate>
-            <input type="hidden" name="Token" value="@phoneChange.Token" />
-
-            <div class="pt-field">
-                <label for="PhoneVerifyCode">رمز التحقق</label>
-                <input id="PhoneVerifyCode" name="Code" type="text" class="pt-input is-code" inputmode="numeric"
-                       maxlength="6" autocomplete="one-time-code" placeholder="______" required />
-                @Html.ValidationMessage("Code", "", new { @class = "pt-hint" })
-            </div>
-
-            <button type="submit" class="pt-btn is-primary">
-                <i class="bi bi-check2-circle"></i> تأكيد الرقم الجديد
-            </button>
-        </form>
-    }
-    else
-    {
-        <form asp-action="RequestPhoneOtp" method="post" data-requires-network novalidate>
-            <div class="pt-field">
-                <label for="PhoneNew">تغيير الرقم (لديك وصول إلى الرقم الحالي)</label>
-                <input id="PhoneNew" name="NewPhone" type="tel" class="pt-input is-ltr"
-                       placeholder="+9677xxxxxxxx" maxlength="30" required />
-                @Html.ValidationMessage("NewPhone", "", new { @class = "pt-hint" })
-            </div>
-
-            <p class="pt-hint">سنرسل رمز التحقق إلى رقمك الحالي لتأكيد أنك مالك الحساب.</p>
-
-            <button type="submit" class="pt-btn is-primary">
-                <i class="bi bi-send"></i> إرسال رمز التحقق
-            </button>
-        </form>
-    }
-
-    @if (!phoneChange.HasPendingAdminRequest)
-    {
-        <hr class="my-3" />
-
-        <details class="pt-lost-access">
-            <summary class="pt-row__title" style="cursor: pointer;">
-                <i class="bi bi-shield-exclamation"></i> فقدت الوصول إلى رقمك الحالي؟
-            </summary>
-            <p class="pt-hint mb-3 mt-2">أدخل رقمك الجديد وسيراجع فريق الإدارة الطلب. تُثبت الموافقة بعد التحقق من هويتك.</p>
-
-            <form asp-action="RequestPhoneAdminApproval" method="post" data-requires-network novalidate>
-                <div class="pt-field">
-                    <label for="PhoneAdminNew">رقم الواتساب الجديد (طلب موافقة الإدارة)</label>
-                    <input id="PhoneAdminNew" name="NewPhone" type="tel" class="pt-input is-ltr"
-                           placeholder="+9677xxxxxxxx" maxlength="30" required />
-                </div>
-
-                <button type="submit" class="pt-btn is-gold">
-                    <i class="bi bi-shield-exclamation"></i> إرسال طلب إلى الإدارة
-                </button>
-            </form>
-        </details>
-    }
-</div>
-
-<div class="pt-card mt-3">
-    <h2 class="pt-card__title mb-3"><i class="bi bi-shield-lock"></i> كلمة المرور</h2>
-    <p class="pt-row__sub mb-3">لتغيير كلمة المرور نرسل رمز تحقق إلى بريدك الإلكتروني أو رقم واتساب المسجّل.</p>
-
-    @if (string.IsNullOrWhiteSpace(passwordOtp.Token))
-    {
-        <form asp-action="RequestPasswordOtp" method="post" data-requires-network>
-            <button type="submit" class="pt-btn is-primary">
-                <i class="bi bi-send"></i> إرسال رمز تغيير كلمة المرور
-            </button>
-        </form>
-    }
-    else
-    {
-        <div class="pt-alert is-info mb-3">
-            <i class="bi bi-info-circle"></i>
-            <span>
-                أرسلنا رمزًا إلى <strong dir="ltr">@passwordOtp.MaskedDestination</strong>
-                @if (!string.IsNullOrWhiteSpace(passwordOtp.ChannelLabel))
-                {
-                    <text>عبر @passwordOtp.ChannelLabel</text>
-                }.
-            </span>
-        </div>
-
-        <form asp-action="ChangePassword" method="post" data-requires-network novalidate>
-            <input type="hidden" name="Token" value="@passwordOtp.Token" />
-
-            <div asp-validation-summary="ModelOnly" class="pt-alert is-error"></div>
-
-            <div class="pt-two-col">
-                <div class="pt-field">
-                    <label for="CurrentPassword">كلمة المرور الحالية</label>
-                    <input id="CurrentPassword" name="CurrentPassword" type="password" class="pt-input is-ltr"
-                           autocomplete="current-password" required />
-                </div>
-                <div class="pt-field">
-                    <label for="Code">رمز التحقق</label>
-                    <input id="Code" name="Code" type="text" class="pt-input is-code" inputmode="numeric"
-                           maxlength="6" autocomplete="one-time-code" placeholder="______" required />
-                </div>
-            </div>
-
-            <div class="pt-two-col">
-                <div class="pt-field">
-                    <label for="NewPassword">كلمة المرور الجديدة</label>
-                    <input id="NewPassword" name="NewPassword" type="password" class="pt-input is-ltr"
-                           autocomplete="new-password" required />
-                </div>
-                <div class="pt-field">
-                    <label for="ConfirmPassword">تأكيد كلمة المرور</label>
-                    <input id="ConfirmPassword" name="ConfirmPassword" type="password" class="pt-input is-ltr"
-                           autocomplete="new-password" required />
-                </div>
-            </div>
-
-            <button type="submit" class="pt-btn is-primary">
-                <i class="bi bi-check2-circle"></i> تغيير كلمة المرور
-            </button>
-        </form>
-
-        <form asp-action="RequestPasswordOtp" method="post" data-requires-network class="mt-2">
-            <button type="submit" class="pt-btn is-ghost">
-                <i class="bi bi-arrow-repeat"></i> إرسال رمز جديد
-            </button>
-        </form>
-    }
-</div>
-
-<div class="pt-card pt-session mt-3" aria-labelledby="ptSessionTitle">
-    <h2 id="ptSessionTitle" class="pt-card__title mb-2"><i class="bi bi-box-arrow-left"></i> إدارة الجلسة</h2>
-    <p class="pt-session__lead">إنهاء الجلسة الحالية على هذا الجهاز. ستحتاج إلى تسجيل الدخول من جديد برقم الواتساب أو بريدك الإلكتروني للوصول إلى البوابة.</p>
-    <p class="pt-session__warning">
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-        <span>تنبيه: تسجيل الخروج لا يحذف بياناتك أو شهاداتك، لكنه يوقف الوصول حتى تسجيل الدخول مرة أخرى.</span>
-    </p>
-    <form asp-controller="StudentAuth" asp-action="Logout" method="post" data-portal-logout class="pt-session__form">
-        @Html.AntiForgeryToken()
-        <button type="submit" class="pt-btn is-danger is-block">
-            <i class="bi bi-box-arrow-left" aria-hidden="true"></i> تسجيل الخروج
         </button>
     </form>
 </div>

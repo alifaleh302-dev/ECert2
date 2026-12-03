@@ -271,7 +271,7 @@ public class StudentPortalOfflineTests
         await Factory.SeedPortalStudentAsync(phone);
 
         var client = await SignInAsync(phone);
-        var response = await client.GetAsync("/portal/profile");
+        var response = await client.GetAsync("/portal/profile/security");
         Assert.True(response.Headers.CacheControl?.NoStore);
         var html = Decode(await response.Content.ReadAsStringAsync());
 

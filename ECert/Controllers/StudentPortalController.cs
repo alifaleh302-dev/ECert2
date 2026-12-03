@@ -154,15 +154,25 @@ public class StudentPortalController : Controller
     }
 
     [HttpGet("profile")]
-    public async Task<IActionResult> Profile(CancellationToken ct)
+    public async Task<IActionResult> Profile(CancellationToken ct) =>
+        await LoadProfileSectionAsync(ct);
+
+    [HttpGet("profile/contact")]
+    public async Task<IActionResult> ProfileContact(CancellationToken ct) =>
+        await LoadProfileSectionAsync(ct);
+
+    [HttpGet("profile/security")]
+    public async Task<IActionResult> ProfileSecurity(CancellationToken ct) =>
+        await LoadProfileSectionAsync(ct);
+
+    private async Task<IActionResult> LoadProfileSectionAsync(CancellationToken ct)
     {
         var studentId = User.StudentId();
         if (studentId is null) return await SignOutAndRedirectAsync();
 
         // The profile contains the most sensitive identity fields; never persist it in an HTTP or
         // service-worker cache. Offline users are routed back to the cached portal home instead.
-        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-        Response.Headers.Pragma = "no-cache";
+        SetProfileNoStoreHeaders();
 
         var student = await _auth.FindByIdAsync(studentId.Value, ct);
         var profile = await _portal.GetProfileAsync(studentId.Value, ct);
@@ -170,6 +180,12 @@ public class StudentPortalController : Controller
 
         await BuildProfileViewDataAsync(student, profile, ct: ct);
         return View(profile);
+    }
+
+    private void SetProfileNoStoreHeaders()
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
     }
 
     [HttpPost("profile")]
@@ -372,7 +388,7 @@ public class StudentPortalController : Controller
         if (!request.Ok || request.Token is null)
         {
             TempData["portal_profile_error"] = request.Error ?? "تعذر إرسال الرمز الآن.";
-            return RedirectToAction(nameof(Profile));
+            return RedirectToAction(nameof(ProfileSecurity));
         }
 
         TempData[PasswordOtpTokenKey] = request.Token;
@@ -381,7 +397,7 @@ public class StudentPortalController : Controller
             ? "البريد الإلكتروني"
             : "واتساب";
         TempData["portal_profile_notice"] = "أرسلنا رمز تحقق لتغيير كلمة المرور.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileSecurity));
     }
 
     [HttpPost("profile/password")]
@@ -419,7 +435,7 @@ public class StudentPortalController : Controller
         if (!ModelState.IsValid)
         {
             await BuildProfileViewDataAsync(student, profile, passwordModel: model, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileSecurity), profile);
         }
 
         await _auth.SetPasswordAsync(student, model.NewPassword, ct);
@@ -442,7 +458,7 @@ public class StudentPortalController : Controller
         TempData.Remove(PasswordOtpMaskKey);
         TempData.Remove(PasswordOtpChannelKey);
         TempData["portal_profile_notice"] = "تم تغيير كلمة المرور بنجاح.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileSecurity));
     }
 
     [HttpPost("profile/email/request-otp")]
@@ -460,7 +476,7 @@ public class StudentPortalController : Controller
         if (!ModelState.IsValid)
         {
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var normalized = StudentDirectoryService.NormalizeEmail(model.Email);
@@ -468,14 +484,14 @@ public class StudentPortalController : Controller
         {
             ModelState.AddModelError(nameof(model.Email), "صيغة البريد الإلكتروني غير صحيحة.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         if (!await _portal.IsEmailAvailableAsync(studentId.Value, normalized, ct))
         {
             ModelState.AddModelError(nameof(model.Email), "هذا البريد مستخدم لحساب طالب آخر.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var request = await _login.RequestForStudentAsync(
@@ -486,7 +502,7 @@ public class StudentPortalController : Controller
         if (!request.Ok || request.Token is null)
         {
             TempData["portal_profile_error"] = request.Error ?? "تعذر إرسال الرمز الآن.";
-            return RedirectToAction(nameof(Profile));
+            return RedirectToAction(nameof(ProfileContact));
         }
 
         TempData[EmailOtpTokenKey] = request.Token;
@@ -498,7 +514,7 @@ public class StudentPortalController : Controller
             profile.Email, normalized, ClientAddressResolver.Resolve(HttpContext));
 
         TempData["portal_profile_notice"] = "أرسلنا رمز تحقق إلى البريد الجديد.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileContact));
     }
 
     [HttpPost("profile/email/verify")]
@@ -518,14 +534,14 @@ public class StudentPortalController : Controller
         if (!ModelState.IsValid)
         {
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         if (string.IsNullOrWhiteSpace(pendingEmail))
         {
             ModelState.AddModelError(nameof(model.Code), "اطلب رمز التحقق للبريد الجديد أولًا.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var described = await _otp.DescribeAsync(model.Token, ct);
@@ -537,7 +553,7 @@ public class StudentPortalController : Controller
         {
             ModelState.AddModelError(nameof(model.Code), "رمز التحقق غير صالح أو لا يخص هذا البريد.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var verification = await _login.VerifyAsync(model.Token, model.Code, ct);
@@ -549,7 +565,7 @@ public class StudentPortalController : Controller
             ModelState.AddModelError(nameof(model.Code),
                 verification.Error ?? "رمز التحقق غير صالح للبريد الجديد.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var error = await _portal.ConfirmEmailAsync(studentId.Value, pendingEmail, ct);
@@ -557,7 +573,7 @@ public class StudentPortalController : Controller
         {
             ModelState.AddModelError(nameof(model.Code), error);
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         await _audit.LogAsync($"student:{studentId.Value}", "ConfirmEmailChange", "Student", studentId.Value,
@@ -570,7 +586,7 @@ public class StudentPortalController : Controller
         TempData.Remove(EmailOtpChannelKey);
         TempData.Remove(EmailPendingKey);
         TempData["portal_profile_notice"] = "تم تأكيد البريد الإلكتروني الجديد.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileContact));
     }
 
     [HttpPost("profile/phone/request-otp")]
@@ -588,7 +604,7 @@ public class StudentPortalController : Controller
         if (!ModelState.IsValid)
         {
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var normalized = PhoneNumbers.Normalize(model.NewPhone);
@@ -596,14 +612,14 @@ public class StudentPortalController : Controller
         {
             ModelState.AddModelError(nameof(model.NewPhone), "رقم الواتساب غير صالح.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         if (!await _portal.IsPhoneAvailableAsync(studentId.Value, normalized, ct))
         {
             ModelState.AddModelError(nameof(model.NewPhone), "هذا الرقم مستخدم لحساب طالب آخر.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         // The code goes to the current number, so only its holder can move it to a new one.
@@ -615,7 +631,7 @@ public class StudentPortalController : Controller
         if (!request.Ok || request.Token is null)
         {
             TempData["portal_profile_error"] = request.Error ?? "تعذر إرسال الرمز الآن.";
-            return RedirectToAction(nameof(Profile));
+            return RedirectToAction(nameof(ProfileContact));
         }
 
         TempData[PhoneOtpTokenKey] = request.Token;
@@ -627,7 +643,7 @@ public class StudentPortalController : Controller
             student.Phone, normalized, ClientAddressResolver.Resolve(HttpContext));
 
         TempData["portal_profile_notice"] = "أرسلنا رمز تحقق إلى رقمك الحالي لتأكيد الرقم الجديد.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileContact));
     }
 
     [HttpPost("profile/phone/verify")]
@@ -647,14 +663,14 @@ public class StudentPortalController : Controller
         if (!ModelState.IsValid)
         {
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         if (string.IsNullOrWhiteSpace(pendingPhone))
         {
             ModelState.AddModelError(nameof(model.Code), "اطلب رمز التحقق لتغيير الرقم أولًا.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var described = await _otp.DescribeAsync(model.Token, ct);
@@ -666,7 +682,7 @@ public class StudentPortalController : Controller
         {
             ModelState.AddModelError(nameof(model.Code), "رمز التحقق غير صالح أو لا يخص رقمك الحالي.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var verification = await _login.VerifyAsync(model.Token, model.Code, ct);
@@ -678,7 +694,7 @@ public class StudentPortalController : Controller
             ModelState.AddModelError(nameof(model.Code),
                 verification.Error ?? "رمز التحقق غير صالح لتغيير الرقم.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var error = await _portal.UpdatePhoneAsync(studentId.Value, pendingPhone, ct);
@@ -686,7 +702,7 @@ public class StudentPortalController : Controller
         {
             ModelState.AddModelError(nameof(model.Code), error);
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         await _audit.LogAsync($"student:{studentId.Value}", "ConfirmPhoneChange", "Student", studentId.Value,
@@ -699,7 +715,7 @@ public class StudentPortalController : Controller
         TempData.Remove(PhoneOtpChannelKey);
         TempData.Remove(PhonePendingKey);
         TempData["portal_profile_notice"] = "تم تحديث رقم الواتساب.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileContact));
     }
 
     [HttpPost("profile/phone/request-admin")]
@@ -719,7 +735,7 @@ public class StudentPortalController : Controller
         {
             TempData["portal_profile_error"] = "تحقق من رقم الواتساب الجديد.";
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var normalized = PhoneNumbers.Normalize(model.NewPhone);
@@ -728,7 +744,7 @@ public class StudentPortalController : Controller
             TempData["portal_profile_error"] = "رقم الواتساب غير صالح.";
             ModelState.AddModelError(nameof(model.NewPhone), "رقم الواتساب غير صالح.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         if (!await _portal.IsPhoneAvailableAsync(studentId.Value, normalized, ct))
@@ -736,7 +752,7 @@ public class StudentPortalController : Controller
             TempData["portal_profile_error"] = "هذا الرقم مستخدم لحساب طالب آخر.";
             ModelState.AddModelError(nameof(model.NewPhone), "هذا الرقم مستخدم لحساب طالب آخر.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         var pending = await _db.StudentProfileChangeRequests.AnyAsync(r =>
@@ -749,7 +765,7 @@ public class StudentPortalController : Controller
             ModelState.AddModelError(nameof(model.NewPhone),
                 "لديك طلب تغيير رقم قيد المراجعة بالفعل.");
             await BuildProfileViewDataAsync(student, profile, ct: ct);
-            return View(nameof(Profile), profile);
+            return View(nameof(ProfileContact), profile);
         }
 
         _db.StudentProfileChangeRequests.Add(new StudentProfileChangeRequest
@@ -765,7 +781,7 @@ public class StudentPortalController : Controller
             studentId.Value, student.Phone, normalized, ClientAddressResolver.Resolve(HttpContext));
 
         TempData["portal_profile_notice"] = "أرسلنا طلبك إلى الإدارة لتغيير رقم الواتساب.";
-        return RedirectToAction(nameof(Profile));
+        return RedirectToAction(nameof(ProfileContact));
     }
 
     private async Task<PortalProfileEditViewModel> BuildProfileViewDataAsync(
