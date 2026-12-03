@@ -112,8 +112,6 @@ public static class Sections
         new("Reports", "/Reports/CourseRevenue", new[] { ViewReports }),
         new("SecuritySettings", "/SecuritySettings", new[] { ManageSecuritySettings }, SuperAdminOnly: true),
         new("CertificateExportSettings", "/CertificateExportSettings", new[] { ManageCertificateExportSettings }, SuperAdminOnly: true),
-        new("PostsManage", "/PostsManage", new[] { ManagePosts }),
-        new("NewsManage", "/NewsManage", new[] { ManageNews }),
         new("HomepageManage", "/HomepageManage", new[] { ManageHomepage }),
         new("Content", "/Content", new[] { ManageContent, ViewContent }),
         new("Notifications", "/NotificationsAdmin", new[] { ManageNotifications, ViewNotifications }),

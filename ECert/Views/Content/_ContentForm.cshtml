@@ -1,0 +1,218 @@
+@model ECert.Models.ViewModels.ContentEditViewModel
+@using ECert.Models
+@{
+    var isEdit = Model.Id > 0;
+    var formAction = isEdit ? "Edit" : "Create";
+    var isDraft = string.IsNullOrWhiteSpace(Model.Status) || Model.Status == ContentStatuses.Draft;
+}
+
+<form asp-action="@formAction" asp-route-id="@(isEdit ? Model.Id : (int?)null)" method="post" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+
+    <section class="a-form__section">
+        <h3 class="a-form__section-title"><i class="bi bi-info-circle"></i> البيانات الأساسية</h3>
+        <p class="a-form__section-desc">حدّد نوع المحتوى وعنوانه ونصه. يظهر الملخص في القوائم والبطاقات.</p>
+        <div class="a-form__grid a-form__grid--2">
+            <div class="a-field">
+                <label asp-for="Type" class="a-label a-label--required"></label>
+                <select asp-for="Type" class="form-select">
+                    @foreach (var type in ContentTypes.Values)
+                    {
+                        <option value="@type">@ContentTypes.Label(type)</option>
+                    }
+                </select>
+                <span asp-validation-for="Type" class="a-error"></span>
+            </div>
+            <div class="a-field">
+                <label asp-for="Slug" class="a-label"></label>
+                <input asp-for="Slug" class="form-control" dir="ltr" placeholder="news-example" />
+                <span class="a-hint">رابط لاتيني مختصر للتفاصيل العامة. يُولَّد تلقائياً عند تركه فارغاً.</span>
+                <span asp-validation-for="Slug" class="a-error"></span>
+            </div>
+            <div class="a-field a-field--full">
+                <label asp-for="Title" class="a-label a-label--required"></label>
+                <input asp-for="Title" class="form-control" />
+                <span asp-validation-for="Title" class="a-error"></span>
+            </div>
+            <div class="a-field a-field--full">
+                <label asp-for="Summary" class="a-label"></label>
+                <textarea asp-for="Summary" class="form-control" rows="2" placeholder="ملخص قصير يظهر في القوائم والبوابة"></textarea>
+                <span asp-validation-for="Summary" class="a-error"></span>
+            </div>
+            <div class="a-field a-field--full">
+                <label asp-for="Body" class="a-label a-label--required"></label>
+                <textarea asp-for="Body" class="form-control" rows="10"></textarea>
+                <span asp-validation-for="Body" class="a-error"></span>
+            </div>
+        </div>
+    </section>
+
+    <section class="a-form__section">
+        <h3 class="a-form__section-title"><i class="bi bi-image"></i> صورة الغلاف</h3>
+        <p class="a-form__section-desc">صورة اختيارية بصيغة JPG أو PNG أو WEBP أو GIF بحد أقصى 5 ميجابايت.</p>
+        <div class="a-form__grid a-form__grid--2">
+            <div class="a-field">
+                <label asp-for="CoverImageUrl" class="a-label"></label>
+                <input asp-for="CoverImageUrl" class="form-control" dir="ltr" placeholder="/uploads/content/..." />
+                <span asp-validation-for="CoverImageUrl" class="a-error"></span>
+            </div>
+            <div class="a-field">
+                <label class="a-label" for="coverFile">رفع صورة</label>
+                <input id="coverFile" type="file" name="cover" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif" />
+                @if (!string.IsNullOrWhiteSpace(Model.CoverImageUrl))
+                {
+                    <img src="@Model.CoverImageUrl" alt="صورة الغلاف الحالية" class="img-thumbnail mt-2" style="max-height:120px;" />
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="a-form__section">
+        <h3 class="a-form__section-title"><i class="bi bi-tags"></i> التصنيف والوسوم</h3>
+        <p class="a-form__section-desc">الفئة تجميع إداري، والوسوم كلمات مفتاحية حرة.</p>
+        <div class="a-form__grid a-form__grid--2">
+            <div class="a-field">
+                <label asp-for="CategoryId" class="a-label"></label>
+                <select asp-for="CategoryId" class="form-select">
+                    <option value="">بدون فئة</option>
+                    @foreach (var category in Model.CategoryOptions)
+                    {
+                        <option value="@category.Id">@category.Label</option>
+                    }
+                </select>
+                <span asp-validation-for="CategoryId" class="a-error"></span>
+            </div>
+            <div class="a-field">
+                <label asp-for="NewTags" class="a-label"></label>
+                <input asp-for="NewTags" class="form-control" placeholder="وسم جديد، وسم آخر" />
+                <span class="a-hint">افصل بين الوسوم بفاصلة. تُنشأ الوسوم غير الموجودة تلقائياً.</span>
+                <span asp-validation-for="NewTags" class="a-error"></span>
+            </div>
+            @if (Model.TagOptions.Count > 0)
+            {
+                <div class="a-field a-field--full">
+                    <label class="a-label">وسوم موجودة</label>
+                    <div class="d-flex flex-wrap gap-3">
+                        @foreach (var tag in Model.TagOptions)
+                        {
+                            <label class="form-check d-flex align-items-center gap-2">
+                                <input type="checkbox" name="TagIds" value="@tag.Id" class="form-check-input" checked="@Model.TagIds.Contains(tag.Id)" />
+                                <span>@tag.Label</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="a-form__section">
+        <h3 class="a-form__section-title"><i class="bi bi-people"></i> الجمهور</h3>
+        <p class="a-form__section-desc">المحتوى العام يظهر للزوار، والمستهدف يصل فقط لفئة أو دورة أو دفعة محددة.</p>
+        <div class="a-form__grid a-form__grid--2">
+            <div class="a-field">
+                <label asp-for="AudienceType" class="a-label a-label--required"></label>
+                <select asp-for="AudienceType" id="audienceType" class="form-select">
+                    @foreach (var audience in ContentAudienceTypes.Values)
+                    {
+                        <option value="@audience">@ContentAudienceTypes.Label(audience)</option>
+                    }
+                </select>
+                <span asp-validation-for="AudienceType" class="a-error"></span>
+            </div>
+            <div class="a-field" data-audience-group="Category">
+                <label asp-for="AudienceCategoryId" class="a-label"></label>
+                <select asp-for="AudienceCategoryId" class="form-select">
+                    <option value="">-- اختر الفئة --</option>
+                    @foreach (var category in Model.CategoryOptions)
+                    {
+                        <option value="@category.Id">@category.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="a-field" data-audience-group="Course">
+                <label asp-for="AudienceCourseId" class="a-label"></label>
+                <select asp-for="AudienceCourseId" class="form-select">
+                    <option value="">-- اختر الدورة --</option>
+                    @foreach (var course in Model.CourseOptions)
+                    {
+                        <option value="@course.Id">@course.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="a-field" data-audience-group="Batch">
+                <label asp-for="AudienceBatchId" class="a-label"></label>
+                <select asp-for="AudienceBatchId" class="form-select">
+                    <option value="">-- اختر الدفعة --</option>
+                    @foreach (var batch in Model.BatchOptions)
+                    {
+                        <option value="@batch.Id">@batch.Label</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </section>
+
+    <section class="a-form__section">
+        <h3 class="a-form__section-title"><i class="bi bi-calendar-event"></i> النشر والأولوية</h3>
+        <p class="a-form__section-desc">يمكن حفظ المسودة أولاً، ثم إرسالها للمراجعة أو جدولتها أو نشرها من صفحة التفاصيل.</p>
+        <div class="a-form__grid a-form__grid--2">
+            <div class="a-field">
+                <label asp-for="Priority" class="a-label"></label>
+                <select asp-for="Priority" class="form-select">
+                    @foreach (var priority in ContentPriorities.Values)
+                    {
+                        <option value="@priority">@ContentPriorities.Label(priority)</option>
+                    }
+                </select>
+                <span asp-validation-for="Priority" class="a-error"></span>
+            </div>
+            <div class="a-field">
+                <label class="a-label d-block">التثبيت</label>
+                <div class="form-check form-switch">
+                    <input asp-for="IsPinned" class="form-check-input" role="switch" />
+                    <label asp-for="IsPinned" class="form-check-label">تثبيت المحتوى في أعلى القوائم</label>
+                </div>
+            </div>
+            <div class="a-field">
+                <label asp-for="PublishAt" class="a-label"></label>
+                <input asp-for="PublishAt" type="datetime-local" class="form-control" asp-format="{0:yyyy-MM-ddTHH:mm}" />
+                <span asp-validation-for="PublishAt" class="a-error"></span>
+            </div>
+            <div class="a-field">
+                <label asp-for="ExpireAt" class="a-label"></label>
+                <input asp-for="ExpireAt" type="datetime-local" class="form-control" asp-format="{0:yyyy-MM-ddTHH:mm}" />
+                <span asp-validation-for="ExpireAt" class="a-error"></span>
+            </div>
+        </div>
+    </section>
+
+    <div class="d-flex flex-wrap gap-2 justify-content-end">
+        <a asp-action="@(isEdit ? "Details" : "Index")" asp-route-id="@(isEdit ? Model.Id : (int?)null)" class="btn btn-outline-secondary">إلغاء</a>
+        @if (isDraft)
+        {
+            <button type="submit" name="submitAction" value="draft" class="btn btn-primary"><i class="bi bi-save"></i> حفظ كمسودة</button>
+            <button type="submit" name="submitAction" value="review" class="btn btn-outline-primary"><i class="bi bi-send"></i> حفظ وإرسال للمراجعة</button>
+        }
+        else
+        {
+            <button type="submit" name="submitAction" value="save" class="btn btn-primary"><i class="bi bi-save"></i> حفظ التغييرات</button>
+        }
+    </div>
+</form>
+
+<script>
+    (function () {
+        var type = document.getElementById('audienceType');
+        if (!type) return;
+        var groups = document.querySelectorAll('[data-audience-group]');
+        function sync() {
+            groups.forEach(function (group) {
+                group.hidden = group.getAttribute('data-audience-group') !== type.value;
+            });
+        }
+        type.addEventListener('change', sync);
+        sync();
+    })();
+</script>

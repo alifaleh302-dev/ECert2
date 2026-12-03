@@ -19,8 +19,7 @@ public class QaRegressionTests
     // (DB "Column cannot be null"). The controller now returns the form with validation errors.
     [Theory]
     [InlineData("/Instructors/Create", "/Instructors/Create", "FullName")]
-    [InlineData("/PostsManage/Create", "/PostsManage/Create", "Title")]
-    [InlineData("/NewsManage/Create", "/NewsManage/Create", "Title")]
+    [InlineData("/Content/Create", "/Content/Create", "Title")]
     [InlineData("/PhoneCountries/Create", "/PhoneCountries/Create", "CountryName")]
     public async Task Create_with_empty_required_field_shows_validation_not_500(
         string tokenPath, string action, string missingField)
@@ -36,14 +35,14 @@ public class QaRegressionTests
         Assert.Contains("field-validation-error", html);
     }
 
-    // BUG-5: several POST actions (HomepageManage, NewsManage) lacked [ValidateAntiForgeryToken],
+    // BUG-5: several POST actions (HomepageManage, legacy content tabs) lacked [ValidateAntiForgeryToken],
     // so a cross-site form could mutate content. They now reject a request without a token.
     [Theory]
     [InlineData("/HomepageManage/AddAnimatedText", "text")]
     [InlineData("/HomepageManage/SaveTheme", "PrimaryColor")]
     [InlineData("/HomepageManage/ToggleSection", "id")]
-    [InlineData("/NewsManage/Publish", "id")]
-    [InlineData("/NewsManage/Delete", "id")]
+    [InlineData("/Content/PublishNow/1", "id")]
+    [InlineData("/Content/Archive/1", "id")]
     public async Task Post_without_antiforgery_token_is_rejected(string action, string field)
     {
         var admin = await SignInAdminAsync();

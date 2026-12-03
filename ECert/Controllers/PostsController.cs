@@ -1,25 +1,67 @@
-using ECert.Data;
+using ECert.Models;
+using ECert.Models.ViewModels;
+using ECert.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Controllers;
 
+/// <summary>
+/// Public reading surface for published editorial content. The same <see cref="IContentQueryService"/>
+/// that feeds the admin workspace decides what is visible here.
+/// </summary>
 public class PostsController : Controller
 {
-    private readonly ECertDbContext _db;
-    public PostsController(ECertDbContext db) => _db = db;
+    private readonly IContentQueryService _content;
 
-    public async Task<IActionResult> Index()
+    public PostsController(IContentQueryService content) => _content = content;
+
+    public async Task<IActionResult> Index(string? type, string? search, CancellationToken ct = default)
     {
-        var posts = await _db.Posts.Where(p => p.Status == "Published")
-            .OrderByDescending(p => p.PublishedAt).ToListAsync();
-        return View(posts);
+        var items = await _content.GetPublicAsync(type, search, take: 100, ct: ct);
+        return View(new PublicContentListViewModel
+        {
+            Items = items,
+            Type = type,
+            Search = search
+        });
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(string id, CancellationToken ct = default)
     {
-        var post = await _db.Posts.FirstOrDefaultAsync(p => p.PostId == id && p.Status == "Published");
-        if (post == null) return NotFound();
-        return View(post);
+        if (string.IsNullOrWhiteSpace(id)) return NotFound();
+
+        ContentItem? item;
+        if (int.TryParse(id, out var numericId))
+        {
+            // Old links carry the legacy PostId. New content uses a slug, so an integer is first
+            // resolved through LegacyPostId and only then as a content id.
+            item = await _content.GetByLegacyPostIdAsync(numericId, ct);
+            if (item is null) item = await _content.GetByIdAsync(numericId, ct);
+        }
+        else
+        {
+            item = await _content.GetBySlugAsync(id, ct);
+        }
+
+        if (item is null) return NotFound();
+
+        if (!ContentStatuses.IsLive(item.Status, item.PublishAt, item.ExpireAt, DateTime.Now))
+            return NotFound();
+
+        if (item.AudienceType == ContentAudienceTypes.All)
+            return View(item);
+
+        var authentication = await HttpContext.AuthenticateAsync(StudentAuth.Scheme);
+        var studentId = authentication.Succeeded ? authentication.Principal?.StudentId() : null;
+        if (studentId is null) return NotFound();
+
+        if (item.AudienceType == ContentAudienceTypes.Students)
+            return View(item);
+
+        if (!await _content.IsVisibleToStudentAsync(studentId.Value, item, ct))
+            return NotFound();
+
+        return View(item);
     }
 }
