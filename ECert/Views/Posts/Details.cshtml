@@ -1,21 +1,45 @@
-@model Post
+@model ECert.Models.ContentItem
+@using ECert.Models
 @{
     ViewData["Title"] = Model.Title;
 }
 <div class="row justify-content-center">
     <div class="col-lg-8">
         <article class="card border-0 shadow-sm rounded-4 overflow-hidden">
-            @if (!string.IsNullOrEmpty(Model.ImageUrl))
+            @if (!string.IsNullOrEmpty(Model.CoverImageUrl))
             {
-                <img src="@Model.ImageUrl" class="card-img-top" style="max-height:400px; object-fit:cover;" alt="@Model.Title" />
+                <img src="@Model.CoverImageUrl" class="card-img-top" style="max-height:400px; object-fit:cover;" alt="@Model.Title" />
             }
             <div class="card-body p-4 p-lg-5">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                    <span class="badge bg-primary bg-opacity-10 text-primary">@ContentTypes.Label(Model.Type)</span>
+                    @if (!string.IsNullOrWhiteSpace(Model.CategoryName))
+                    {
+                        <span class="badge bg-light text-muted border">@Model.CategoryName</span>
+                    }
+                    @if (Model.Priority != ContentPriorities.Normal)
+                    {
+                        <span class="badge @ContentPriorities.BadgeClass(Model.Priority)">@ContentPriorities.Label(Model.Priority)</span>
+                    }
+                    @if (Model.IsPinned)
+                    {
+                        <span class="badge bg-warning-subtle text-warning-emphasis"><i class="bi bi-pin-angle"></i> مثبت</span>
+                    }
+                </div>
                 <h1 class="fw-bold mb-3">@Model.Title</h1>
                 <div class="d-flex align-items-center gap-3 text-muted mb-4">
-                    <span><i class="bi bi-calendar3"></i> @Model.PublishedAt?.ToString("yyyy/MM/dd")</span>
+                    <span><i class="bi bi-calendar3"></i> @((Model.PublishAt ?? Model.CreatedAt).ToString("yyyy/MM/dd"))</span>
+                    @if (!string.IsNullOrWhiteSpace(Model.Author))
+                    {
+                        <span><i class="bi bi-person"></i> @Model.Author</span>
+                    }
                 </div>
+                @if (!string.IsNullOrWhiteSpace(Model.Summary))
+                {
+                    <p class="lead text-muted">@Model.Summary</p>
+                }
                 <hr />
-                <div class="mt-4" style="line-height: 2; font-size: 1.05rem;">@Model.Content</div>
+                <div class="mt-4" style="line-height: 2; font-size: 1.05rem; white-space: pre-line;">@Model.Body</div>
             </div>
         </article>
         <a asp-action="Index" class="btn btn-outline-primary rounded-pill mt-3 px-4"><i class="bi bi-arrow-right"></i> العودة للأخبار</a>

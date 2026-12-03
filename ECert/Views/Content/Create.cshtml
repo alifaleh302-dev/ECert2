@@ -1,0 +1,18 @@
+@model ECert.Models.ViewModels.ContentEditViewModel
+@{
+    ViewData["Title"] = "محتوى جديد";
+    ViewData["PageIcon"] = "bi-plus-square";
+    ViewData["PageDesc"] = "أنشئ خبراً أو إعلاناً أو تنبيهاً أو مقالاً أو فعالية ثم أرسله للمراجعة";
+    Layout = "_AdminLayout";
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للمحتوى</a>
+    </div>
+</div>
+<div class="a-card">
+    <div class="a-card__body">
+        <partial name="_ContentForm" model="Model" />
+    </div>
+</div>

@@ -155,7 +155,8 @@ public class ContentNotificationFoundationTests
 
         var contentHtml = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/Content"));
         var notificationsHtml = System.Net.WebUtility.HtmlDecode(await admin.GetStringAsync("/NotificationsAdmin"));
-        Assert.Contains("قيد التجهيز", contentHtml);
+        Assert.Contains("محتوى جديد", contentHtml);
+        Assert.Contains("الفئات", contentHtml);
         Assert.Contains("قيد التجهيز", notificationsHtml);
 
         var contentOnly = await CreateUserWithRoleAsync(new[] { AdminPermissions.ManageContent });

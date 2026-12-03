@@ -14,11 +14,12 @@ public partial class StudentPortalService
     private EnrollmentScope? _scopeCache;
     private int _scopeStudentId;
 
-    private static readonly string[] AlertKeywords = { "هام", "عاجل", "مهم", "تنبيه", "إعلان" };
+    /// <summary>The content read model; the portal never applies its own visibility or ranking rules.</summary>
+    private IContentQueryService ContentQuery => new ContentQueryService(_db);
 
     /// <summary>
-    /// Published news and announcements, ranked by the categories and course names the student is
-    /// already enrolled in, then by editorial importance.
+    /// Published content addressed to the student, already ranked by the shared content service:
+    /// pinned, then priority, then audience match, then recency.
     /// </summary>
     public async Task<IReadOnlyList<PortalNotice>> GetNewsAsync(
         int studentId, CancellationToken ct = default, int take = 30)
@@ -35,65 +36,30 @@ public partial class StudentPortalService
 
     private async Task<List<PortalNotice>> BuildNewsAsync(int studentId, CancellationToken ct)
     {
-        var scope = await LoadEnrollmentScopeAsync(studentId, ct);
-        var now = DateTime.Now;
-        var posts = await _db.Posts.AsNoTracking()
-            .Where(p => p.Status == "Published" &&
-                        (p.PostType == "News" || p.PostType == "Post") &&
-                        (p.PublishedAt == null || p.PublishedAt <= now))
-            .OrderByDescending(p => p.PublishedAt ?? p.CreatedAt)
-            .ThenByDescending(p => p.PostId)
-            .Take(120)
-            .Select(p => new { p.PostId, p.Title, p.Content, p.PostType, p.PublishedAt, p.CreatedAt })
-            .ToListAsync(ct);
+        var feed = await ContentQuery.GetPortalFeedAsync(studentId, take: 100, ct: ct);
+        return feed.Select(ToPortalNotice).ToList();
+    }
 
-        var news = new List<PortalNotice>();
-        foreach (var post in posts)
-        {
-            var haystack = $"{post.Title}\n{post.Content}";
-            var score = 10;
-            string? matchedCategory = null;
+    private static PortalNotice ToPortalNotice(ContentItem item)
+    {
+        var weight = ContentPriorities.Weight(item.Priority);
+        var url = item.LegacyPostId is int legacyPostId
+            ? $"/Posts/Details/{legacyPostId}"
+            : !string.IsNullOrWhiteSpace(item.Slug)
+                ? $"/Posts/Details/{item.Slug}"
+                : $"/Posts/Details/{item.Id}";
 
-            foreach (var category in scope.CategoryNames)
-            {
-                if (category.Length > 0 && haystack.Contains(category, StringComparison.OrdinalIgnoreCase))
-                {
-                    score += 40;
-                    matchedCategory = category;
-                    break;
-                }
-            }
-
-            if (scope.CourseNames.Any(name => name.Length > 0 &&
-                    haystack.Contains(name, StringComparison.OrdinalIgnoreCase)))
-                score += 30;
-
-            var keywordMatch = AlertKeywords.Any(keyword =>
-                haystack.Contains(keyword, StringComparison.Ordinal));
-
-            if (keywordMatch) score += 20;
-
-            var isNews = post.PostType == "News";
-            news.Add(new PortalNotice(
-                $"p:{post.PostId}",
-                isNews ? "news" : "announcement",
-                isNews ? "خبر" : "إعلان",
-                post.Title,
-                post.Content,
-                $"/Posts/Details/{post.PostId}",
-                post.PublishedAt ?? post.CreatedAt,
-                // A single category mention is a relevance signal, not editorial importance.
-                keywordMatch || score >= 70,
-                score,
-                matchedCategory));
-        }
-
-        return news
-            .OrderByDescending(n => n.Priority)
-            .ThenByDescending(n => n.PublishedAt)
-            .ThenBy(n => n.Id, StringComparer.Ordinal)
-            .Take(100)
-            .ToList();
+        return new PortalNotice(
+            item.LegacyPostId is int id ? $"p:{id}" : $"c:{item.Id}",
+            ContentTypes.PortalKind(item.Type),
+            ContentTypes.Label(item.Type),
+            item.Title,
+            item.Summary ?? item.Body ?? string.Empty,
+            url,
+            item.PublishAt ?? item.CreatedAt,
+            item.IsPinned || weight >= 2,
+            weight * 10,
+            item.AudienceLabel ?? ContentAudienceTypes.Label(item.AudienceType));
     }
 
     public async Task<PortalEventsPage> GetEventsAsync(int studentId, CancellationToken ct = default)
@@ -164,12 +130,7 @@ public partial class StudentPortalService
             .Select(r => new
             {
                 r.CourseId,
-                CourseNameArabic = r.Course != null ? r.Course.CourseNameArabic : null,
-                CourseNameLegacy = r.Course != null ? r.Course.CourseName : null,
-                CategoryId = r.Course != null ? (int?)r.Course.CategoryId : null,
-                CategoryName = r.Course != null && r.Course.Category != null
-                    ? r.Course.Category.CategoryName
-                    : null
+                CategoryId = r.Course != null ? (int?)r.Course.CategoryId : null
             })
             .ToListAsync(ct);
 
@@ -187,15 +148,8 @@ public partial class StudentPortalService
         var courseIds = rows.Select(r => r.CourseId).Distinct().ToList();
         var categoryIds = rows.Where(r => r.CategoryId.HasValue)
             .Select(r => r.CategoryId!.Value).Distinct().ToList();
-        var categoryNames = rows.Where(r => !string.IsNullOrWhiteSpace(r.CategoryName))
-            .Select(r => r.CategoryName!.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var courseNames = rows
-            .Select(r => CourseName(r.CourseNameArabic, null, r.CourseNameLegacy))
-            .Where(name => name != "—" && !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        var scope = new EnrollmentScope(courseIds, categoryIds, categoryNames, courseNames, applicationCourseIds);
+        var scope = new EnrollmentScope(courseIds, categoryIds, applicationCourseIds);
         _scopeCache = scope;
         _scopeStudentId = studentId;
         return scope;
@@ -244,7 +198,5 @@ public partial class StudentPortalService
     private sealed record EnrollmentScope(
         List<int> CourseIds,
         List<int> CategoryIds,
-        List<string> CategoryNames,
-        List<string> CourseNames,
         List<int> ApplicationCourseIds);
 }

@@ -7,6 +7,9 @@
     {
         "news" => "bi-newspaper",
         "announcement" => "bi-megaphone",
+        "alert" => "bi-exclamation-triangle",
+        "article" => "bi-file-text",
+        "event" => "bi-calendar-event",
         _ => "bi-info-circle"
     };
 
@@ -14,8 +17,15 @@
     {
         "news" => "is-muted",
         "announcement" => "is-warning",
+        "alert" => "is-danger",
+        "article" => "is-success",
+        "event" => "is-success",
         _ => "is-success"
     };
+
+    string PriorityLabel(int priority) => priority >= 30 ? "عاجل" : priority >= 20 ? "مرتفع" : "عادي";
+
+    string PriorityChipClass(int priority) => priority >= 30 ? "is-danger" : "is-warning";
 
     var newsKinds = Model.News
         .GroupBy(n => n.Kind)
@@ -89,9 +99,15 @@
                     <div class="pt-notice__body">
                         <div class="pt-notice__head">
                             <span class="pt-chip @NoticeChipClass(item.Kind)">@item.KindLabel</span>
-                            @if (item.IsImportant)
+                            @if (item.Priority >= 20)
                             {
-                                <span class="pt-chip is-danger"><i class="bi bi-exclamation-octagon"></i> مهم</span>
+                                <span class="pt-chip @PriorityChipClass(item.Priority)">
+                                    <i class="bi bi-lightning-charge" aria-hidden="true"></i> @PriorityLabel(item.Priority)
+                                </span>
+                            }
+                            @if (item.IsImportant && item.Priority < 20)
+                            {
+                                <span class="pt-chip is-warning"><i class="bi bi-pin-angle" aria-hidden="true"></i> مثبت</span>
                             }
                             @if (!string.IsNullOrWhiteSpace(item.CategoryName))
                             {

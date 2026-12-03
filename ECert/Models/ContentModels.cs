@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace ECert.Models;
 
@@ -64,6 +65,17 @@ public class ContentItem
     public int? LegacyPostId { get; set; }
 
     public List<ContentItemTag> Tags { get; set; } = new();
+
+    /// <summary>Editorial category resolved from the reserved category tag; never persisted as a column.</summary>
+    [NotMapped]
+    public int? CategoryId { get; set; }
+
+    [NotMapped]
+    public string? CategoryName { get; set; }
+
+    /// <summary>Human-readable audience target (general, a category, a course or a batch).</summary>
+    [NotMapped]
+    public string? AudienceLabel { get; set; }
 }
 
 /// <summary>Administrator-managed grouping for editorial content.</summary>
