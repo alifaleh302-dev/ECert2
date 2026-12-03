@@ -1,0 +1,88 @@
+@model NotificationTemplate
+@{
+    Layout = "_AdminLayout";
+    var isEdit = Model.Id > 0;
+    var action = isEdit
+        ? Url.Action("EditTemplate", new { id = Model.Id })
+        : Url.Action("CreateTemplate");
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Templates" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للقوالب</a>
+        @if (isEdit)
+        {
+            <a asp-action="PreviewTemplate" asp-route-id="@Model.Id" class="btn btn-outline-primary"><i class="bi bi-eye"></i> معاينة</a>
+        }
+    </div>
+</div>
+
+<div class="a-card a-card--narrow">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> بيانات القالب</h2>
+    </div>
+    <div class="a-card__body">
+        <form method="post" action="@action">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+
+            <div class="a-field">
+                <label class="a-label a-label--required" for="Key">مفتاح القالب</label>
+                <input id="Key" name="Key" value="@Model.Key" class="form-control" required maxlength="120" dir="ltr"
+                       placeholder="ApplicationApproved" />
+                <span class="a-hint">يطابق نوع الإشعار، مثل PaymentReminder أو CertificateIssued.</span>
+                @Html.ValidationMessage("Key", "", new { @class = "text-danger small" })
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="a-field">
+                        <label class="a-label a-label--required" for="Channel">القناة</label>
+                        <select id="Channel" name="Channel" class="form-select" required>
+                            @foreach (var channel in NotificationChannels.Values)
+                            {
+                                <option value="@channel" selected="@(Model.Channel == channel ? "selected" : null)">@channel</option>
+                            }
+                        </select>
+                        @Html.ValidationMessage("Channel", "", new { @class = "text-danger small" })
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="a-field">
+                        <label class="a-label a-label--required" for="Language">اللغة</label>
+                        <input id="Language" name="Language" value="@Model.Language" class="form-control" required maxlength="10" dir="ltr" />
+                        @Html.ValidationMessage("Language", "", new { @class = "text-danger small" })
+                    </div>
+                </div>
+            </div>
+
+            <div class="a-field">
+                <label class="a-label" for="Subject">الموضوع</label>
+                <input id="Subject" name="Subject" value="@Model.Subject" class="form-control" maxlength="200" />
+                <span class="a-hint">يظهر كعنوان الإشعار في البوابة. اتركه فارغاً لاستخدام العنوان الافتراضي.</span>
+            </div>
+
+            <div class="a-field">
+                <label class="a-label a-label--required" for="Body">نص القالب</label>
+                <textarea id="Body" name="Body" class="form-control" rows="8" required>@Model.Body</textarea>
+                <span class="a-hint">
+                    المتغيرات المتاحة: <code>{{studentName}}</code>، <code>{{message}}</code>،
+                    <code>{{date}}</code>، <code>{{portalUrl}}</code>، <code>{{entityType}}</code>، <code>{{entityId}}</code>.
+                </span>
+                @Html.ValidationMessage("Body", "", new { @class = "text-danger small" })
+            </div>
+
+            <div class="form-check mb-0">
+                <input type="checkbox" id="IsActive" name="IsActive" value="true" class="form-check-input"
+                       checked="@(Model.IsActive ? "checked" : null)" />
+                <label class="form-check-label" for="IsActive">قالب نشط</label>
+            </div>
+
+            <div class="a-form__actions">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle"></i> حفظ القالب</button>
+                <a asp-action="Templates" class="btn btn-outline-secondary">إلغاء</a>
+            </div>
+        </form>
+    </div>
+</div>

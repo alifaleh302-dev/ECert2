@@ -121,12 +121,28 @@ public class StudentPortalController : Controller
     }
 
     [HttpGet("notifications")]
-    public async Task<IActionResult> Notifications(CancellationToken ct)
+    public async Task<IActionResult> Notifications(string? filter, CancellationToken ct)
     {
         var studentId = User.StudentId();
         if (studentId is null) return await SignOutAndRedirectAsync();
 
-        return View(await _portal.GetNotificationsPageAsync(studentId.Value, ct));
+        filter = filter is "unread" or "important" ? filter : "all";
+        ViewData["NotificationFilter"] = filter;
+        ViewData["NotificationPreferences"] = await _portal.GetNotificationPreferencesAsync(studentId.Value, ct);
+        return View(await _portal.GetNotificationsPageAsync(studentId.Value, filter, ct));
+    }
+
+    [HttpPost("notifications/preferences")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveNotificationPreferences(
+        [FromForm] List<string>? enabled, CancellationToken ct)
+    {
+        var studentId = User.StudentId();
+        if (studentId is null) return await SignOutAndRedirectAsync();
+
+        await _portal.SaveNotificationPreferencesAsync(studentId.Value, enabled, ct);
+        TempData["portal_notifications_notice"] = "تم حفظ تفضيلات الإشعارات.";
+        return RedirectToAction(nameof(Notifications));
     }
 
     [HttpPost("notifications/read")]

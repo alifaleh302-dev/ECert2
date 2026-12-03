@@ -1,17 +1,85 @@
+@model NotificationAdminIndexViewModel
 @{
     Layout = "_AdminLayout";
+    var canManage = User.HasPermission(AdminPermissions.ManageNotifications);
 }
+
 <div class="page-header">
     <partial name="_PageHeader" />
-</div>
-
-<div class="a-card">
-    <div class="a-card__body">
-        <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState
+    <div class="page-actions">
+        @if (canManage)
         {
-            Icon = "bi-tools",
-            Title = "قيد التجهيز",
-            Text = "ستتوفر هنا أدوات الإشعارات: القوالب والتفضيلات وقنوات التسليم وصندوق الوارد."
-        })" />
+            <a asp-action="CreateTemplate" class="btn btn-primary"><i class="bi bi-plus-circle"></i> قالب جديد</a>
+        }
+        <a asp-action="DeliveryLog" class="btn btn-outline-secondary"><i class="bi bi-send-check"></i> سجل الإرسال</a>
     </div>
 </div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">قوالب الإشعارات</p>
+            <p class="fs-3 fw-bold mb-1">@Model.TemplateCount</p>
+            <p class="small text-muted mb-0">@Model.ActiveTemplateCount قالب نشط</p>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">إشعارات صندوق الوارد</p>
+            <p class="fs-3 fw-bold mb-1">@Model.InAppNotificationCount</p>
+            <p class="small text-muted mb-0">إشعارات الطلاب داخل البوابة</p>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">في قائمة الإرسال</p>
+            <p class="fs-3 fw-bold mb-1">@Model.QueuedDeliveryCount</p>
+            <p class="small text-muted mb-0">رسائل واتساب بانتظار الإرسال</p>
+        </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <p class="text-muted mb-1">رسائل فاشلة</p>
+            <p class="fs-3 fw-bold mb-1 text-danger">@Model.FailedDeliveryCount</p>
+            <p class="small text-muted mb-0"><a asp-action="DeliveryLog" asp-route-status="Failed">مراجعة الفشل</a></p>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="a-card h-100">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> القوالب</h2>
+            </div>
+            <div class="a-card__body">
+                <p class="text-muted">قوالب قابلة لإعادة الاستخدام لكل مفتاح وقناة ولغة. عند وجود قالب نشط
+                    يُستخدم نصه تلقائياً بدل الرسالة الافتراضية.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a asp-action="Templates" class="btn btn-outline-primary"><i class="bi bi-list-check"></i> إدارة القوالب</a>
+                    @if (canManage)
+                    {
+                        <a asp-action="CreateTemplate" class="btn btn-outline-secondary"><i class="bi bi-plus-lg"></i> إضافة قالب</a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="a-card h-100">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-send-check" aria-hidden="true"></i> التسليم</h2>
+            </div>
+            <div class="a-card__body">
+                <p class="text-muted">صندوق الوارد في البوابة يُكتب دائماً قبل أي قناة خارجية. تفضيلات الطالب
+                    تحكم واتساب والبريد فقط، ولا يمكن تعطيل التنبيهات الأمنية.</p>
+                <a asp-action="DeliveryLog" class="btn btn-outline-primary"><i class="bi bi-journal-text"></i> فتح سجل الإرسال</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<p class="small text-muted mt-3 mb-0">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    تقارير التسليم المتقدمة وتحليلات القنوات قيد التجهيز.
+</p>

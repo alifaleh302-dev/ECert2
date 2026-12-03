@@ -3,12 +3,19 @@
     Layout = "_PortalLayout";
     ViewData["Title"] = "الإشعارات";
 
+    var filter = ViewData["NotificationFilter"] as string ?? "all";
+    var preferences = ViewData["NotificationPreferences"] as IReadOnlyList<PortalNotificationPreferenceRow>
+        ?? Array.Empty<PortalNotificationPreferenceRow>();
+    var notice = TempData["portal_notifications_notice"] as string;
+    var preferenceGroups = preferences.GroupBy(p => p.Type).ToList();
+
     string NotificationIcon(string type) => type switch
     {
-        "PaymentReminder" => "bi-credit-card",
+        "PaymentReminder" or "PaymentReceipt" => "bi-credit-card",
         "CertificateIssued" => "bi-patch-check",
-        "RegistrationAccepted" or "ApplicationApproved" => "bi-check2-circle",
-        "RegistrationRejected" => "bi-x-circle",
+        "RegistrationAccepted" or "ApplicationApproved" or "EnrollmentActivated" => "bi-check2-circle",
+        "RegistrationRejected" or "ApplicationRejected" => "bi-x-circle",
+        "PasswordChanged" or "EmailChanged" or "PhoneChanged" or "ApplicationSecurityAlert" => "bi-shield-lock",
         _ => "bi-bell"
     };
 
@@ -16,12 +23,24 @@
         .GroupBy(n => n.Type)
         .Select(g => new { Value = g.Key, Label = g.First().Title })
         .ToList();
+
+    var filterLinks = new (string Value, string Label, string Icon)[]
+    {
+        ("all", "الكل", "bi-collection"),
+        ("unread", "غير المقروء", "bi-envelope"),
+        ("important", "المهم", "bi-exclamation-circle")
+    };
 }
 
 <div class="pt-page-head">
     <h1>الإشعارات</h1>
     <p>تنبيهات حسابك وطلباتك ومدفوعاتك وشهاداتك في مكان واحد.</p>
 </div>
+
+@if (!string.IsNullOrWhiteSpace(notice))
+{
+    <div class="pt-alert is-success" role="status"><i class="bi bi-check-circle"></i><span>@notice</span></div>
+}
 
 @if (Model.UnreadCount > 0)
 {
@@ -38,12 +57,37 @@
     </div>
 }
 
+<nav class="pt-toolbar" aria-label="تصفية الإشعارات">
+    <div class="d-flex flex-wrap gap-2" role="group" aria-label="حالة الإشعار">
+        @foreach (var link in filterLinks)
+        {
+            <a class="pt-chip @(filter == link.Value ? "is-success" : "is-muted")"
+               asp-action="Notifications" asp-route-filter="@link.Value"
+               aria-current="@(filter == link.Value ? "page" : null)">
+                <i class="bi @link.Icon" aria-hidden="true"></i> @link.Label
+            </a>
+        }
+    </div>
+    @if (Model.UnreadCount > 0)
+    {
+        <span class="pt-chip is-warning" aria-live="polite">@Model.UnreadCount غير مقروء</span>
+    }
+</nav>
+
 @if (Model.Notifications.Count == 0)
 {
     <div class="pt-card pt-empty">
         <div class="pt-empty__icon"><i class="bi bi-bell-slash"></i></div>
-        <h3>لا توجد إشعارات</h3>
-        <p>ستظهر هنا تنبيهات الدفع وقبول التسجيل وإصدار الشهادات.</p>
+        <h3>@(filter == "all" ? "لا توجد إشعارات" : "لا توجد إشعارات مطابقة")</h3>
+        <p>
+            @(filter == "all"
+                ? "ستظهر هنا تنبيهات الدفع وقبول التسجيل وإصدار الشهادات."
+                : "جرّب تغيير عامل التصفية لعرض إشعارات أخرى.")
+        </p>
+        @if (filter != "all")
+        {
+            <a class="pt-btn is-ghost" asp-action="Notifications" asp-route-filter="all">عرض كل الإشعارات</a>
+        }
     </div>
 }
 else
@@ -120,3 +164,65 @@ else
     </div>
     <p class="pt-filter-empty" data-portal-empty="notifications" hidden>لا توجد نتائج مطابقة.</p>
 }
+
+<details class="pt-card mt-3" @(Model.Notifications.Count == 0 ? "open" : null)>
+    <summary class="pt-row__title" style="cursor:pointer">
+        <i class="bi bi-sliders" aria-hidden="true"></i> تفضيلات الإشعارات
+    </summary>
+    <p class="pt-row__sub mt-2">
+        اختر القنوات التي تصلك عليها التنبيهات. تبقى التنبيهات الأمنية وتنبيهات الحساب مفعّلة دائماً،
+        وتظهر إشعارات الأحداث المهمة دائماً داخل البوابة.
+    </p>
+
+    @if (preferenceGroups.Count > 0)
+    {
+        <form asp-action="SaveNotificationPreferences" method="post" data-requires-network>
+            @Html.AntiForgeryToken()
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">نوع الإشعار</th>
+                            <th scope="col" class="text-center">واتساب</th>
+                            <th scope="col" class="text-center">البريد</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var group in preferenceGroups)
+                        {
+                            var label = group.First().Label;
+                            var locked = group.First().IsLocked;
+                            <tr>
+                                <th scope="row" class="fw-normal">
+                                    @label
+                                    @if (locked)
+                                    {
+                                        <span class="pt-chip is-muted" title="لا يمكن تعطيل هذا التنبيه">
+                                            <i class="bi bi-lock" aria-hidden="true"></i> إلزامي
+                                        </span>
+                                    }
+                                </th>
+                                @foreach (var channel in new[] { NotificationChannels.WhatsApp, NotificationChannels.Email })
+                                {
+                                    var row = group.FirstOrDefault(p => p.Channel == channel);
+                                    <td class="text-center">
+                                        @if (row is not null)
+                                        {
+                                            var key = $"{row.Type}|{row.Channel}";
+                                            <input type="checkbox" class="form-check-input" name="enabled" value="@key"
+                                                   aria-label="@label — @channel"
+                                                   checked="@(row.IsEnabled ? "checked" : null)"
+                                                   disabled="@(row.IsLocked ? "disabled" : null)" />
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="pt-hint mt-2">يتطلب حفظ التفضيلات اتصالاً بالإنترنت.</p>
+            <button type="submit" class="pt-btn is-primary"><i class="bi bi-check2"></i> حفظ التفضيلات</button>
+        </form>
+    }
+</details>

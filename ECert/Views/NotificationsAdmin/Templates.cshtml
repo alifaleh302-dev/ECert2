@@ -1,0 +1,125 @@
+@model NotificationTemplateListViewModel
+@{
+    Layout = "_AdminLayout";
+    var canManage = User.HasPermission(AdminPermissions.ManageNotifications);
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        @if (canManage)
+        {
+            <a asp-action="CreateTemplate" class="btn btn-primary"><i class="bi bi-plus-circle"></i> قالب جديد</a>
+        }
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> لوحة الإشعارات</a>
+    </div>
+</div>
+
+<form method="get" class="a-toolbar" role="search">
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label" for="filterKey">المفتاح</label>
+        <input id="filterKey" type="search" name="key" value="@Model.Key" class="form-control" placeholder="ApplicationApproved" />
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="filterChannel">القناة</label>
+        <select id="filterChannel" name="channel" class="form-select">
+            <option value="">الكل</option>
+            @foreach (var channel in NotificationChannels.Values)
+            {
+                <option value="@channel" selected="@(Model.Channel == channel ? "selected" : null)">@channel</option>
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="filterLanguage">اللغة</label>
+        <input id="filterLanguage" type="text" name="language" value="@Model.Language" class="form-control" placeholder="ar" />
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="filterActive">الحالة</label>
+        <select id="filterActive" name="active" class="form-select">
+            <option value="">الكل</option>
+            <option value="true" selected="@(Model.IsActive == true ? "selected" : null)">نشط</option>
+            <option value="false" selected="@(Model.IsActive == false ? "selected" : null)">غير نشط</option>
+        </select>
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> تصفية</button>
+        <a asp-action="Templates" class="btn btn-outline-secondary">مسح</a>
+    </div>
+</form>
+
+<div class="a-card">
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>المفتاح</th>
+                        <th>القناة</th>
+                        <th>اللغة</th>
+                        <th>الموضوع</th>
+                        <th>الحالة</th>
+                        <th>آخر تحديث</th>
+                        <th>إجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Templates.Count > 0)
+                    {
+                        @foreach (var template in Model.Templates)
+                        {
+                            <tr>
+                                <td class="fw-bold" dir="ltr">@template.Key</td>
+                                <td><span class="a-badge a-badge--info">@template.Channel</span></td>
+                                <td dir="ltr">@template.Language</td>
+                                <td class="text-muted small">@(string.IsNullOrWhiteSpace(template.Subject) ? "—" : template.Subject)</td>
+                                <td>
+                                    @if (template.IsActive)
+                                    {
+                                        <span class="a-badge a-badge--success">نشط</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="a-badge a-badge--neutral">غير نشط</span>
+                                    }
+                                </td>
+                                <td class="small text-muted">@((template.UpdatedAt ?? template.CreatedAt).ToString("dd/MM/yyyy HH:mm"))</td>
+                                <td>
+                                    <a asp-action="PreviewTemplate" asp-route-id="@template.Id" class="btn btn-sm btn-outline-secondary me-1" title="معاينة">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    @if (canManage)
+                                    {
+                                        <a asp-action="EditTemplate" asp-route-id="@template.Id" class="btn btn-sm btn-outline-primary me-1" title="تعديل">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <form asp-action="DeleteTemplate" asp-route-id="@template.Id" method="post" class="d-inline"
+                                              data-confirm="هل أنت متأكد من حذف هذا القالب؟" data-confirm-tone="danger">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="7" class="p-0">
+                                <partial name="_EmptyState" model="@(new EmptyState
+                                {
+                                    Icon = "bi-file-earmark-x",
+                                    Title = "لا توجد قوالب",
+                                    Text = "أنشئ قالباً ليُستخدم تلقائياً عند إرسال إشعار من هذا النوع.",
+                                    ActionText = canManage ? "إضافة قالب" : null,
+                                    ActionHref = canManage ? Url.Action("CreateTemplate") : null
+                                })" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
