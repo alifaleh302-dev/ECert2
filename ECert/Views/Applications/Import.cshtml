@@ -1,14 +1,16 @@
 @model ECert.ViewModels.RegistrationImportPageViewModel
 @{
-    ViewData["Title"] = "استيراد المتدربين";
+    ViewData["Title"] = "استيراد طلبات الالتحاق";
     ViewData["PageIcon"] = "bi-person-vcard";
-    ViewData["PageDesc"] = "رفع بيانات متدربين لدورة معينة من ملف Excel مع تحقق ومراجعة قبل الحفظ";
+    ViewData["PageDesc"] = "رفع بيانات متقدمين لدورة ودفعة محددتين من ملف Excel مع تحقق ومراجعة قبل الحفظ";
+    ViewData["BreadcrumbParent"] = "طلبات الالتحاق";
+    ViewData["BreadcrumbParentController"] = "Applications";
     Layout = "_AdminLayout";
 }
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions d-flex gap-2 flex-wrap">
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للتسجيلات</a>
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة لطلبات الالتحاق</a>
         <a asp-action="DownloadImportTemplate" asp-route-courseId="@Model.CourseId" class="btn btn-outline-primary"><i class="bi bi-download"></i> تنزيل القالب</a>
     </div>
 </div>
@@ -17,7 +19,7 @@
     <i class="bi bi-shield-check" aria-hidden="true"></i>
     <div>
         <strong>استيراد آمن قبل الحفظ.</strong>
-        اختر الدورة أولاً ثم ارفع ملف XLSX. إذا كانت الدورة جامعية فسيتم التحقق من الجامعة والكلية والتخصص والمستوى الدراسي طبقاً للبيانات الموجودة داخل النظام.
+        اختر الدورة والدفعة أولاً ثم ارفع ملف XLSX. يُنشأ لكل صف سجل طالب وطلب التحاق، ويُنشأ القيد والفاتورة عند اختيار «مقبول مباشرة».
     </div>
 </div>
 
@@ -30,14 +32,14 @@
 {
     <div class="a-card">
         <div class="a-card__header">
-            <h2 class="a-card__title"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> رفع ملف المتدربين</h2>
+            <h2 class="a-card__title"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> رفع ملف المتقدمين</h2>
         </div>
         <div class="a-card__body">
             <form asp-action="Import" method="post" enctype="multipart/form-data" class="a-form__grid">
                 @Html.AntiForgeryToken()
-                <div class="a-field a-field--full">
+                <div class="a-field">
                     <label asp-for="CourseId" class="a-field__label a-label--required">الدورة المستهدفة</label>
-                    <select asp-for="CourseId" class="form-select" required>
+                    <select asp-for="CourseId" class="form-select" id="importCourse" required>
                         <option value="">-- اختر الدورة --</option>
                         @foreach (var course in Model.Courses)
                         {
@@ -46,10 +48,20 @@
                     </select>
                 </div>
                 <div class="a-field">
+                    <label asp-for="BatchId" class="a-field__label a-label--required">الدفعة المستهدفة</label>
+                    <select asp-for="BatchId" class="form-select" id="importBatch" required>
+                        <option value="">-- اختر الدفعة --</option>
+                        @foreach (var batch in Model.Batches)
+                        {
+                            <option value="@batch.BatchId" data-course-id="@batch.CourseId">@batch.BatchCode — @BatchStatuses.Label(batch.Status)</option>
+                        }
+                    </select>
+                </div>
+                <div class="a-field">
                     <label asp-for="ImportStatus" class="a-field__label">الحالة بعد الاستيراد</label>
                     <select asp-for="ImportStatus" class="form-select">
-                        <option value="Pending">معلق</option>
-                        <option value="Accepted">مقبول مباشرة</option>
+                        <option value="Pending">طلب معلق (بدون قيد أو فاتورة)</option>
+                        <option value="Accepted">مقبول مباشرة (قيد + فاتورة)</option>
                     </select>
                 </div>
                 <div class="a-field">
@@ -72,6 +84,7 @@ else
 {
     <section class="a-kpis mb-4" aria-label="ملخص الملف">
         <partial name="_KpiCard" model="@(new KpiCard { Label = "الدورة", Value = Model.Preview.CourseName, Icon = "bi-journal-bookmark", Tone = "brand" })" />
+        <partial name="_KpiCard" model="@(new KpiCard { Label = "الدفعة", Value = Model.Preview.BatchCode, Icon = "bi-calendar3-range", Tone = "info" })" />
         <partial name="_KpiCard" model="@(new KpiCard { Label = "إجمالي الصفوف", Value = Model.Preview.TotalRows.ToString(), Icon = "bi-list-ol", Tone = "info" })" />
         <partial name="_KpiCard" model="@(new KpiCard { Label = "صفوف سليمة", Value = Model.Preview.ValidRows.ToString(), Icon = "bi-check-circle", Tone = "success" })" />
         <partial name="_KpiCard" model="@(new KpiCard { Label = "صفوف تحتاج مراجعة", Value = Model.Preview.InvalidRows.ToString(), Icon = "bi-exclamation-triangle", Tone = "danger" })" />
@@ -123,11 +136,33 @@ else
         <a asp-action="Import" class="btn btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> رفع ملف آخر</a>
         @if (Model.Preview.CanCommit)
         {
-            <form asp-action="ConfirmImport" method="post" data-confirm="سيتم إنشاء جميع التسجيلات المعروضة دفعة واحدة. هل تريد المتابعة؟">
+            <form asp-action="ConfirmImport" method="post" data-confirm="سيتم إنشاء جميع طلبات الالتحاق المعروضة دفعة واحدة. هل تريد المتابعة؟">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="token" value="@Model.Preview.Token" />
-                <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> اعتماد استيراد @Model.Preview.ValidRows متدرب</button>
+                <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> اعتماد استيراد @Model.Preview.ValidRows طلب</button>
             </form>
         }
     </div>
+}
+
+@section Scripts {
+<script>
+    (() => {
+        const course = document.getElementById('importCourse');
+        const batch = document.getElementById('importBatch');
+        if (!course || !batch) return;
+        const filter = () => {
+            const selected = course.value;
+            Array.from(batch.options).forEach(option => {
+                if (!option.value) return;
+                const visible = !selected || option.dataset.courseId === selected;
+                option.hidden = !visible;
+                option.disabled = !visible;
+            });
+            if (batch.selectedOptions.length && batch.selectedOptions[0].hidden) batch.value = '';
+        };
+        course.addEventListener('change', filter);
+        filter();
+    })();
+</script>
 }

@@ -9,6 +9,9 @@
     Layout = "_AdminLayout";
 
     bool canManage = ViewBag.CanManage is bool cm && cm;
+    bool canManageEnrollments = ViewBag.CanManageEnrollments is bool cme && cme;
+    bool canCompleteBatch = ViewBag.CanCompleteBatch is bool ccb && ccb;
+    var transferBatches = ViewBag.TransferBatches as List<CourseBatch> ?? new();
     var student = Model.Student;
     var batch = Model.Batch;
     var enrollment = Model.Enrollment;
@@ -89,6 +92,12 @@
         @if (student != null)
         {
             <a asp-controller="Students" asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-outline-primary">ملف الطالب</a>
+        }
+        @if (invoice != null)
+        {
+            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId" class="btn btn-primary">
+                <i class="bi bi-receipt"></i> عرض الفاتورة
+            </a>
         }
         @if (batch != null)
         {
@@ -317,7 +326,7 @@
                     <hr />
                     <div class="mb-2">
                         <div class="text-muted small">القيد</div>
-                        <div>@enrollment.RequestNumber — @EnrollmentStatuses.Label(enrollment.Status)</div>
+                        <div>@enrollment.RequestNumber — <span class="a-badge a-badge--@(EnrollmentStatuses.OccupiesSeat(enrollment.Status) ? "success" : "neutral")">@EnrollmentStatuses.Label(enrollment.Status)</span></div>
                     </div>
                     @if (invoice != null)
                     {
@@ -326,6 +335,55 @@
                             <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId">@invoice.InvoiceNumber</a>
                             <span class="text-muted small">— @invoice.TotalAmount.ToString("N2") @Currency.Symbol (@invoice.Status)</span>
                         </div>
+                    }
+
+                    @if (canManageEnrollments && EnrollmentStatuses.OccupiesSeat(enrollment.Status))
+                    {
+                        <hr />
+                        <div class="fw-bold small mb-2">إجراءات القيد</div>
+                        <form asp-action="Withdraw" method="post" class="mb-2"
+                              data-confirm="تأكيد انسحاب الطالب وتحرير المقعد؟" data-confirm-tone="danger">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@enrollment.RegistrationId" />
+                            <input type="hidden" name="reason" value="انسحاب من صفحة الطلب" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-outline-danger w-100">
+                                <i class="bi bi-box-arrow-left"></i> انسحاب القيد
+                            </button>
+                        </form>
+
+                        @if (transferBatches.Any())
+                        {
+                            <form asp-action="Transfer" method="post" class="mb-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@enrollment.RegistrationId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <label class="form-label small mb-1" for="targetBatchId">نقل إلى دفعة</label>
+                                <div class="d-flex gap-2">
+                                    <select id="targetBatchId" name="targetBatchId" class="form-select form-select-sm" required>
+                                        <option value="">اختر الدفعة</option>
+                                        @foreach (var sibling in transferBatches)
+                                        {
+                                            <option value="@sibling.BatchId">@sibling.BatchCode — @BatchStatuses.Label(sibling.Status)</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">نقل</button>
+                                </div>
+                            </form>
+                        }
+
+                        @if (canCompleteBatch)
+                        {
+                            <form asp-action="CompleteBatch" method="post"
+                                  data-confirm="إغلاق الدفعة يحوّل القيود النشطة إلى مكتملة. هل تريد المتابعة؟">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="batchId" value="@batch!.BatchId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-outline-primary w-100">
+                                    <i class="bi bi-check2-square"></i> إغلاق الدفعة
+                                </button>
+                            </form>
+                        }
                     }
                 }
             </div>

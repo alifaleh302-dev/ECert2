@@ -1,16 +1,10 @@
 @model TraineeFormViewModel
 @{
-    var isEdit = Model.IsEdit;
-    var action = isEdit ? "Edit" : "Create";
-    var backUrl = Model.ReturnUrl
-        ?? (isEdit
-            ? Url.Action("Details", "Registrations", new { id = Model.RegistrationId })
-            : Url.Action("Index", "Registrations"));
+    var backUrl = Model.ReturnUrl ?? Url.Action("Index", "Applications");
 }
 
-<form asp-action="@action" asp-route-id="@(isEdit ? Model.RegistrationId : null)" method="post" id="traineeForm" data-trainee-form>
+<form asp-action="Create" method="post" id="traineeForm" data-trainee-form>
     @Html.AntiForgeryToken()
-    <input type="hidden" asp-for="RegistrationId" />
     <input type="hidden" asp-for="ReturnUrl" />
 
     <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
@@ -54,65 +48,45 @@
         </div>
     </div>
 
-    <h3 class="tf-legend">الدورة</h3>
+    <h3 class="tf-legend">الدورة والدفعة</h3>
     <div class="a-form__grid a-form__grid--2">
         <div class="a-field">
             <label asp-for="CourseId" class="a-label a-label--required"></label>
-            @if (Model.CourseLocked)
-            {
-                <input type="hidden" asp-for="CourseId" />
-                <input class="form-control" value="@Model.LockedCourseName" disabled />
-                <span class="a-hint">@Model.CourseLockReason</span>
-            }
-            else
-            {
-                <select asp-for="CourseId" class="form-select" id="traineeCourse">
-                    <option value="">اختر الدورة</option>
-                    @foreach (var course in Model.Courses)
-                    {
-                        <option value="@course.CourseId" selected="@(Model.CourseId == course.CourseId)" data-requires-academic="@(course.RequiresAcademicDetails ? "true" : "false")">
-                            @(course.CourseNameArabic ?? course.CourseName)
-                        </option>
-                    }
-                </select>
-            }
+            <select asp-for="CourseId" class="form-select" id="traineeCourse">
+                <option value="">اختر الدورة</option>
+                @foreach (var course in Model.Courses)
+                {
+                    <option value="@course.CourseId" selected="@(Model.CourseId == course.CourseId)" data-requires-academic="@(course.RequiresAcademicDetails ? "true" : "false")">
+                        @(course.CourseNameArabic ?? course.CourseName)
+                    </option>
+                }
+            </select>
             <span asp-validation-for="CourseId" class="a-error"></span>
         </div>
 
         <div class="a-field">
-            <label asp-for="BatchId" class="a-label"></label>
-            @if (isEdit)
-            {
-                <input type="hidden" asp-for="BatchId" />
-                <input class="form-control" value="@(Model.Batches.FirstOrDefault(b => b.BatchId == Model.BatchId)?.BatchCode ?? "بدون دفعة")" disabled />
-            }
-            else
-            {
-                <select asp-for="BatchId" class="form-select" id="traineeBatch">
-                    <option value="">بدون دفعة (تسجيل على مستوى الدورة)</option>
-                    @foreach (var batch in Model.Batches)
-                    {
-                        <option value="@batch.BatchId" data-course-id="@batch.CourseId"
-                                selected="@(Model.BatchId == batch.BatchId)">
-                            @batch.BatchCode@(string.IsNullOrWhiteSpace(batch.Name) ? "" : $" — {batch.Name}") (@BatchStatuses.Label(batch.Status))
-                        </option>
-                    }
-                </select>
-                <span class="a-hint">اختياري؛ اربط التسجيل بدفعة لتظهر في تقارير الدفعة ويُغلق أي طلب معلّق لنفس الطالب.</span>
-            }
+            <label asp-for="BatchId" class="a-label a-label--required"></label>
+            <select asp-for="BatchId" class="form-select" id="traineeBatch">
+                <option value="">اختر الدفعة</option>
+                @foreach (var batch in Model.Batches)
+                {
+                    <option value="@batch.BatchId" data-course-id="@batch.CourseId"
+                            selected="@(Model.BatchId == batch.BatchId)">
+                        @batch.BatchCode@(string.IsNullOrWhiteSpace(batch.Name) ? "" : $" — {batch.Name}") (@BatchStatuses.Label(batch.Status))
+                    </option>
+                }
+            </select>
+            <span class="a-hint">يُربط الطالب بالدفعة، ويُنشأ طلب التحاق ثم قيد وفاتورة عند الاعتماد.</span>
             <span asp-validation-for="BatchId" class="a-error"></span>
         </div>
 
-        @if (!isEdit)
-        {
-            <div class="a-field">
-                <label class="tf-check">
-                    <input asp-for="AcceptImmediately" type="checkbox" />
-                    <span>اعتماد المتدرب مباشرة وإنشاء الفاتورة</span>
-                </label>
-                <span class="a-hint">بدون هذا الخيار يُسجَّل المتدرب كطلب معلق يراجعه الموظف لاحقاً.</span>
-            </div>
-        }
+        <div class="a-field">
+            <label class="tf-check">
+                <input asp-for="AcceptImmediately" type="checkbox" />
+                <span>اعتماد المتدرب مباشرة وإنشاء القيد والفاتورة</span>
+            </label>
+            <span class="a-hint">بدون هذا الخيار يُسجَّل الطالب كطلب التحاق يراجعه الموظف لاحقاً.</span>
+        </div>
     </div>
 
     <h3 class="tf-legend">البيانات الجامعية <span class="tf-legend__optional">اختيارية إلا إذا كانت الدورة تتطلبها</span></h3>
@@ -175,7 +149,7 @@
     <div class="a-form__actions">
         <button type="submit" class="btn btn-primary">
             <i class="bi bi-check2" aria-hidden="true"></i>
-            @(isEdit ? "حفظ التغييرات" : "إضافة المتدرب")
+            إضافة الطلب
         </button>
         <a href="@backUrl" class="btn btn-outline-secondary">إلغاء</a>
     </div>

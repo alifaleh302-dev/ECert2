@@ -38,6 +38,8 @@ public static class Sections
 {
     public const string ManageRegistrations = AdminPermissions.ManageRegistrations;
     public const string ViewRegistrations = AdminPermissions.ViewRegistrations;
+    public const string ManageApplications = AdminPermissions.ManageApplications;
+    public const string ViewApplications = AdminPermissions.ViewApplications;
     public const string ManageCourses = AdminPermissions.ManageCourses;
     public const string ViewCourses = AdminPermissions.ViewCourses;
     public const string ManageInstructors = AdminPermissions.ManageInstructors;
@@ -85,13 +87,13 @@ public static class Sections
 
     public static readonly Section[] All =
     {
-        new("Registrations", "/Registrations", new[] { ManageRegistrations, ViewRegistrations }),
+        new("Applications", "/Applications", new[] { ManageApplications, ViewApplications, ManageRegistrations, ViewRegistrations }),
         new("CoursesManage", "/CoursesManage", new[] { ManageCourses, ViewCourses }),
         new("CategoriesManage", "/CategoriesManage", new[] { ManageCategories, ViewCategories }),
         new("Instructors", "/Instructors", new[] { ManageInstructors, ViewInstructors }),
         new("Certificates", "/Certificates", new[] { IssueCertificates, ViewCertificates }),
         new("CertificateDesigns", "/CertificateDesigns", new[] { ManageCertificateDesigns }),
-        new("Invoices", "/Invoices", new[] { ViewInvoices, ManageFinance }),
+        new("Invoices", "/Invoices", new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations }),
         new("Payments", "/Payments", new[] { ManagePayments, ViewPayments }),
         new("Cashbox", "/Cashbox", new[] { ViewCashbox, ManageCashbox }),
         new("Custody", "/Custody", new[] { ViewCustody, ApproveCustody }),

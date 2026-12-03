@@ -98,8 +98,10 @@ public class WhatsAppChannelTests
     {
         // Port 9 (discard) is closed inside the app container: the client fails fast and the worker
         // must record the failure on the notification row instead of leaving it "Queued" forever.
+        // Zero the pacing so the shared worker can drain the notifications queued by the other
+        // admission tests before it reaches this one.
         await _fixture.Factory.ExecuteRawAsync(
-            "UPDATE WhatsAppSettings SET Enabled=1, BaseUrl='http://127.0.0.1:9', ApiKey='test-key', SessionName='default' WHERE WhatsAppSettingsId=1");
+            "UPDATE WhatsAppSettings SET Enabled=1, BaseUrl='http://127.0.0.1:9', ApiKey='test-key', SessionName='default', MinIntervalSeconds=0, MaxIntervalSeconds=0 WHERE WhatsAppSettingsId=1");
 
         int notificationId;
         try
@@ -120,7 +122,9 @@ public class WhatsAppChannelTests
             Assert.Contains(queued.Status, new[] { "Queued", "Failed" });
             Assert.Null(queued.SentAt);
 
-            var deadline = DateTime.UtcNow.AddSeconds(30);
+            // The shared fixture enqueues many notifications from the admissions tests, and the
+            // worker paces WhatsApp deliveries by design. Allow the backlog to drain.
+            var deadline = DateTime.UtcNow.AddSeconds(120);
             string? status = null;
             while (DateTime.UtcNow < deadline)
             {
@@ -139,7 +143,7 @@ public class WhatsAppChannelTests
         finally
         {
             await _fixture.Factory.ExecuteRawAsync(
-                "UPDATE WhatsAppSettings SET Enabled=0, BaseUrl=NULL, ApiKey=NULL WHERE WhatsAppSettingsId=1");
+                "UPDATE WhatsAppSettings SET Enabled=0, BaseUrl=NULL, ApiKey=NULL, MinIntervalSeconds=5, MaxIntervalSeconds=12 WHERE WhatsAppSettingsId=1");
         }
     }
 

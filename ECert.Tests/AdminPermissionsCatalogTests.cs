@@ -79,7 +79,7 @@ public class AdminPermissionsCatalogTests
     [InlineData(AdminPermissions.ViewExpenses, "Expenses")]
     [InlineData(AdminPermissions.ManageExpenseCategories, "ExpenseCategories")]
     [InlineData(AdminPermissions.ViewExpenseCategories, "ExpenseCategories")]
-    [InlineData(AdminPermissions.ViewRegistrations, "Registrations")]
+    [InlineData(AdminPermissions.ViewRegistrations, "Applications")]
     [InlineData(AdminPermissions.ViewPayments, "Payments")]
     [InlineData(AdminPermissions.ViewInstallments, "Installments")]
     public void Granular_permission_maps_to_its_section(string permission, string section)
@@ -173,8 +173,9 @@ public class AdminPermissionsCatalogTests
     public void Section_without_its_permission_is_denied()
     {
         var user = Principal(AdminPrincipalExtensions.PermissionClaimType, AdminPermissions.ManageRegistrations);
-        Assert.True(user.CanAccessSection("Registrations"));
-        Assert.False(user.CanAccessSection("Invoices"));
+        Assert.True(user.CanAccessSection("Applications"));
+        Assert.True(user.CanAccessSection("Invoices"));
+        Assert.False(user.CanAccessSection("Users"));
     }
 
     [Fact]

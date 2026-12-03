@@ -24,7 +24,6 @@ public class EnrollmentAdminUiTests
         Assert.True(await client.CanOpenAsync("/BatchesManage"));
         Assert.True(await client.CanOpenAsync("/Applications"));
         Assert.True(await client.CanOpenAsync("/Students"));
-        Assert.True(await client.CanOpenAsync("/Enrollments"));
     }
 
     [Fact]

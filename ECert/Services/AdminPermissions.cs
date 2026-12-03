@@ -70,8 +70,8 @@ public static class AdminPermissions
     /// </summary>
     public static readonly IReadOnlyList<PermissionDefinition> Catalog = new List<PermissionDefinition>
     {
-        new(ManageRegistrations, "إدارة التسجيلات", "إدارة التدريب"),
-        new(ViewRegistrations, "مشاهدة التسجيلات (قراءة فقط)", "إدارة التدريب"),
+        new(ManageRegistrations, "إدارة القيود والعمليات المالية للتسجيل", "إدارة التدريب"),
+        new(ViewRegistrations, "مشاهدة القيود والعمليات المالية (قراءة فقط)", "إدارة التدريب"),
         new(ManageApplications, "إدارة طلبات الالتحاق", "إدارة التدريب"),
         new(ViewApplications, "مشاهدة طلبات الالتحاق (قراءة فقط)", "إدارة التدريب"),
         new(ManageBatches, "إدارة الدفعات", "إدارة التدريب"),
@@ -133,9 +133,10 @@ public static class AdminPermissions
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> SectionAccess =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Registrations"] = new[] { ManageRegistrations, ViewRegistrations },
-            ["Enrollments"] = new[] { ManageRegistrations, ViewRegistrations },
-            ["Applications"] = new[] { ManageApplications, ViewApplications },
+            // Intake decisions require the application permissions; the registration permissions
+            // stay here so roles that only manage enrollments keep access to the post-admission
+            // actions that now live on the application details page.
+            ["Applications"] = new[] { ManageApplications, ViewApplications, ManageRegistrations, ViewRegistrations },
             ["BatchesManage"] = new[] { ManageBatches, ViewBatches },
             ["BatchReports"] = new[] { ManageBatches, ViewBatches },
             ["Students"] = new[] { ManageStudents, ViewStudents },
@@ -144,7 +145,7 @@ public static class AdminPermissions
             ["Instructors"] = new[] { ManageInstructors, ViewInstructors },
             ["Certificates"] = new[] { IssueCertificates, ViewCertificates },
             ["CertificateDesigns"] = new[] { ManageCertificateDesigns },
-            ["Invoices"] = new[] { ViewInvoices, ManageFinance },
+            ["Invoices"] = new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations },
             ["Payments"] = new[] { ManagePayments, ViewPayments },
             ["Custody"] = new[] { ViewCustody, ApproveCustody },
             ["Refunds"] = new[] { ManageRefunds, ApproveRefunds },
@@ -184,9 +185,7 @@ public static class AdminPermissions
     public static readonly IReadOnlyDictionary<string, string> SectionLabels =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Registrations"] = "التسجيلات",
             ["Applications"] = "طلبات الالتحاق",
-            ["Enrollments"] = "القيود",
             ["BatchesManage"] = "الدفعات",
             ["BatchReports"] = "تقارير الدفعات",
             ["Students"] = "الطلاب",
@@ -263,7 +262,7 @@ public static class AdminPermissions
     {
         new("إدارة التدريب", new[]
         {
-            new PermissionRow("التسجيلات", ViewRegistrations, ManageRegistrations, null),
+            new PermissionRow("القيود والعمليات المالية", ViewRegistrations, ManageRegistrations, null),
             new PermissionRow("طلبات الالتحاق", ViewApplications, ManageApplications, null),
             new PermissionRow("الدفعات", ViewBatches, ManageBatches, null),
             new PermissionRow("الطلاب", ViewStudents, ManageStudents, null),

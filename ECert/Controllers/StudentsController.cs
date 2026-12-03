@@ -113,6 +113,10 @@ public class StudentsController : Controller
             .Where(r => r.StudentId == id && r.Status == StudentProfileChangeRequestStatuses.Pending)
             .OrderBy(r => r.RequestedAt)
             .ToListAsync();
+        ViewBag.EnrollmentApplicationIds = student.Applications
+            .Where(a => a.EnrollmentId.HasValue)
+            .GroupBy(a => a.EnrollmentId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.SubmittedAt).First().ApplicationId);
         return View(student);
     }
 

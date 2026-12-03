@@ -34,7 +34,9 @@ public class DashboardController : Controller
             NewPosts = await _db.Posts.CountAsync(p => p.Status == "Published" && p.PublishedAt >= DateTime.Now.AddDays(-7)),
             TotalRevenue = await _db.Payments.InScope(User).Where(p => !p.IsCancelled).SumAsync(p => (decimal?)p.Amount) ?? 0m,
             TotalTrainees = await studentQuery.CountAsync(),
-            RecentRegistrations = await _db.Registrations.InScope(User).Include(r => r.Course).OrderByDescending(r => r.RegistrationDate).Take(5).ToListAsync(),
+            RecentApplications = await _db.Applications.InScope(User)
+                .Include(a => a.Student).Include(a => a.Course).Include(a => a.Batch)
+                .OrderByDescending(a => a.SubmittedAt).Take(5).ToListAsync(),
             RecentInvoices = await _db.Invoices.InScope(User).OrderByDescending(i => i.CreatedAt).Take(5).ToListAsync()
         };
         return View(vm);
