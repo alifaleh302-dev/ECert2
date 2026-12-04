@@ -1,3 +1,4 @@
+using System.Data;
 using ECert.Data;
 using ECert.Models;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +55,7 @@ public class EnrollmentWorkflowService
 
     public async Task<Application> SubmitAsync(ApplicationSubmission submission, CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
         var batch = await LoadAndLockBatchAsync(submission.BatchId, ct)
             ?? throw new InvalidOperationException("الدفعة غير موجودة.");
 
@@ -134,7 +135,7 @@ public class EnrollmentWorkflowService
 
     public async Task<Application> ApproveAsync(int applicationId, string by, CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var application = await LoadApplicationAsync(applicationId, ct)
             ?? throw new InvalidOperationException("الطلب غير موجود.");
@@ -231,7 +232,7 @@ public class EnrollmentWorkflowService
     public async Task<Application> CancelAsync(int applicationId, string by, string? reason,
         CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var application = await _db.Applications
             .Include(a => a.Student)
@@ -320,7 +321,7 @@ public class EnrollmentWorkflowService
     public async Task<Registration> WithdrawAsync(int enrollmentId, string by, string? reason,
         CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var enrollment = await _db.Registrations
             .Include(r => r.Batch)
@@ -394,7 +395,7 @@ public class EnrollmentWorkflowService
     public async Task<Registration> TransferAsync(int enrollmentId, int targetBatchId, string by,
         CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var enrollment = await _db.Registrations
             .Include(r => r.Batch)
@@ -456,7 +457,7 @@ public class EnrollmentWorkflowService
     /// <summary>Closes a batch: its active enrollments become complete and stay eligible for certificates.</summary>
     public async Task<int> CompleteBatchAsync(int batchId, string by, CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var batch = await LoadAndLockBatchAsync(batchId, ct)
             ?? throw new InvalidOperationException("الدفعة غير موجودة.");
@@ -506,7 +507,7 @@ public class EnrollmentWorkflowService
     /// <summary>Cancels a batch that has no live enrollments or open applications.</summary>
     public async Task CancelBatchAsync(int batchId, string by, CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var batch = await LoadAndLockBatchAsync(batchId, ct)
             ?? throw new InvalidOperationException("الدفعة غير موجودة.");
@@ -543,7 +544,7 @@ public class EnrollmentWorkflowService
     /// <summary>Manually promotes as many waitlisted applicants as the batch has free seats.</summary>
     public async Task<int> PromoteWaitlistAsync(int batchId, string by, CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var batch = await LoadAndLockBatchAsync(batchId, ct)
             ?? throw new InvalidOperationException("الدفعة غير موجودة.");
@@ -615,7 +616,7 @@ public class EnrollmentWorkflowService
     /// <summary>Expires approvals whose hold lapsed without payment and promotes the waitlist.</summary>
     public async Task<int> ExpireOverdueHoldsAsync(DateTime now, CancellationToken ct = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
         var overdue = await _db.Applications
             .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
@@ -797,6 +798,15 @@ public class EnrollmentWorkflowService
         invoice.CancelledAt = DateTime.Now;
         invoice.CancelledBy = "system";
     }
+
+    /// <summary>
+    /// Seat decisions must observe rows committed while waiting for the batch row lock.
+    /// REPEATABLE READ pins the snapshot at the first plain SELECT (which happens before the lock
+    /// in approval), so concurrent approvals oversold a batch and reused REG- numbers. READ
+    /// COMMITTED refreshes every read after the lock is acquired.
+    /// </summary>
+    private Task<IDbContextTransaction> BeginWorkflowTransactionAsync(CancellationToken ct) =>
+        _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
     private Task<Application?> LoadApplicationAsync(int applicationId, CancellationToken ct) =>
         _db.Applications
