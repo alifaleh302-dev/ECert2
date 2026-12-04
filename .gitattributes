@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+*.cs text
+*.cshtml text
+*.png binary
+*.jpg binary
+*.docx binary
+*.woff2 binary
