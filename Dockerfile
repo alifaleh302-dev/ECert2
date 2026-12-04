@@ -16,7 +16,7 @@ COPY ECert/ ECert/
 RUN dotnet publish ECert/ECert.csproj -c Release -o /app/publish
 
 # ===== Runtime stage =====
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
