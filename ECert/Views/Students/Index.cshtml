@@ -1,4 +1,4 @@
-@model List<ECert.Controllers.StudentsController.StudentListRow>
+@model ECert.Models.ViewModels.PagedResult<ECert.Controllers.StudentsController.StudentListRow>
 @using ECert.Models
 @{
     ViewData["Title"] = "الطلاب";
@@ -7,10 +7,6 @@
     Layout = "_AdminLayout";
 
     var search = (string?)ViewBag.Search ?? string.Empty;
-    int page = ViewBag.Page;
-    int pageSize = ViewBag.PageSize;
-    int total = ViewBag.Total;
-    var totalPages = (int)Math.Ceiling(total / (double)pageSize);
 }
 <div class="page-header">
     <partial name="_PageHeader" />
@@ -30,7 +26,7 @@
     </div>
 </form>
 
-<p class="text-muted small">@total طالب</p>
+<p class="text-muted small">@Model.TotalCount طالب</p>
 
 <div class="a-card">
     <div class="a-card__body a-card__body--flush">
@@ -48,9 +44,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Model.Any())
+                    @if (Model.Items.Any())
                     {
-                        @foreach (var student in Model)
+                        @foreach (var student in Model.Items)
                         {
                             <tr>
                                 <td class="small" dir="ltr">@student.StudentNumber</td>
@@ -80,16 +76,4 @@
     </div>
 </div>
 
-@if (totalPages > 1)
-{
-    <nav class="mt-3" aria-label="ترقيم الطلاب">
-        <ul class="pagination">
-            @for (var i = 1; i <= totalPages; i++)
-            {
-                <li class="page-item @(i == page ? "active" : "")">
-                    <a class="page-link" asp-action="Index" asp-route-page="@i" asp-route-search="@search">@i</a>
-                </li>
-            }
-        </ul>
-    </nav>
-}
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم الطلاب"))" />

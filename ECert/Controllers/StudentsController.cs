@@ -1,5 +1,6 @@
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,12 +29,12 @@ public class StudentsController : Controller
     private bool CanView => User.HasAnyPermission(AdminPermissions.ManageStudents, AdminPermissions.ViewStudents);
     private bool CanManage => HasPermission(AdminPermissions.ManageStudents);
 
-    public async Task<IActionResult> Index(string? search, int page = 1)
+    public async Task<IActionResult> Index(
+        string? search, int page = 1, int pageSize = PagedResult<StudentListRow>.DefaultPageSize)
     {
         if (!CanView) return Forbid();
 
-        const int pageSize = 30;
-        var query = _db.Students.Where(s => s.Status != StudentStatuses.Merged);
+        var query = _db.Students.AsNoTracking().Where(s => s.Status != StudentStatuses.Merged);
 
         if (User.AllowedCourseIds() is { } allowed)
             query = query.Where(s =>
@@ -50,11 +51,15 @@ public class StudentsController : Controller
                 (s.Email != null && s.Email.Contains(term)));
         }
 
+        var size = PagedResult<StudentListRow>.NormalizePageSize(pageSize);
         var total = await query.CountAsync();
-        var students = await query
+        var totalPages = PagedResult<StudentListRow>.TotalPagesFor(total, size);
+        var current = PagedResult<StudentListRow>.NormalizePage(page);
+        if (totalPages > 0 && current > totalPages) current = totalPages;
+
+        var items = await query
             .OrderByDescending(s => s.CreatedAt)
-            .Skip(Math.Max(0, page - 1) * pageSize)
-            .Take(pageSize)
+            .ThenByDescending(s => s.StudentId)
             .Select(s => new StudentListRow
             {
                 StudentId = s.StudentId,
@@ -69,12 +74,13 @@ public class StudentsController : Controller
                     r.Status == EnrollmentStatuses.PendingPayment ||
                     r.Status == EnrollmentStatuses.Accepted)
             })
+            .Skip((current - 1) * size)
+            .Take(size)
             .ToListAsync();
 
+        var students = new PagedResult<StudentListRow>(items, current, size, total);
+
         ViewBag.Search = search;
-        ViewBag.Page = page;
-        ViewBag.PageSize = pageSize;
-        ViewBag.Total = total;
         ViewBag.CanManage = CanManage;
         return View(students);
     }

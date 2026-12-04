@@ -1,0 +1,101 @@
+@*
+    Server-side list pager (RTL, Bootstrap 5, no JavaScript).
+    Usage: <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model))" />
+    It keeps the whole current query string and only replaces the page parameter.
+*@
+@model ECert.Models.ViewModels.PaginationViewModel
+@{
+    var result = Model.Result;
+    var total = result.TotalPages;
+    var current = result.Page;
+
+    string PageUrl(int targetPage)
+    {
+        var parts = new List<string>();
+        foreach (var entry in Context.Request.Query)
+        {
+            if (string.Equals(entry.Key, Model.PageParam, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var value in entry.Value)
+            {
+                if (string.IsNullOrEmpty(value)) continue;
+                parts.Add($"{Uri.EscapeDataString(entry.Key)}={Uri.EscapeDataString(value)}");
+            }
+        }
+        parts.Add($"{Uri.EscapeDataString(Model.PageParam)}={targetPage}");
+        return $"{Context.Request.Path}?{string.Join("&", parts)}";
+    }
+
+    var windowStart = Math.Max(1, current - 2);
+    var windowEnd = Math.Min(total, windowStart + 4);
+    windowStart = Math.Max(1, windowEnd - 4);
+}
+
+@if (total > 1)
+{
+    <nav class="mt-3" aria-label="@Model.AriaLabel">
+        <ul class="pagination justify-content-center flex-wrap mb-2">
+            <li class="page-item @(result.HasPrevious ? null : "disabled")">
+                @if (result.HasPrevious)
+                {
+                    <a class="page-link" href="@PageUrl(current - 1)" rel="prev" aria-label="الصفحة السابقة">السابق</a>
+                }
+                else
+                {
+                    <span class="page-link" aria-disabled="true" aria-label="الصفحة السابقة">السابق</span>
+                }
+            </li>
+
+            @if (windowStart > 1)
+            {
+                <li class="page-item">
+                    <a class="page-link" href="@PageUrl(1)" aria-label="الصفحة 1">1</a>
+                </li>
+                @if (windowStart > 2)
+                {
+                    <li class="page-item disabled"><span class="page-link" aria-hidden="true">…</span></li>
+                }
+            }
+
+            @for (var i = windowStart; i <= windowEnd; i++)
+            {
+                if (i == current)
+                {
+                    <li class="page-item active">
+                        <a class="page-link" href="@PageUrl(i)" aria-current="page" aria-label="الصفحة @i">@i</a>
+                    </li>
+                }
+                else
+                {
+                    <li class="page-item">
+                        <a class="page-link" href="@PageUrl(i)" aria-label="الصفحة @i">@i</a>
+                    </li>
+                }
+            }
+
+            @if (windowEnd < total)
+            {
+                @if (windowEnd < total - 1)
+                {
+                    <li class="page-item disabled"><span class="page-link" aria-hidden="true">…</span></li>
+                }
+                <li class="page-item">
+                    <a class="page-link" href="@PageUrl(total)" aria-label="الصفحة @total">@total</a>
+                </li>
+            }
+
+            <li class="page-item @(result.HasNext ? null : "disabled")">
+                @if (result.HasNext)
+                {
+                    <a class="page-link" href="@PageUrl(current + 1)" rel="next" aria-label="الصفحة التالية">التالي</a>
+                }
+                else
+                {
+                    <span class="page-link" aria-disabled="true" aria-label="الصفحة التالية">التالي</span>
+                }
+            </li>
+        </ul>
+        <p class="text-center text-muted small mb-0">
+            عرض @result.FirstItemNumber–@result.LastItemNumber من @result.TotalCount
+        </p>
+    </nav>
+}
