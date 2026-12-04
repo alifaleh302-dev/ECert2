@@ -88,12 +88,9 @@ public class ConcurrencyTests
 
     // ===== Seat capacity =====
 
-    // KNOWN BUG (documented in docs/TESTING.md#concurrency): with capacity 1 and three concurrent
-    // approvals, all three transactions read Registrations before the batch-row lock, so each sees
-    // 0 occupied seats and creates an enrollment. The unique notification key does not help because
-    // every application has a different id. Observed: 3 occupied seats for capacity 1.
-    [Fact(Skip = "Known bug: concurrent ApproveAsync oversells a limited batch (3 seats for capacity 1). " +
-                 "See docs/TESTING.md#concurrency.")]
+    // Regression guard: approval used to take its REPEATABLE READ snapshot before the batch lock,
+    // so every concurrent approval saw zero occupied seats. The workflow now runs READ COMMITTED.
+    [Fact]
     public async Task Concurrent_approvals_cannot_oversell_a_limited_batch()
     {
         var (_, batchId) = await CreateOpenBatchAsync(capacity: 1);
@@ -324,13 +321,10 @@ public class ConcurrencyTests
         Assert.Equal(count, persisted);
     }
 
-    // KNOWN BUG (documented in docs/TESTING.md#concurrency): NextEnrollmentNumberAsync reads
-    // Registrations through the transaction's snapshot, which was established in LoadApplicationAsync
-    // before the batch-row lock. Six simultaneous approvals therefore all compute REG-2026-00001
-    // (observed: 6 registrations, 1 distinct RequestNumber). Registrations.RequestNumber has no
-    // unique index, so the duplicates are persisted instead of being rejected.
-    [Fact(Skip = "Known bug: concurrent ApproveAsync persists duplicate registration numbers " +
-                 "(6 registrations, 1 distinct RequestNumber). See docs/TESTING.md#concurrency.")]
+    // Regression guard: NextEnrollmentNumberAsync used to read Registrations through a snapshot
+    // taken before the batch lock, so six approvals all computed REG-2026-00001. READ COMMITTED
+    // plus the batch row lock now makes each approval see the previous registration.
+    [Fact]
     public async Task Concurrent_approvals_in_the_same_batch_must_get_unique_registration_numbers()
     {
         const int count = 6;
