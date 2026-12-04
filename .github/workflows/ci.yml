@@ -26,8 +26,9 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_USER: ecert
-          MYSQL_PASSWORD: ecertpass
+          # Tests create throwaway ecert_test_* databases, so the account needs
+          # global privileges. root@'%' is created by the image entrypoint.
+          MYSQL_ROOT_HOST: '%'
           MYSQL_DATABASE: ecert
         ports:
           - 3306:3306
@@ -61,8 +62,8 @@ jobs:
         env:
           ECERT_TEST_MYSQL_SERVER: 127.0.0.1
           ECERT_TEST_MYSQL_PORT: 3306
-          ECERT_TEST_MYSQL_USER: ecert
-          ECERT_TEST_MYSQL_PASSWORD: ecertpass
+          ECERT_TEST_MYSQL_USER: root
+          ECERT_TEST_MYSQL_PASSWORD: root
         run: >-
           dotnet test ECert.slnx -c Release --no-build
           --logger "trx;LogFileName=results.trx"
