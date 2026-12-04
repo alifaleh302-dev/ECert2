@@ -375,3 +375,28 @@ dotnet test ECert.slnx
   صفحة افتراضية 25 وأقصى 100؛ الفلاتر تُحفظ في روابط الصفحات.
 - **الاستعلامات:** `AsNoTracking` للقراءة فقط، و`AsSplitQuery` عند 3+ Includes.
 - **الاختبارات:** 494 اختباراً في الموجة 1؛ التشغيل الكامل يجب أن يبقى متسلسلاً (خادم MySQL مشترك).
+
+## 21. السجلات والتتبع والجاهزية (الموجة 2)
+
+- **Serilog** هو مزوّد السجلات: `builder.Host.UseSerilog` مع `ReadFrom.Configuration`
+  و`Enrich.FromLogContext` وخاصية `Application = "ECert"`.
+- **الوجهات:** stdout فقط. الإنتاج يكتب JSON مضغوطاً (`RenderedCompactJsonFormatter`)،
+  والتطوير يكتب سطراً مقروءاً. لا File sink ولا OpenTelemetry.
+- **المستويات:** في `appsettings.json` تحت `Serilog:MinimumLevel`: الافتراضي `Information`،
+  و`Microsoft`/`System`/`Microsoft.EntityFrameworkCore` على `Warning`. لا ترفع
+  `Microsoft.EntityFrameworkCore.Database.Command` إلى `Information`؛ فذلك يسجل قيم
+  الاستعلامات (ومنها بيانات شخصية).
+- **معرّف الارتباط:** middleware مبكر يقرأ `X-Correlation-ID` أو `X-Request-ID` فقط إذا
+  طابق `^[A-Za-z0-9._-]{1,64}$`، وإلا يستخدم `Activity.Current.TraceId` أو GUID. يضبط
+  `HttpContext.TraceIdentifier`، ويعيد القيمة في رأس `X-Correlation-ID`، ويدفعها إلى
+  `LogContext` باسم `CorrelationId`.
+- **سجل الطلبات:** `UseSerilogRequestLogging` يسجل `RequestMethod` و`RequestPath`
+  و`StatusCode` و`Elapsed` و`CorrelationId` و`UserId` (عند وجود مستخدم موثّق). لا يسجل
+  query string ولا body ولا cookies ولا Authorization ولا هاتفاً أو بريداً. يتخطى
+  `/health` و`/favicon` والأصول الثابتة.
+- **`problem+json`:** يتضمن `traceId` من `TraceIdentifier` لكل أخطاء `/api`.
+- **الجاهزية:** `/health` للفحص الحيوي (يبقى كما هو، فحص `database`)، و`/health/ready`
+  للجاهزية عبر `AddDbContextCheck<ECertDbContext>("mysql")` موسوم `ready`. يعيد 200 عند
+  الصحة و503 عند فشل قاعدة البيانات، مع `status` و`checks` و`traceId`.
+- **اختبارات الحماية:** `ECert.Tests/ObservabilityTests.cs` يغطي الجاهزية، تمرير/استبدال
+  معرّف الارتباط، ووجود `traceId` في `problem+json`.
