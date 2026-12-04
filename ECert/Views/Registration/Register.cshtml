@@ -284,7 +284,7 @@
 {
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 }
-<script>
+<script nonce="@Context.Items["CspNonce"]">
     document.addEventListener('DOMContentLoaded', function () {
         const courseRequiresAcademic = @courseRequiresAcademic.ToString().ToLowerInvariant();
         const country = {
@@ -457,7 +457,7 @@
         });
     });
 </script>
-<script>
+<script nonce="@Context.Items["CspNonce"]">
 (function () {
     var totalEl = document.getElementById('expectedTotal');
     if (!totalEl) return;

@@ -288,7 +288,7 @@
 }
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const checkboxes = Array.from(document.querySelectorAll('.application-checkbox'));
             const toggleAll = document.getElementById('toggleAllApplications');

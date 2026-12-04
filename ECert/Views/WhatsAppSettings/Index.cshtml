@@ -250,7 +250,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const token = document.querySelector('#waSettingsForm input[name="__RequestVerificationToken"]')?.value || '';
             const statusUrl = '@Url.Action("Status", "WhatsAppSettings")';

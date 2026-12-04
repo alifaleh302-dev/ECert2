@@ -69,7 +69,7 @@
 </div>
 
 @section Scripts {
-<script>
+<script nonce="@Context.Items["CspNonce"]">
 document.addEventListener('DOMContentLoaded', function() {
     const methodSelect = document.getElementById('paymentMethod');
     const refGroup = document.getElementById('referenceGroup');

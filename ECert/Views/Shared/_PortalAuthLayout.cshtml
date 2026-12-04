@@ -22,7 +22,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="~/icons/student/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="~/icons/student/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="~/icons/student/icon-512.png" />
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         // Runs before paint so the sign-in shell can opt into its app layout without a flash.
         (function () {
             try {
@@ -89,6 +89,7 @@
     </div>
     <script src="~/js/pwa-public.js" asp-append-version="true"></script>
     <script src="~/js/portal-session-cleanup.js" asp-append-version="true"></script>
+    <script src="~/js/csp-handlers.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

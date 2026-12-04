@@ -19,7 +19,7 @@
     <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice?.InvoiceId" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-right"></i> العودة للفاتورة
     </a>
-    <button type="button" class="btn btn-primary" onclick="window.print()">
+    <button type="button" class="btn btn-primary" data-csp-print>
         <i class="bi bi-printer"></i> طباعة
     </button>
     @if (!string.IsNullOrEmpty(whatsAppLink))

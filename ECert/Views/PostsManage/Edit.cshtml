@@ -43,7 +43,7 @@
                             <span class="a-media-current__meta">الصورة الحالية — ارفع صورة جديدة لاستبدالها.</span>
                         </div>
                     }
-                    <input id="postImage" type="file" name="image" accept="image/*" class="form-control" onchange="previewImg(this)" />
+                    <input id="postImage" type="file" name="image" accept="image/*" class="form-control" data-csp-preview="imgPreview" />
                     <span class="a-hint">اختر صورة جديدة لتغيير الحالية (اتركها فارغة للإبقاء عليها).</span>
                     <img id="imgPreview" class="a-media-preview" src="" alt="معاينة الصورة الجديدة" hidden />
                 </div>
@@ -66,17 +66,3 @@
     </div>
 </div>
 
-@section Scripts {
-<script>
-    function previewImg(input) {
-        const preview = document.getElementById('imgPreview');
-        if (input.files && input.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function (e) { preview.src = e.target.result; preview.hidden = false; };
-            reader.readAsDataURL(input.files[0]);
-        } else {
-            preview.hidden = true;
-        }
-    }
-</script>
-}

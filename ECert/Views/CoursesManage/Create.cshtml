@@ -172,7 +172,7 @@
                 <h3 class="a-form__section-title"><i class="bi bi-image" aria-hidden="true"></i> صورة الدورة</h3>
                 <div class="a-field">
                     <label class="a-label" for="courseImage">الصورة</label>
-                    <input id="courseImage" type="file" name="image" accept="image/*" class="form-control" onchange="previewImage(this, 'imgPreview')" />
+                    <input id="courseImage" type="file" name="image" accept="image/*" class="form-control" data-csp-preview="imgPreview" />
                     <span class="a-hint">صورة اختيارية تظهر في صفحة الدورة.</span>
                     <img id="imgPreview" class="a-media-preview" alt="معاينة صورة الدورة" hidden />
                 </div>
@@ -187,7 +187,7 @@
 </div>
 
 @section Scripts {
-<script>
+<script nonce="@Context.Items["CspNonce"]">
 const instructorOptions = @Html.Raw(instructorOptionsJson);
 const initialSelectedInstructorIds = @Html.Raw(selectedInstructorIdsJson);
 (function () {
@@ -288,16 +288,6 @@ const initialSelectedInstructorIds = @Html.Raw(selectedInstructorIdsJson);
     syncHidden();
     renderChips();
 })();
-</script>
-<script>
-function previewImage(input, previewId) {
-    var preview = document.getElementById(previewId);
-    if (input.files && input.files[0]) {
-        var reader = new FileReader();
-        reader.onload = function(e) { preview.src = e.target.result; preview.hidden = false; };
-        reader.readAsDataURL(input.files[0]);
-    } else { preview.hidden = true; }
-}
 </script>
 <script src="~/js/course-partners.js" asp-append-version="true"></script>
 }

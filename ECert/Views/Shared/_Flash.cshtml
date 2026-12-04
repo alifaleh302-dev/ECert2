@@ -24,7 +24,7 @@
 {
     var payload = System.Text.Json.JsonSerializer.Serialize(
         flashes.Select(f => new { type = f.Type, message = f.Message }));
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         window.__ecertFlash = @Html.Raw(payload);
     </script>
     <noscript>
