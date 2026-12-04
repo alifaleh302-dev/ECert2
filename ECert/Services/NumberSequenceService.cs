@@ -59,28 +59,23 @@ public sealed class NumberSequenceService
             var transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
             if (transaction is null)
             {
-                localTransaction = await connection.BeginTransactionAsync(ct);
+                // READ COMMITTED so a concurrent insert of the counter row is visible to the
+                // read-back; REPEATABLE READ can return the pre-insert snapshot value.
+                localTransaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 transaction = localTransaction;
             }
 
-            int updated;
-            await using (var update = connection.CreateCommand())
-            {
-                update.Transaction = transaction;
-                update.CommandText =
-                    "UPDATE `NumberSequences` SET `NextValue` = `NextValue` + 1 " +
-                    "WHERE `Name` = @name AND `Year` = @year;";
-                AddParameter(update, "@name", name);
-                AddParameter(update, "@year", year);
-                updated = await update.ExecuteNonQueryAsync(ct);
-            }
+            // Seed only when the counter row is missing. Concurrent first callers both compute a
+            // seed and race on the single upsert; InnoDB makes one insert and the other increment,
+            // so they still receive distinct values. A single upsert also avoids the gap-lock
+            // deadlocks of an UPDATE-then-INSERT sequence.
+            var existing = await ReadValueAsync(connection, transaction, name, year, ct);
+            var seed = existing is null
+                ? await ReadMaxAsync(connection, transaction, effectivePrefix, table, column, ct) + 1
+                : 1;
 
-            if (updated == 0)
+            await using (var upsert = connection.CreateCommand())
             {
-                // First allocation for this family/year: seed from the rows that already exist so
-                // a database that predates the sequence table does not start at 1 and collide.
-                var seed = await ReadMaxAsync(connection, transaction, effectivePrefix, table, column, ct) + 1;
-                await using var upsert = connection.CreateCommand();
                 upsert.Transaction = transaction;
                 upsert.CommandText =
                     "INSERT INTO `NumberSequences` (`Name`, `Year`, `NextValue`) " +
@@ -94,23 +89,15 @@ public sealed class NumberSequenceService
 
             // Always read the row back. Rows-affected for INSERT ... ON DUPLICATE KEY UPDATE is
             // driver/flag dependent (1 vs 2), so it cannot tell an insert from an update.
-            long value;
-            await using (var select = connection.CreateCommand())
-            {
-                select.Transaction = transaction;
-                select.CommandText =
-                    "SELECT `NextValue` FROM `NumberSequences` WHERE `Name` = @name AND `Year` = @year;";
-                AddParameter(select, "@name", name);
-                AddParameter(select, "@year", year);
-                value = Convert.ToInt64(await select.ExecuteScalarAsync(ct));
-            }
+            var value = await ReadValueAsync(connection, transaction, name, year, ct)
+                ?? throw new InvalidOperationException($"Number sequence {name}/{year} disappeared.");
 
             if (localTransaction is not null)
                 await localTransaction.CommitAsync(ct);
 
             _logger.LogDebug(
                 "Allocated {Name} number {Value} for {Year} ({Path}).",
-                name, value, year, updated == 0 ? "insert" : "update");
+                name, value, year, existing is null ? "insert" : "update");
 
             return $"{effectivePrefix}{value:D5}";
         }
@@ -127,6 +114,19 @@ public sealed class NumberSequenceService
             if (openedHere)
                 await connection.CloseAsync();
         }
+    }
+
+    private static async Task<long?> ReadValueAsync(
+        DbConnection connection, DbTransaction transaction, string name, int year, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            "SELECT `NextValue` FROM `NumberSequences` WHERE `Name` = @name AND `Year` = @year;";
+        AddParameter(command, "@name", name);
+        AddParameter(command, "@year", year);
+        var result = await command.ExecuteScalarAsync(ct);
+        return result is null or DBNull ? null : Convert.ToInt64(result);
     }
 
     /// <summary>

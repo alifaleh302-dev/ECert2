@@ -214,7 +214,11 @@ ECERT_COVERAGE_THRESHOLD=60 ECERT_COVERAGE_STRICT=1 ./scripts/test-coverage.sh
 - جدول `NumberSequences` بمفتاح مركّب `(Name, Year)` وعدّاد `NextValue`.
 - التخصيص داخل معاملة، بـ`INSERT ... ON DUPLICATE KEY UPDATE NextValue = NextValue + 1`
   ثم `SELECT`، فيحمل الصف قفلاً يمنع تكرار الرقم عبر الدفعات.
+- المعاملة المحلية تُفتح بـ`READ COMMITTED` حتى يرى `SELECT` قيمة الصف بعد تحديث متزامن؛
+  `REPEATABLE READ` قد يعيد قيمة اللقطة السابقة.
 - عند أول استخدام يُبذر العدّاد من أعلى رقم موجود لذلك البادئة، فلا يتصادم مع البيانات القديمة.
+- ترحيلات البيانات القديمة (`EnrollmentSchemaMigrationService`) تستخدم الخدمة نفسها، فلا
+  تنشئ رقماً خارج العدّاد وتسبب تصادماً لاحقاً.
 - أُضيف فهرس فريد `UX_Registrations_RequestNumber` كشبكة أمان (يُنشأ فقط عند خلو العمود من
   التكرار، بعد تضييقه إلى `VARCHAR(40)` عند الحاجة).
 
