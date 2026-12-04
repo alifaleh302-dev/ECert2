@@ -1,5 +1,6 @@
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,12 +35,14 @@ public class BatchesManageController : Controller
     private bool CanView => User.HasAnyPermission(AdminPermissions.ManageBatches, AdminPermissions.ViewBatches);
     private bool CanManage => HasPermission(AdminPermissions.ManageBatches);
 
-    public async Task<IActionResult> Index(int? courseId, string? status, string? search)
+    public async Task<IActionResult> Index(
+        int? courseId, string? status, string? search,
+        int page = 1, int pageSize = PagedResult<CourseBatch>.DefaultPageSize)
     {
         if (!CanView) return Forbid();
 
         var query = _db.CourseBatches
-            .Include(b => b.Course)
+            .AsNoTracking()
             .AsQueryable();
 
         if (User.AllowedCourseIds() is { } allowed)
@@ -61,10 +64,12 @@ public class BatchesManageController : Controller
         }
 
         var batches = await query
+            .Include(b => b.Course)
             .OrderByDescending(b => b.StartDate ?? b.CreatedAt)
-            .ToListAsync();
+            .ThenByDescending(b => b.BatchId)
+            .ToPagedResultAsync(query, page, pageSize);
 
-        await _capacity.LoadCountersAsync(batches);
+        await _capacity.LoadCountersAsync(batches.Items);
 
         ViewBag.Courses = await CoursesForPickerAsync();
         ViewBag.CourseId = courseId;
@@ -79,9 +84,11 @@ public class BatchesManageController : Controller
         if (!CanView) return Forbid();
 
         var batch = await _db.CourseBatches
+            .AsNoTracking()
             .Include(b => b.Course)
             .Include(b => b.Enrollments).ThenInclude(r => r.Student)
             .Include(b => b.Applications).ThenInclude(a => a.Student)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(b => b.BatchId == id);
 
         if (batch == null) return NotFound();

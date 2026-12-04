@@ -1,4 +1,4 @@
-@model List<ECert.Models.Application>
+@model ECert.Models.ViewModels.PagedResult<ECert.Models.Application>
 @using ECert.Models
 @{
     ViewData["Title"] = "طلبات الالتحاق";
@@ -63,8 +63,8 @@
     }
 </nav>
 
-<div class="a-result-count mb-2" role="status">
-    <span>عرض <strong>@Model.Count</strong> طلب</span>
+<div class="a-result-count mb-2" role="status" data-page="@Model.Page" data-page-size="@Model.PageSize" data-total="@Model.TotalCount">
+    <span>عرض <strong>@Model.TotalCount</strong> طلب</span>
     @if (!string.IsNullOrEmpty(activeStage))
     {
         <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
@@ -167,9 +167,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Model.Any())
+                    @if (Model.Items.Any())
                     {
-                        @foreach (var application in Model)
+                        @foreach (var application in Model.Items)
                         {
                             var holdExpired = application.SeatHeldUntil.HasValue && application.SeatHeldUntil < DateTime.Now;
                             var stageTone = application.Stage switch
@@ -258,6 +258,8 @@
         </div>
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم طلبات الالتحاق"))" />
 
 @if (canManage)
 {

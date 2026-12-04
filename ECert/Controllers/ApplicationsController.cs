@@ -49,23 +49,22 @@ public class ApplicationsController : Controller
             ? LocalRedirect(safeUrl)
             : RedirectToAction(fallbackAction);
 
-    public async Task<IActionResult> Index(string? stage, int? batchId, int? courseId, string? search)
+    public async Task<IActionResult> Index(
+        string? stage, int? batchId, int? courseId, string? search,
+        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize)
     {
         if (!CanView) return Forbid();
 
-        var query = _db.Applications
+        var filtered = ApplyFilters(_db.Applications.AsNoTracking(), stage, batchId, courseId, search);
+        var applications = await filtered
             .Include(a => a.Student)
             .Include(a => a.Batch)
             .Include(a => a.Course)
             .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
-            .AsQueryable();
-
-        query = ApplyFilters(query, stage, batchId, courseId, search);
-
-        var applications = await query
+            .AsSplitQuery()
             .OrderByDescending(a => a.SubmittedAt)
-            .Take(500)
-            .ToListAsync();
+            .ThenByDescending(a => a.ApplicationId)
+            .ToPagedResultAsync(filtered, page, pageSize);
 
         ViewBag.Stage = stage;
         ViewBag.BatchId = batchId;
@@ -84,11 +83,13 @@ public class ApplicationsController : Controller
         if (!CanView) return Forbid();
 
         var application = await _db.Applications
+            .AsNoTracking()
             .Include(a => a.Student)
             .Include(a => a.Batch)
             .Include(a => a.Course)
             .Include(a => a.Fees)
             .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(a => a.ApplicationId == id);
 
         if (application == null) return NotFound();
@@ -737,13 +738,15 @@ public class ApplicationsController : Controller
         if (!CanView) return Forbid();
 
         var query = _db.Applications
+            .AsNoTracking()
             .Include(a => a.Student)
             .Include(a => a.Batch)
             .Include(a => a.Course)
             .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
+            .AsSplitQuery()
             .AsQueryable();
         query = ApplyFilters(query, stage, batchId, courseId, search);
-        var list = await query.OrderByDescending(a => a.SubmittedAt).ToListAsync();
+        var list = await query.OrderByDescending(a => a.SubmittedAt).ThenByDescending(a => a.ApplicationId).ToListAsync();
 
         using var export = new ExcelExport("طلبات الالتحاق",
             "رقم الطلب", "الاسم", "الهاتف", "الدورة", "الدفعة", "المرحلة", "المصدر",
@@ -818,7 +821,7 @@ public class ApplicationsController : Controller
 
     private async Task<List<CourseBatch>> BatchPickerAsync()
     {
-        var query = _db.CourseBatches.Include(b => b.Course).AsQueryable();
+        var query = _db.CourseBatches.AsNoTracking().Include(b => b.Course).AsQueryable();
         if (User.AllowedCourseIds() is { } allowed)
             query = query.Where(b => allowed.Contains(b.CourseId));
 
@@ -827,7 +830,7 @@ public class ApplicationsController : Controller
 
     private async Task<List<Course>> CoursePickerAsync()
     {
-        var query = _db.Courses.AsQueryable();
+        var query = _db.Courses.AsNoTracking().AsQueryable();
         if (User.AllowedCourseIds() is { } allowed)
             query = query.Where(c => allowed.Contains(c.CourseId));
 
@@ -837,6 +840,7 @@ public class ApplicationsController : Controller
     private async Task<List<CourseBatch>> TransferBatchPickerAsync(int courseId, int currentBatchId)
     {
         return await _db.CourseBatches
+            .AsNoTracking()
             .Where(b => b.CourseId == courseId &&
                         b.BatchId != currentBatchId &&
                         b.Status != BatchStatuses.Draft &&
@@ -946,12 +950,14 @@ public class ApplicationsController : Controller
     private async Task BuildTraineeFormAsync(TraineeFormViewModel model)
     {
         model.Courses = await _db.Courses
+            .AsNoTracking()
             .InScope(User)
             .Where(c => c.Status != "Archived")
             .OrderBy(c => c.CourseNameArabic ?? c.CourseName)
             .ToListAsync();
         var courseIds = model.Courses.Select(c => c.CourseId).ToList();
         model.Batches = await _db.CourseBatches
+            .AsNoTracking()
             .Where(b => courseIds.Contains(b.CourseId) &&
                         b.Status != BatchStatuses.Draft &&
                         b.Status != BatchStatuses.Cancelled &&
@@ -959,13 +965,13 @@ public class ApplicationsController : Controller
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchCode)
             .ToListAsync();
-        model.Universities = await _db.Universities
+        model.Universities = await _db.Universities.AsNoTracking()
             .OrderByDescending(u => u.IsActive).ThenBy(u => u.UniversityName).ToListAsync();
-        model.Colleges = await _db.Colleges
+        model.Colleges = await _db.Colleges.AsNoTracking()
             .OrderByDescending(c => c.IsActive).ThenBy(c => c.CollegeName).ToListAsync();
-        model.Specializations = await _db.AcademicSpecializations
+        model.Specializations = await _db.AcademicSpecializations.AsNoTracking()
             .OrderByDescending(s => s.IsActive).ThenBy(s => s.SpecializationName).ToListAsync();
-        model.Levels = await _db.AcademicLevelOptions
+        model.Levels = await _db.AcademicLevelOptions.AsNoTracking()
             .OrderByDescending(l => l.IsActive).ThenBy(l => l.SortOrder).ThenBy(l => l.LevelName).ToListAsync();
 
         model.CourseRequiresAcademicDetails =
@@ -975,6 +981,7 @@ public class ApplicationsController : Controller
     private async Task<RegistrationImportPageViewModel> BuildRegistrationImportPageViewModelAsync(RegistrationImportPageViewModel model)
     {
         model.Courses = await _db.Courses
+            .AsNoTracking()
             .Where(c => c.Status != "Archived")
             .InScope(User)
             .OrderBy(c => c.CourseNameArabic ?? c.CourseName)
@@ -992,6 +999,7 @@ public class ApplicationsController : Controller
 
         var courseIds = model.Courses.Select(c => c.CourseId).ToList();
         model.Batches = await _db.CourseBatches
+            .AsNoTracking()
             .Where(b => courseIds.Contains(b.CourseId) &&
                         (model.CourseId == null || b.CourseId == model.CourseId.Value) &&
                         b.Status != BatchStatuses.Draft &&
@@ -1022,14 +1030,14 @@ public class ApplicationsController : Controller
         if (missing.Count > 0)
             throw new ExcelImportException($"أعمدة مفقودة في الملف: {string.Join("، ", missing.Select(DisplayRegistrationColumn))}");
 
-        var countries = await _db.PhoneCountries.Where(c => c.IsActive).ToListAsync();
+        var countries = await _db.PhoneCountries.AsNoTracking().Where(c => c.IsActive).ToListAsync();
         var countryByName = countries.ToDictionary(c => NormalizeLookup(c.CountryName), c => c);
         var countryByCode = countries.ToDictionary(c => NormalizeLookup(c.CountryCode), c => c);
 
-        var universities = await _db.Universities.Where(u => u.IsActive).ToListAsync();
-        var colleges = await _db.Colleges.Where(c => c.IsActive).ToListAsync();
-        var specializations = await _db.AcademicSpecializations.Where(s => s.IsActive).ToListAsync();
-        var levelOptions = await _db.AcademicLevelOptions.Where(l => l.IsActive).ToListAsync();
+        var universities = await _db.Universities.AsNoTracking().Where(u => u.IsActive).ToListAsync();
+        var colleges = await _db.Colleges.AsNoTracking().Where(c => c.IsActive).ToListAsync();
+        var specializations = await _db.AcademicSpecializations.AsNoTracking().Where(s => s.IsActive).ToListAsync();
+        var levelOptions = await _db.AcademicLevelOptions.AsNoTracking().Where(l => l.IsActive).ToListAsync();
 
         var seenPhones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var rowNumber = ExcelImport.FirstDataRow; rowNumber <= import.LastRow; rowNumber++)

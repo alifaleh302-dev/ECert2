@@ -3,13 +3,14 @@
     ViewData["PageIcon"] = "bi-arrow-counterclockwise";
     ViewData["PageDesc"] = "سندات استرداد الرسوم؛ كل استرداد حركة مستقلة تُخصم من عهدة الموظف المنفّذ";
     Layout = "_AdminLayout";
-    var refunds = (ViewBag.Refunds as List<Refund> ?? new())
-        .Where(r => r.Status != RefundStatus.Cancelled).ToList();
+    var pagedRefunds = ViewBag.Refunds as ECert.Models.ViewModels.PagedResult<Refund>
+        ?? new ECert.Models.ViewModels.PagedResult<Refund>(Array.Empty<Refund>(), 1, 25, 0);
+    var refunds = pagedRefunds.Items;
     var search = ViewBag.Search as string;
     bool canApprove = User.HasPermission(AdminPermissions.ApproveRefunds);
     bool canRefund = User.HasPermission(AdminPermissions.ManageRefunds);
     int? currentUserId = ViewBag.CurrentUserId as int?;
-    var pending = refunds.Where(r => r.Status == RefundStatus.PendingApproval).ToList();
+    var pending = ViewBag.PendingRefunds as List<Refund> ?? new();
     string statusLabel(string s) => s == RefundStatus.Approved ? "معتمد" : "بانتظار الاعتماد";
     string statusBadge(string s) => s == RefundStatus.Approved ? "a-badge--success" : "a-badge--warning";
 }
@@ -77,7 +78,7 @@
 <div class="a-card">
     <div class="a-card__header">
         <h2 class="a-card__title"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> الاستردادات</h2>
-        <span class="a-badge a-badge--neutral a-badge--none">@refunds.Count سند</span>
+        <span class="a-badge a-badge--neutral a-badge--none">@pagedRefunds.TotalCount سند</span>
     </div>
     <div class="a-card__body @(refunds.Any() ? "a-card__body--flush" : "")">
         @if (refunds.Any())
@@ -148,3 +149,5 @@
         }
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedRefunds, "page", "ترقيم الاستردادات"))" />

@@ -1,5 +1,6 @@
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,18 +29,21 @@ public class InstallmentsController : Controller
 
     private string Actor => User.Identity?.Name ?? "System";
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(
+        int page = 1, int pageSize = PagedResult<InstallmentService.PlanRow>.DefaultPageSize)
     {
         if (!User.HasAnyPermission(AdminPermissions.ManageInstallments, AdminPermissions.ViewInstallments)) return Forbid();
 
         var today = DateTime.Today;
-        var plans = await _db.InstallmentPlans
+        var scopedPlans = _db.InstallmentPlans.AsNoTracking().InScope(User);
+        var pagedPlans = await scopedPlans
             .Include(p => p.Installments)
             .Include(p => p.Invoice).ThenInclude(i => i!.Registration).ThenInclude(r => r!.Course)
-            .InScope(User)
+            .AsSplitQuery()
             .OrderByDescending(p => p.CreatedAt)
-            .Take(300)
-            .ToListAsync();
+            .ThenByDescending(p => p.InstallmentPlanId)
+            .ToPagedResultAsync(scopedPlans, page, pageSize);
+        var plans = pagedPlans.Items;
 
         var planIds = plans.Select(p => p.InvoiceId).ToList();
         var paidByInvoice = await _db.Payments
@@ -63,7 +67,8 @@ public class InstallmentsController : Controller
                 views.Sum(v => v.Remaining));
         }).ToList();
 
-        ViewBag.Rows = rows;
+        ViewBag.Rows = new PagedResult<InstallmentService.PlanRow>(
+            rows, pagedPlans.Page, pagedPlans.PageSize, pagedPlans.TotalCount);
         ViewBag.CanManage = User.HasPermission(AdminPermissions.ManageInstallments);
         return View();
     }

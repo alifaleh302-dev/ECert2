@@ -4,6 +4,7 @@
     ViewData["PageDesc"] = "اختر الفاتورة التي تريد استرداد رسوم منها؛ تُعرض الفواتير التي لها رصيد مدفوع قابل للاسترداد";
     Layout = "_AdminLayout";
     var rows = ViewBag.Rows as List<ECert.Controllers.RefundableInvoiceRow> ?? new();
+    var pager = ViewBag.Pager as ECert.Models.ViewModels.PagedResult<ECert.Models.Invoice>;
     var search = ViewBag.Search as string;
 }
 
@@ -36,7 +37,7 @@
 <div class="a-card">
     <div class="a-card__header">
         <h2 class="a-card__title"><i class="bi bi-receipt" aria-hidden="true"></i> الفواتير القابلة للاسترداد</h2>
-        <span class="a-badge a-badge--neutral a-badge--none">@rows.Count فاتورة</span>
+        <span class="a-badge a-badge--neutral a-badge--none">@(pager?.TotalCount ?? rows.Count) فاتورة</span>
     </div>
     <div class="a-card__body @(rows.Any() ? "a-card__body--flush" : "")">
         @if (rows.Any())
@@ -87,3 +88,8 @@
         }
     </div>
 </div>
+
+@if (pager is not null)
+{
+    <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pager, "page", "ترقيم الفواتير القابلة للاسترداد"))" />
+}

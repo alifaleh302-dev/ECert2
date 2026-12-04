@@ -1,5 +1,6 @@
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using ECert.Services.Excel;
 using Microsoft.AspNetCore.Authorization;
@@ -19,23 +20,30 @@ public class FinancialAuditController : Controller
     private readonly ECertDbContext _db;
     public FinancialAuditController(ECertDbContext db) => _db = db;
 
-    public async Task<IActionResult> Index(string? actionType, string? userName, DateTime? from, DateTime? to, string? search)
+    public async Task<IActionResult> Index(
+        string? actionType, string? userName, DateTime? from, DateTime? to, string? search,
+        int page = 1, int pageSize = PagedResult<FinancialAuditEntry>.DefaultPageSize)
     {
         if (!User.HasPermission(AdminPermissions.ViewFinancialAudit)) return Forbid();
 
         var query = BuildQuery(actionType, userName, from, to, search);
-        ViewBag.Entries = await query.OrderByDescending(e => e.Timestamp).ThenByDescending(e => e.FinancialAuditEntryId)
-            .Take(1000).ToListAsync();
+        var entries = await query
+            .AsNoTracking()
+            .OrderByDescending(e => e.Timestamp).ThenByDescending(e => e.FinancialAuditEntryId)
+            .ToPagedResultAsync(page, pageSize);
 
+        ViewBag.Entries = entries;
         ViewBag.ActionType = actionType;
         ViewBag.UserName = userName;
         ViewBag.From = from?.ToString("yyyy-MM-dd");
         ViewBag.To = to?.ToString("yyyy-MM-dd");
         ViewBag.Search = search;
-        ViewBag.ActionTypes = await _db.FinancialAuditEntries.Select(e => e.ActionType).Distinct().OrderBy(a => a).ToListAsync();
-        ViewBag.Users = await _db.FinancialAuditEntries.Select(e => e.UserName).Distinct().OrderBy(u => u).ToListAsync();
+        ViewBag.ActionTypes = await _db.FinancialAuditEntries.AsNoTracking()
+            .Select(e => e.ActionType).Distinct().OrderBy(a => a).ToListAsync();
+        ViewBag.Users = await _db.FinancialAuditEntries.AsNoTracking()
+            .Select(e => e.UserName).Distinct().OrderBy(u => u).ToListAsync();
         ViewBag.TotalAmount = await query.SumAsync(e => (decimal?)e.Amount) ?? 0m;
-        ViewBag.Count = await query.CountAsync();
+        ViewBag.Count = entries.TotalCount;
         return View();
     }
 
@@ -44,8 +52,9 @@ public class FinancialAuditController : Controller
         if (!User.HasPermission(AdminPermissions.ViewFinancialAudit)) return Forbid();
 
         var entries = await BuildQuery(actionType, userName, from, to, search)
+            .AsNoTracking()
             .OrderByDescending(e => e.Timestamp).ThenByDescending(e => e.FinancialAuditEntryId)
-            .Take(5000).ToListAsync();
+            .ToListAsync();
 
         using var export = new ExcelExport("سجل التدقيق المالي",
             "التاريخ", "المستخدم", "نوع العملية", "المبلغ", "نوع المرجع", "رقم المرجع", "رقم المستند", "التفاصيل");

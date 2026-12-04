@@ -3,11 +3,13 @@
     ViewData["PageIcon"] = "bi-shield-check";
     ViewData["PageDesc"] = "سجل غير قابل للتعديل لكل الحركات المالية: القبض، الاسترداد، الإلغاء، الإعفاء، التوريد، الترحيل والمصروفات";
     Layout = "_AdminLayout";
-    var entries = ViewBag.Entries as List<FinancialAuditEntry> ?? new();
+    var pagedEntries = ViewBag.Entries as ECert.Models.ViewModels.PagedResult<FinancialAuditEntry>
+        ?? new ECert.Models.ViewModels.PagedResult<FinancialAuditEntry>(Array.Empty<FinancialAuditEntry>(), 1, 25, 0);
+    var entries = pagedEntries.Items;
     var actionTypes = ViewBag.ActionTypes as List<string> ?? new();
     var users = ViewBag.Users as List<string> ?? new();
     decimal total = ViewBag.TotalAmount is decimal t ? t : 0m;
-    int count = ViewBag.Count is int c ? c : entries.Count;
+    int count = ViewBag.Count is int c ? c : pagedEntries.TotalCount;
     string? search = ViewBag.Search as string;
 }
 
@@ -118,3 +120,5 @@
         }
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedEntries, "page", "ترقيم سجل التدقيق المالي"))" />

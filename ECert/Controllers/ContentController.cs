@@ -41,16 +41,27 @@ public class ContentController : Controller
     public async Task<IActionResult> Index(
         string? search, string? type, string? status, string? audienceType,
         int? categoryId, bool? isPinned, DateTime? from, DateTime? to,
+        int page = 1, int pageSize = PagedResult<ContentItem>.DefaultPageSize,
         CancellationToken ct = default)
     {
         if (!CanView) return Forbid();
 
-        var items = await _content.GetAdminItemsAsync(new ContentQuery(
+        var query = new ContentQuery(
             Search: search, Type: type, Status: status, AudienceType: audienceType,
-            CategoryId: categoryId, IsPinned: isPinned, From: from, To: to), ct);
+            CategoryId: categoryId, IsPinned: isPinned, From: from, To: to);
+
+        var size = PagedResult<ContentItem>.NormalizePageSize(pageSize);
+        var total = await CountAdminItemsAsync(query, ct);
+        var totalPages = PagedResult<ContentItem>.TotalPagesFor(total, size);
+        var current = PagedResult<ContentItem>.NormalizePage(page);
+        if (totalPages > 0 && current > totalPages) current = totalPages;
+
+        var items = await _content.GetAdminItemsAsync(
+            query with { Take = size, Skip = (current - 1) * size }, ct);
         var categories = await _db.ContentCategories.AsNoTracking()
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync(ct);
 
+        ViewBag.Pager = new PagedResult<ContentItem>(items, current, size, total);
         return View(new ContentIndexViewModel
         {
             Items = items,
@@ -65,6 +76,55 @@ public class ContentController : Controller
             To = to,
             CanManage = CanManage
         });
+    }
+
+    /// <summary>
+    /// Mirrors <see cref="IContentQueryService.GetAdminItemsAsync"/>'s filters to count the result
+    /// set; the read-side contract exposes no count yet.
+    /// </summary>
+    private async Task<int> CountAdminItemsAsync(ContentQuery query, CancellationToken ct)
+    {
+        var items = _db.ContentItems.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim();
+            items = items.Where(c => c.Title.Contains(term) ||
+                                     (c.Summary != null && c.Summary.Contains(term)) ||
+                                     (c.Body != null && c.Body.Contains(term)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Type))
+            items = items.Where(c => c.Type == query.Type);
+
+        if (!string.IsNullOrWhiteSpace(query.Status))
+            items = items.Where(c => c.Status == query.Status);
+
+        if (!string.IsNullOrWhiteSpace(query.AudienceType))
+            items = items.Where(c => c.AudienceType == query.AudienceType);
+
+        if (query.AudienceId is not null)
+            items = items.Where(c => c.AudienceId == query.AudienceId);
+
+        if (query.IsPinned is not null)
+            items = items.Where(c => c.IsPinned == query.IsPinned);
+
+        if (query.CategoryId is int categoryId)
+        {
+            var categorySlug = ContentCategoryTags.Slug(categoryId);
+            items = items.Where(c => c.Tags.Any(t => t.ContentTag != null && t.ContentTag.Slug == categorySlug));
+        }
+
+        if (query.From is DateTime from)
+            items = items.Where(c => c.CreatedAt >= from.Date);
+
+        if (query.To is DateTime to)
+        {
+            var exclusive = to.Date.AddDays(1);
+            items = items.Where(c => c.CreatedAt < exclusive);
+        }
+
+        return await items.CountAsync(ct);
     }
 
     [HttpGet("Analytics")]
@@ -543,11 +603,11 @@ public class ContentController : Controller
 
         model.CourseOptions = await _db.Courses.AsNoTracking()
             .OrderBy(c => c.CourseNameArabic)
+            .ThenBy(c => c.CourseId)
             .Select(c => new LookupOption(
                 c.CourseId,
                 c.CourseNameArabic != null ? c.CourseNameArabic :
                 c.CourseName != null ? c.CourseName : $"دورة #{c.CourseId}"))
-            .Take(1000)
             .ToListAsync(ct);
 
         model.BatchOptions = await _db.CourseBatches.AsNoTracking()
@@ -556,7 +616,6 @@ public class ContentController : Controller
                 b.BatchId,
                 b.BatchCode + (b.Course != null && b.Course.CourseNameArabic != null
                     ? " — " + b.Course.CourseNameArabic : string.Empty)))
-            .Take(1000)
             .ToListAsync(ct);
     }
 
