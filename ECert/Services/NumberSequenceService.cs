@@ -63,7 +63,6 @@ public sealed class NumberSequenceService
                 transaction = localTransaction;
             }
 
-            long? value = null;
             int updated;
             await using (var update = connection.CreateCommand())
             {
@@ -81,27 +80,23 @@ public sealed class NumberSequenceService
                 // First allocation for this family/year: seed from the rows that already exist so
                 // a database that predates the sequence table does not start at 1 and collide.
                 var seed = await ReadMaxAsync(connection, transaction, effectivePrefix, table, column, ct) + 1;
-                int inserted;
-                await using (var upsert = connection.CreateCommand())
-                {
-                    upsert.Transaction = transaction;
-                    upsert.CommandText =
-                        "INSERT INTO `NumberSequences` (`Name`, `Year`, `NextValue`) " +
-                        "VALUES (@name, @year, @seed) " +
-                        "ON DUPLICATE KEY UPDATE `NextValue` = `NextValue` + 1;";
-                    AddParameter(upsert, "@name", name);
-                    AddParameter(upsert, "@year", year);
-                    AddParameter(upsert, "@seed", seed);
-                    inserted = await upsert.ExecuteNonQueryAsync(ct);
-                }
-
-                if (inserted == 1)
-                    value = seed;
+                await using var upsert = connection.CreateCommand();
+                upsert.Transaction = transaction;
+                upsert.CommandText =
+                    "INSERT INTO `NumberSequences` (`Name`, `Year`, `NextValue`) " +
+                    "VALUES (@name, @year, @seed) " +
+                    "ON DUPLICATE KEY UPDATE `NextValue` = `NextValue` + 1;";
+                AddParameter(upsert, "@name", name);
+                AddParameter(upsert, "@year", year);
+                AddParameter(upsert, "@seed", seed);
+                await upsert.ExecuteNonQueryAsync(ct);
             }
 
-            if (value is null)
+            // Always read the row back. Rows-affected for INSERT ... ON DUPLICATE KEY UPDATE is
+            // driver/flag dependent (1 vs 2), so it cannot tell an insert from an update.
+            long value;
+            await using (var select = connection.CreateCommand())
             {
-                await using var select = connection.CreateCommand();
                 select.Transaction = transaction;
                 select.CommandText =
                     "SELECT `NextValue` FROM `NumberSequences` WHERE `Name` = @name AND `Year` = @year;";
@@ -113,12 +108,11 @@ public sealed class NumberSequenceService
             if (localTransaction is not null)
                 await localTransaction.CommitAsync(ct);
 
-            var allocated = value!.Value;
             _logger.LogDebug(
                 "Allocated {Name} number {Value} for {Year} ({Path}).",
-                name, allocated, year, updated == 0 ? "insert" : "update");
+                name, value, year, updated == 0 ? "insert" : "update");
 
-            return $"{effectivePrefix}{allocated:D5}";
+            return $"{effectivePrefix}{value:D5}";
         }
         catch
         {
