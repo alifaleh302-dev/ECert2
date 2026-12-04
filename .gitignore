@@ -23,6 +23,7 @@ ECert/logs/
 cookies.txt
 login.html
 test_resp.html
+artifacts/
 
 # OS files
 Thumbs.db
