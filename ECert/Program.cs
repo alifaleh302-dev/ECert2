@@ -1,17 +1,23 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ECert.Data;
+using ECert.Filters;
 using ECert.Models;
 using ECert.Services;
+using ECert.Services.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.Options;
+using Scalar.AspNetCore;
 using System.Threading.RateLimiting;
 using Microsoft.Net.Http.Headers;
 
@@ -45,9 +51,55 @@ builder.Services.AddDataProtection()
 // startup warnings when the container itself has no HTTPS listener.
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 
+// The HSTS middleware stays enabled outside Development; pin the policy explicitly so the
+// emitted header includes subdomains and is eligible for the preload list.
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+    options.Preload = true;
+});
+
 builder.Services.AddMemoryCache();
 builder.Services.AddOutputCache();
-builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
+builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax;
+    // Cookies are only marked Secure outside Development so the in-process test client can
+    // authenticate over plain HTTP without weakening a deployed host.
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.None
+        : CookieSecurePolicy.Always;
+});
+builder.Services.Configure<CookieTempDataProviderOptions>(options =>
+{
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = Microsoft.AspNetCore.Http.SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.None
+        : CookieSecurePolicy.Always;
+});
+
+// Fail fast in Production when the signing secret, public base URL, or host allow-list is unsafe.
+// Development and Test keep working without secrets. The validators never log the secret value.
+builder.Services.AddOptions<HmacSecretOptions>()
+    .Configure(options => options.Secret = builder.Configuration["CERT_HMAC_SECRET"])
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<HmacSecretOptions>, HmacSecretOptionsValidator>();
+builder.Services.AddOptions<PublicBaseUrlOptions>()
+    .Configure(options => options.PublicBaseUrl =
+        builder.Configuration["PUBLIC_BASE_URL"] ?? builder.Configuration["CertificateSecurity:PublicBaseUrl"])
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<PublicBaseUrlOptions>, PublicBaseUrlOptionsValidator>();
+builder.Services.AddOptions<AllowedHostsOptions>()
+    .Configure(options => options.AllowedHosts = builder.Configuration["AllowedHosts"])
+    .ValidateOnStart();
+builder.Services.AddSingleton<IValidateOptions<AllowedHostsOptions>, AllowedHostsOptionsValidator>();
+
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<NotificationService>();
@@ -352,8 +404,23 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     // forged addresses to spoof their origin. ClientAddressResolver reads the rightmost entry
     // for the same reason.
     options.ForwardLimit = 1;
-    options.KnownNetworks.Clear();
+    // Empty trusted-proxy lists are the safe default: forwarded headers are ignored unless a
+    // deployment explicitly opts in through configuration. Configure the platform's proxy
+    // addresses/networks with ForwardedHeaders:KnownProxies / ForwardedHeaders:KnownNetworks.
     options.KnownProxies.Clear();
+    options.KnownIPNetworks.Clear();
+
+    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (IPAddress.TryParse(proxy?.Trim(), out var address))
+            options.KnownProxies.Add(address);
+    }
+
+    foreach (var network in builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [])
+    {
+        if (System.Net.IPNetwork.TryParse(network?.Trim(), out var parsed))
+            options.KnownIPNetworks.Add(parsed);
+    }
 });
 
 var app = builder.Build();
@@ -463,6 +530,88 @@ using (var scope = app.Services.CreateScope())
 
 app.UseForwardedHeaders();
 
+// Security headers apply in every environment so the development host mirrors production and the
+// integration suite can assert them. CSP keeps the CDN/Cloudflare allowances the UI needs and adds
+// the Google Fonts origins used by site.css. The deprecated X-XSS-Protection auditor is disabled.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Content-Security-Policy"] =
+        "default-src 'self'; img-src 'self' data: blob: https:; " +
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://challenges.cloudflare.com; " +
+        "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; " +
+        "connect-src 'self' https:; frame-src https://challenges.cloudflare.com; " +
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self';";
+    headers["X-XSS-Protection"] = "0";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    // Expense capture needs the camera; microphone and geolocation stay off everywhere.
+    headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()";
+    headers["Cross-Origin-Opener-Policy"] = "same-origin";
+    headers["Cross-Origin-Resource-Policy"] = "same-site";
+    headers["X-Permitted-Cross-Domain-Policies"] = "none";
+
+    if (!app.Environment.IsDevelopment())
+    {
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload";
+    }
+
+    await next();
+});
+
+// API exceptions must never fall through to the HTML error or developer page. This middleware runs
+// before the environment-specific exception handler so /api failures become RFC 7807 problem+json.
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/api"))
+    {
+        await next();
+        return;
+    }
+
+    try
+    {
+        await next();
+    }
+    catch (Exception ex)
+    {
+        if (context.Response.HasStarted)
+            throw;
+
+        var logger = context.RequestServices
+            .GetRequiredService<ILoggerFactory>()
+            .CreateLogger("ApiExceptionHandler");
+        logger.LogError(ex, "Unhandled exception for API request {Path}.", context.Request.Path);
+
+        await WriteApiProblemAsync(context, StatusCodes.Status500InternalServerError,
+            "Internal Server Error", "An unexpected error occurred while processing the request.");
+    }
+});
+
+// Unknown /api routes and other empty-bodied failures return problem+json instead of an empty body.
+// Responses that already carry a JSON body (the 401/403 contract) are left untouched.
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/api"),
+    branch => branch.UseStatusCodePages(async statusContext =>
+    {
+        var http = statusContext.HttpContext;
+        if (http.Response.HasStarted || http.Response.ContentType is not null)
+            return;
+
+        var status = http.Response.StatusCode;
+        var title = status switch
+        {
+            StatusCodes.Status404NotFound => "Not Found",
+            StatusCodes.Status405MethodNotAllowed => "Method Not Allowed",
+            _ => "Request Failed"
+        };
+
+        await WriteApiProblemAsync(http, status, title,
+            "The requested API resource could not be processed.");
+    }));
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -537,6 +686,40 @@ app.UseRateLimiter();
 
 app.UseAuthentication();
 
+// CSRF defense-in-depth for the student portal's cookie-authenticated JSON writes. Mobile clients
+// that authenticate with a Bearer token, the login/token surface, and endpoints that already
+// validate the antiforgery header are exempt; everything else must prove same-origin via Origin
+// or Referer. Runs after UseRouting so the action's antiforgery attribute is visible as metadata.
+app.Use(async (context, next) =>
+{
+    var request = context.Request;
+    var isWrite = HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method) ||
+                  HttpMethods.IsPatch(request.Method) || HttpMethods.IsDelete(request.Method);
+
+    if (isWrite &&
+        request.Path.StartsWithSegments("/api/portal") &&
+        !request.Path.StartsWithSegments("/api/portal/auth") &&
+        !request.Headers.ContainsKey("Authorization") &&
+        context.GetEndpoint()?.Metadata.GetMetadata<ValidateAntiforgeryHeaderAttribute>() is null)
+    {
+        // UseAuthentication only runs the default (staff) scheme; authenticate the portal cookie
+        // explicitly so an unmatched /api/portal path is still recognized as a cookie session.
+        var student = await context.AuthenticateAsync(StudentAuth.Scheme);
+        if (student.Succeeded && student.Principal?.StudentId() is not null)
+        {
+            var source = request.Headers.Origin.FirstOrDefault() ?? request.Headers.Referer.FirstOrDefault();
+            if (!IsSameOrigin(request, source))
+            {
+                await WriteApiProblemAsync(context, StatusCodes.Status403Forbidden, "Forbidden",
+                    "A same-origin Origin or Referer header is required for this request.");
+                return;
+            }
+        }
+    }
+
+    await next();
+});
+
 // Accounts seeded with a bootstrap password must replace it before using the application.
 app.Use(async (context, next) =>
 {
@@ -553,6 +736,14 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+
+// API documentation is Development-only: exposing the full surface in Production would leak
+// internal routes and is unnecessary for the deployed app.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi("/openapi/v1.json");
+    app.MapScalarApiReference("/scalar");
+}
 
 // The admin PWA starts at /Admin. Keep that URL stable and send anonymous visitors
 // through the normal login flow instead of exposing a 404.
@@ -605,6 +796,38 @@ static bool IsPasswordChangeExempt(PathString path) =>
     || path.StartsWithSegments("/lib")
     || path.StartsWithSegments("/images")
     || path.StartsWithSegments("/favicon");
+
+// Writes an RFC 7807 problem+json body. Used by the API exception and status-code middleware so
+// /api failures never leak the HTML error page.
+static Task WriteApiProblemAsync(HttpContext context, int status, string title, string detail)
+{
+    context.Response.StatusCode = status;
+    context.Response.ContentType = "application/problem+json; charset=utf-8";
+    context.Response.ContentLength = null;
+
+    var payload = JsonSerializer.Serialize(new
+    {
+        type = $"https://httpstatuses.io/{status}",
+        title,
+        status,
+        detail,
+        instance = context.Request.Path.Value
+    });
+
+    return context.Response.WriteAsync(payload);
+}
+
+// True when the Origin/Referer value names the same scheme, host and port as the current request.
+static bool IsSameOrigin(HttpRequest request, string? source)
+{
+    if (string.IsNullOrWhiteSpace(source) || !Uri.TryCreate(source, UriKind.Absolute, out var uri))
+        return false;
+
+    var expectedPort = request.Host.Port ?? (request.IsHttps ? 443 : 80);
+    return string.Equals(uri.Scheme, request.Scheme, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(uri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase)
+        && uri.Port == expectedPort;
+}
 
 // EnsureCreated builds the whole schema in one transaction, so a concurrent or interrupted
 // first boot can leave a partially created database behind. Retrying it then fails on the
