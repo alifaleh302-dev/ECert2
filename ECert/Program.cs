@@ -653,19 +653,6 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 
-if (!app.Environment.IsDevelopment())
-{
-    app.Use(async (context, next) =>
-    {
-        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-        context.Response.Headers["X-Frame-Options"] = "DENY";
-        context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://challenges.cloudflare.com; font-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https:; frame-src https://challenges.cloudflare.com; frame-ancestors 'none';";
-        context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
-        context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        await next();
-    });
-}
-
 // The old registrations workspace was folded into applications. Keep old bookmarks working.
 app.Use(async (context, next) =>
 {
