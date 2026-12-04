@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ECert.Data;
 using ECert.Filters;
 using ECert.Models;
@@ -10,6 +12,7 @@ using ECert.Services.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -18,10 +21,36 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
+using Serilog;
+using Serilog.Context;
+using Serilog.Formatting.Compact;
 using System.Threading.RateLimiting;
 using Microsoft.Net.Http.Headers;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Structured logs go to stdout only: containers aggregate stdout, so a file sink would just
+// duplicate data and risk filling the volume. Production emits compact JSON; Development keeps a
+// readable line per event. Levels and noisy-category overrides live in appsettings.json.
+builder.Host.UseSerilog((context, services, configuration) =>
+{
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext()
+        .Enrich.WithProperty("Application", "ECert");
+
+    if (context.HostingEnvironment.IsDevelopment())
+    {
+        configuration.WriteTo.Console(outputTemplate:
+            "[{Timestamp:HH:mm:ss} {Level:u3}] [{CorrelationId}] {Message:lj} {UserId}{NewLine}{Exception}");
+    }
+    else
+    {
+        configuration.WriteTo.Console(new RenderedCompactJsonFormatter());
+    }
+});
 
 builder.Services.AddControllersWithViews(options =>
     {
@@ -188,7 +217,11 @@ builder.Services.AddScoped<StudentLoginService>();
 builder.Services.AddScoped<StudentSecurityNotificationService>();
 builder.Services.AddScoped<IStudentMessageSender, StudentMessageSender>();
 builder.Services.AddHttpClient("resend", client => client.Timeout = TimeSpan.FromSeconds(20));
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+// The liveness probe keeps its original "database" check. The readiness probe uses the EF
+// DbContext check so it verifies the context can actually reach MySQL, not just open a socket.
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database")
+    .AddDbContextCheck<ECertDbContext>("mysql", tags: new[] { "ready" });
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -530,6 +563,45 @@ using (var scope = app.Services.CreateScope())
 
 app.UseForwardedHeaders();
 
+const string CorrelationIdHeader = "X-Correlation-ID";
+var correlationIdPattern = new Regex("^[A-Za-z0-9._-]{1,64}$", RegexOptions.Compiled);
+
+// Correlation ids must be assigned before request logging so every line for the request carries
+// the same id. A client-supplied value is accepted only when it is short and URL-safe; anything
+// else is replaced so a caller cannot forge log entries or inject control characters.
+app.Use(async (context, next) =>
+{
+    var correlationId = ResolveCorrelationId(context);
+    context.TraceIdentifier = correlationId;
+    context.Response.Headers[CorrelationIdHeader] = correlationId;
+
+    using (LogContext.PushProperty("CorrelationId", correlationId))
+    {
+        await next();
+    }
+});
+
+// Request logging records method, path, status and elapsed only. Query strings, bodies, cookies,
+// Authorization headers, phone numbers and emails are never read, so they cannot leak. The
+// enrichment adds the correlation id and, when the request ended authenticated, the user id.
+app.UseWhen(
+    context => !ShouldSkipRequestLogging(context.Request.Path),
+    branch => branch.UseSerilogRequestLogging(options =>
+    {
+        options.MessageTemplate =
+            "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+        options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+        {
+            diagnosticContext.Set("CorrelationId", httpContext.TraceIdentifier);
+            if (httpContext.User?.Identity?.IsAuthenticated == true)
+            {
+                var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!string.IsNullOrEmpty(userId))
+                    diagnosticContext.Set("UserId", userId);
+            }
+        };
+    }));
+
 // Security headers apply in every environment so the development host mirrors production and the
 // integration suite can assert them. CSP keeps the CDN/Cloudflare allowances the UI needs and adds
 // the Google Fonts origins used by site.css. The deprecated X-XSS-Protection auditor is disabled.
@@ -758,8 +830,11 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+// Liveness keeps its original check set and response shape; readiness is a separate probe so an
+// orchestrator can stop routing traffic without restarting a healthy process.
+app.MapHealthChecks("/health", new HealthCheckOptions
 {
+    Predicate = registration => !registration.Tags.Contains("ready"),
     ResponseWriter = async (context, report) =>
     {
         context.Response.ContentType = "application/json";
@@ -767,6 +842,21 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
         {
             status = report.Status.ToString(),
             checks = report.Entries.Select(e => new { name = e.Key, status = e.Value.Status.ToString() })
+        });
+    }
+});
+
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = registration => registration.Tags.Contains("ready"),
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            status = report.Status.ToString(),
+            checks = report.Entries.Select(e => new { name = e.Key, status = e.Value.Status.ToString() }),
+            traceId = context.TraceIdentifier
         });
     }
 });
@@ -784,6 +874,28 @@ static bool IsPasswordChangeExempt(PathString path) =>
     || path.StartsWithSegments("/images")
     || path.StartsWithSegments("/favicon");
 
+// Prefers a client correlation id, then the ambient trace id, then a fresh GUID. Only the first
+// matching header is used; an invalid value never propagates to logs or the response header.
+string ResolveCorrelationId(HttpContext context)
+{
+    foreach (var name in new[] { CorrelationIdHeader, "X-Request-ID" })
+    {
+        if (context.Request.Headers.TryGetValue(name, out var values))
+        {
+            var candidate = values.ToString();
+            if (correlationIdPattern.IsMatch(candidate))
+                return candidate;
+        }
+    }
+
+    return Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
+}
+
+static bool ShouldSkipRequestLogging(PathString path) =>
+    path.StartsWithSegments("/health")
+    || path.StartsWithSegments("/favicon")
+    || Path.HasExtension(path.Value ?? string.Empty);
+
 // Writes an RFC 7807 problem+json body. Used by the API exception and status-code middleware so
 // /api failures never leak the HTML error page.
 static Task WriteApiProblemAsync(HttpContext context, int status, string title, string detail)
@@ -798,7 +910,8 @@ static Task WriteApiProblemAsync(HttpContext context, int status, string title, 
         title,
         status,
         detail,
-        instance = context.Request.Path.Value
+        instance = context.Request.Path.Value,
+        traceId = context.TraceIdentifier
     });
 
     return context.Response.WriteAsync(payload);
