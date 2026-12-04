@@ -20,7 +20,7 @@
         <i class="bi bi-arrow-right"></i> العودة للفاتورة
     </a>
     <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-list-ul"></i> كل الاستردادات</a>
-    <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer"></i> طباعة</button>
+    <button type="button" class="btn btn-primary" data-csp-print><i class="bi bi-printer"></i> طباعة</button>
     @if (!string.IsNullOrEmpty(whatsAppLink))
     {
         <a class="btn btn-success" href="@whatsAppLink" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> إرسال عبر واتساب</a>

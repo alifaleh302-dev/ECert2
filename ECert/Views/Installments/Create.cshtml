@@ -46,13 +46,13 @@
                                     <td class="inst-seq">@(i + 1)</td>
                                     <td><input type="number" name="amount" min="0" step="0.01" value="@(rows[i].Amount > 0 ? rows[i].Amount.ToString("0.00") : "")" class="form-control" /></td>
                                     <td><input type="date" name="dueDate" value="@rows[i].DueDate.ToString("yyyy-MM-dd")" class="form-control" /></td>
-                                    <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)"><i class="bi bi-x-lg"></i></button></td>
+                                    <td><button type="button" class="btn btn-sm btn-outline-danger" data-csp-remove-row><i class="bi bi-x-lg"></i></button></td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
-                <button type="button" class="btn btn-outline-secondary mt-2" onclick="addRow()"><i class="bi bi-plus-lg"></i> إضافة قسط</button>
+                <button type="button" class="btn btn-outline-secondary mt-2" data-csp-add-row><i class="bi bi-plus-lg"></i> إضافة قسط</button>
                 <div class="a-field a-field--full mt-3">
                     <label class="a-field__label" for="instNote">ملاحظة</label>
                     <input id="instNote" type="text" name="note" maxlength="500" value="@plan?.Note" class="form-control" placeholder="اختياري" />
@@ -66,25 +66,28 @@
 }
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         function renumber() {
             document.querySelectorAll('#instTable tbody tr').forEach(function (tr, idx) {
                 tr.querySelector('.inst-seq').textContent = idx + 1;
             });
         }
-        function addRow() {
+        document.querySelector('[data-csp-add-row]')?.addEventListener('click', function () {
             var tbody = document.querySelector('#instTable tbody');
             var row = document.createElement('tr');
             row.innerHTML = '<td class="inst-seq"></td>'
                 + '<td><input type="number" name="amount" min="0" step="0.01" class="form-control" /></td>'
                 + '<td><input type="date" name="dueDate" class="form-control" /></td>'
-                + '<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="removeRow(this)"><i class="bi bi-x-lg"></i></button></td>';
+                + '<td><button type="button" class="btn btn-sm btn-outline-danger" data-csp-remove-row><i class="bi bi-x-lg"></i></button></td>';
             tbody.appendChild(row);
             renumber();
-        }
-        function removeRow(btn) {
-            btn.closest('tr').remove();
+        });
+
+        document.getElementById('instTable')?.addEventListener('click', function (event) {
+            var removeBtn = event.target.closest('[data-csp-remove-row]');
+            if (!removeBtn) return;
+            removeBtn.closest('tr').remove();
             renumber();
-        }
+        });
     </script>
 }

@@ -199,7 +199,7 @@
                                     <div class="position-relative overflow-hidden">
                                         @if (!string.IsNullOrEmpty(course.ImageUrl))
                                         {
-                                            <img src="@course.ImageUrl" class="card-img-top course-img" alt="@course.CourseNameEnglish / @course.CourseNameArabic" loading="eager" decoding="async" onerror="this.onerror=null;this.src='/images/course-placeholder.svg';" />
+                                            <img src="@course.ImageUrl" class="card-img-top course-img" alt="@course.CourseNameEnglish / @course.CourseNameArabic" loading="eager" decoding="async" data-csp-fallback-src="/images/course-placeholder.svg" />
                                         }
                                         else
                                         {

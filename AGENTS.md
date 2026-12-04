@@ -367,6 +367,11 @@ dotnet test ECert.slnx
   و`AllowedHosts` (ليست `*`). التطبيق يرفض الإقلاع في `Production` عند غيابها.
 - **رؤوس الأمان** تُطبّق في كل البيئات من `Program.cs` (CSP، HSTS في الإنتاج، Permissions-Policy،
   COOP/CORP). لا تُضِف CSP ثانية في middleware لاحق؛ فهي ستطمس الأولى.
+- **CSP للسكربتات:** `script-src` يستخدم nonce لكل استجابة عبر `HttpContext.Items["CspNonce"]`؛
+  كل `<script>` داخلي يحمل `nonce="@Context.Items["CspNonce"]"`. لا معالجات أحداث داخلية
+  (`onclick`/`onchange`/`onsubmit`/`onerror`)؛ استخدم `wwwroot/js/csp-handlers.js` مع `data-csp-*`
+  أو listeners في سكربت الصفحة. `style-src 'unsafe-inline'` يبقى مؤقتاً لأن سمات `style` لا
+  تقبل nonce — تحويلها إلى فئات متابعة لاحقة.
 - **أخطاء API:** أي استثناء أو 404/405 تحت `/api` يعيد `application/problem+json` (RFC 7807)،
   بينما تبقى صفحات HTML على `/Home/Error`.
 - **OpenAPI/Scalar:** متاحان في `Development` فقط (`/openapi/v1.json`، `/scalar`).

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -613,13 +614,23 @@ app.UseWhen(
 // the Google Fonts origins used by site.css. The deprecated X-XSS-Protection auditor is disabled.
 app.Use(async (context, next) =>
 {
+    // A fresh nonce per response lets Razor views mark their inline scripts while keeping
+    // 'unsafe-inline' out of script-src. The value is read by views from HttpContext.Items.
+    // URL-safe Base64 keeps the nonce free of characters that Razor would HTML-encode.
+    var cspNonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16))
+        .Replace('+', '-')
+        .Replace('/', '_');
+    context.Items["CspNonce"] = cspNonce;
+
     var headers = context.Response.Headers;
     headers["X-Content-Type-Options"] = "nosniff";
     headers["X-Frame-Options"] = "DENY";
     headers["Content-Security-Policy"] =
         "default-src 'self'; img-src 'self' data: blob: https:; " +
+        // style-src keeps 'unsafe-inline' because the UI sets inline style attributes and <style>
+        // blocks, and style attributes cannot carry a nonce. Moving styles to classes is a follow-up.
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; " +
-        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://challenges.cloudflare.com; " +
+        $"script-src 'self' 'nonce-{cspNonce}' https://cdn.jsdelivr.net https://challenges.cloudflare.com; " +
         "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; " +
         "connect-src 'self' https:; frame-src https://challenges.cloudflare.com; " +
         "frame-ancestors 'none'; base-uri 'self'; form-action 'self';";
