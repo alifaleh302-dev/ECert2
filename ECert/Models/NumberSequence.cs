@@ -11,6 +11,6 @@ public class NumberSequence
 
     public int Year { get; set; }
 
-    /// <summary>The next value to hand out; the row is incremented in place on every allocation.</summary>
+    /// <summary>The last value handed out for this family/year; incremented in place on allocation.</summary>
     public long NextValue { get; set; }
 }

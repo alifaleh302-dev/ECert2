@@ -63,25 +63,45 @@ public sealed class NumberSequenceService
                 transaction = localTransaction;
             }
 
-            var seed = await ReadMaxAsync(connection, transaction, effectivePrefix, table, column, ct) + 1;
-
-            int rowsAffected;
-            await using (var upsert = connection.CreateCommand())
+            long? value = null;
+            int updated;
+            await using (var update = connection.CreateCommand())
             {
-                upsert.Transaction = transaction;
-                upsert.CommandText =
-                    "INSERT INTO `NumberSequences` (`Name`, `Year`, `NextValue`) " +
-                    "VALUES (@name, @year, @seed) " +
-                    "ON DUPLICATE KEY UPDATE `NextValue` = `NextValue` + 1;";
-                AddParameter(upsert, "@name", name);
-                AddParameter(upsert, "@year", year);
-                AddParameter(upsert, "@seed", seed);
-                rowsAffected = await upsert.ExecuteNonQueryAsync(ct);
+                update.Transaction = transaction;
+                update.CommandText =
+                    "UPDATE `NumberSequences` SET `NextValue` = `NextValue` + 1 " +
+                    "WHERE `Name` = @name AND `Year` = @year;";
+                AddParameter(update, "@name", name);
+                AddParameter(update, "@year", year);
+                updated = await update.ExecuteNonQueryAsync(ct);
             }
 
-            long value;
-            await using (var select = connection.CreateCommand())
+            if (updated == 0)
             {
+                // First allocation for this family/year: seed from the rows that already exist so
+                // a database that predates the sequence table does not start at 1 and collide.
+                var seed = await ReadMaxAsync(connection, transaction, effectivePrefix, table, column, ct) + 1;
+                int inserted;
+                await using (var upsert = connection.CreateCommand())
+                {
+                    upsert.Transaction = transaction;
+                    upsert.CommandText =
+                        "INSERT INTO `NumberSequences` (`Name`, `Year`, `NextValue`) " +
+                        "VALUES (@name, @year, @seed) " +
+                        "ON DUPLICATE KEY UPDATE `NextValue` = `NextValue` + 1;";
+                    AddParameter(upsert, "@name", name);
+                    AddParameter(upsert, "@year", year);
+                    AddParameter(upsert, "@seed", seed);
+                    inserted = await upsert.ExecuteNonQueryAsync(ct);
+                }
+
+                if (inserted == 1)
+                    value = seed;
+            }
+
+            if (value is null)
+            {
+                await using var select = connection.CreateCommand();
                 select.Transaction = transaction;
                 select.CommandText =
                     "SELECT `NextValue` FROM `NumberSequences` WHERE `Name` = @name AND `Year` = @year;";
@@ -93,12 +113,12 @@ public sealed class NumberSequenceService
             if (localTransaction is not null)
                 await localTransaction.CommitAsync(ct);
 
-            // 1 = row inserted (first allocation this year), 2 = existing row incremented.
+            var allocated = value!.Value;
             _logger.LogDebug(
                 "Allocated {Name} number {Value} for {Year} ({Path}).",
-                name, value, year, rowsAffected == 1 ? "insert" : "update");
+                name, allocated, year, updated == 0 ? "insert" : "update");
 
-            return $"{effectivePrefix}{value:D5}";
+            return $"{effectivePrefix}{allocated:D5}";
         }
         catch
         {
