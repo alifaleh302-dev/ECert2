@@ -11,6 +11,8 @@ permissions:
 jobs:
   dependency-review:
     name: Dependency review
+    # GitHub Advanced Security is required; private repos without a GHAS license cannot run it.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
