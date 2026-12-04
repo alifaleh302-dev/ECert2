@@ -172,6 +172,8 @@ ECERT_COVERAGE_THRESHOLD=60 ECERT_COVERAGE_STRICT=1 ./scripts/test-coverage.sh
 
 ---
 
+<a id="concurrency"></a>
+
 ## 7. اختبارات التزامن (`ECert.Tests/ConcurrencyTests.cs`)
 
 تستخدم الخدمات الحقيقية على MySQL حقيقي، وكل مشارك في السباق يعمل على scope مستقل
