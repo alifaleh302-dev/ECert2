@@ -167,12 +167,14 @@ builder.Services.AddSingleton<IWhatsAppQueue, WhatsAppQueue>();
 builder.Services.AddHostedService<WhatsAppBackgroundService>();
 builder.Services.AddScoped<TurnstileService>();
 builder.Services.AddScoped<StudentDirectoryService>();
+builder.Services.AddScoped<NumberSequenceService>();
 builder.Services.AddScoped<StudentEnrollmentStatusService>();
 builder.Services.AddScoped<StudentMergeService>();
 builder.Services.AddScoped<BatchCapacityService>();
 builder.Services.AddScoped<BatchReportService>();
 builder.Services.AddScoped<EnrollmentWorkflowService>();
 builder.Services.AddScoped<EnrollmentSchemaMigrationService>();
+builder.Services.AddScoped<NumberSequenceSchemaMigrationService>();
 builder.Services.AddHostedService<SeatHoldSweeperService>();
 
 // Student portal: one-time-code sign-in, its own cookie, and a mobile-ready JSON surface.
@@ -505,6 +507,10 @@ using (var scope = app.Services.CreateScope())
         // registration migrations because it reads their tables to backfill.
         var enrollmentSchemaMigration = scope.ServiceProvider.GetRequiredService<EnrollmentSchemaMigrationService>();
         await enrollmentSchemaMigration.EnsureAsync();
+        // Shared number counters plus the unique index on Registrations.RequestNumber. Runs after
+        // the enrollment migration because the index targets the table it finalises.
+        var numberSequenceMigration = scope.ServiceProvider.GetRequiredService<NumberSequenceSchemaMigrationService>();
+        await numberSequenceMigration.EnsureAsync();
         // The portal's one-time-code table; created after Students exists because it references it.
         var studentPortalMigration = scope.ServiceProvider.GetRequiredService<StudentPortalSchemaMigrationService>();
         await studentPortalMigration.EnsureAsync();

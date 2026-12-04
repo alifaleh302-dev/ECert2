@@ -30,8 +30,13 @@ public sealed class StudentProfile
 public class StudentDirectoryService
 {
     private readonly ECertDbContext _db;
+    private readonly NumberSequenceService _numbers;
 
-    public StudentDirectoryService(ECertDbContext db) => _db = db;
+    public StudentDirectoryService(ECertDbContext db, NumberSequenceService numbers)
+    {
+        _db = db;
+        _numbers = numbers;
+    }
 
     public async Task<Student?> FindByPhoneAsync(string phone, CancellationToken ct = default)
     {
@@ -181,21 +186,6 @@ public class StudentDirectoryService
         student.SpecializationNameSnapshot ??= profile.SpecializationNameSnapshot;
     }
 
-    public async Task<string> NextStudentNumberAsync(CancellationToken ct = default)
-    {
-        var year = DateTime.Now.Year;
-        var prefix = $"STU-{year}-";
-
-        var numbers = await _db.Students
-            .Where(s => s.StudentNumber.StartsWith(prefix))
-            .Select(s => s.StudentNumber)
-            .ToListAsync(ct);
-
-        var next = numbers
-            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-
-        return $"{prefix}{next:D5}";
-    }
+    public Task<string> NextStudentNumberAsync(CancellationToken ct = default) =>
+        _numbers.NextStudentNumberAsync(ct);
 }

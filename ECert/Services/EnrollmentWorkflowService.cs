@@ -34,6 +34,7 @@ public class EnrollmentWorkflowService
     private readonly AuditLogService _audit;
     private readonly NotificationService _notifications;
     private readonly StudentEnrollmentStatusService _enrollmentStatus;
+    private readonly NumberSequenceService _numbers;
 
     public EnrollmentWorkflowService(
         ECertDbContext db,
@@ -42,7 +43,8 @@ public class EnrollmentWorkflowService
         RegistrationInvoiceService invoices,
         AuditLogService audit,
         NotificationService notifications,
-        StudentEnrollmentStatusService enrollmentStatus)
+        StudentEnrollmentStatusService enrollmentStatus,
+        NumberSequenceService numbers)
     {
         _db = db;
         _students = students;
@@ -51,6 +53,7 @@ public class EnrollmentWorkflowService
         _audit = audit;
         _notifications = notifications;
         _enrollmentStatus = enrollmentStatus;
+        _numbers = numbers;
     }
 
     public async Task<Application> SubmitAsync(ApplicationSubmission submission, CancellationToken ct = default)
@@ -838,37 +841,9 @@ public class EnrollmentWorkflowService
             .FirstOrDefaultAsync(b => b.BatchId == batchId, ct);
     }
 
-    private async Task<string> NextApplicationNumberAsync(CancellationToken ct)
-    {
-        var year = DateTime.Now.Year;
-        var prefix = $"APP-{year}-";
-        var numbers = await _db.Applications
-            .Where(a => a.ApplicationNumber.StartsWith(prefix))
-            .Select(a => a.ApplicationNumber)
-            .ToListAsync(ct);
+    private Task<string> NextApplicationNumberAsync(CancellationToken ct) =>
+        _numbers.NextApplicationNumberAsync(ct);
 
-        var next = numbers
-            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-
-        return $"{prefix}{next:D5}";
-    }
-
-    private async Task<string> NextEnrollmentNumberAsync(CancellationToken ct)
-    {
-        var year = DateTime.Now.Year;
-        var prefix = $"REG-{year}-";
-        var numbers = await _db.Registrations
-            .Where(r => r.RequestNumber.StartsWith(prefix))
-            .Select(r => r.RequestNumber)
-            .ToListAsync(ct);
-
-        var next = numbers
-            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-
-        return $"{prefix}{next:D5}";
-    }
+    private Task<string> NextEnrollmentNumberAsync(CancellationToken ct) =>
+        _numbers.NextEnrollmentNumberAsync(ct);
 }

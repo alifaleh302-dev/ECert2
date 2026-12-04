@@ -408,23 +408,64 @@ public class ConcurrencyTests
         gate.SetResult();
         await Task.WhenAll(tasks);
 
-        // Different batches do not share a row lock, so the max+1 generators can compute the same
-        // next value. In practice the colliding calls throw a duplicate-key DbUpdateException from
-        // Students.IX_Students_StudentNumber or Applications.IX_Applications_ApplicationNumber and
-        // roll back; the unique indexes are the only thing keeping the database consistent. This
-        // test asserts that safety net (no duplicate persisted) rather than that every call succeeds.
-        // Whatever the interleaving, the database must never contain two applications with the same number.
-        var duplicateNumbers = await _fixture.Factory.WithDbAsync(async db =>
-            await db.Applications
-                .GroupBy(a => a.ApplicationNumber)
-                .Where(group => group.Count() > 1)
-                .Select(group => group.Key)
-                .ToListAsync());
-        Assert.Empty(duplicateNumbers);
+        // The shared NumberSequences counter allocates each number under a row lock, so different
+        // batches no longer compute the same max+1 value and every submission can succeed.
+        Assert.Empty(failures);
 
-        var persisted = await _fixture.Factory.WithDbAsync(db =>
-            db.Applications.CountAsync(a => batchIds.Contains(a.BatchId)));
-        Assert.True(persisted >= 1, "At least one of the concurrent submissions should have been persisted.");
+        var applicationNumbers = await _fixture.Factory.WithDbAsync(db =>
+            db.Applications
+                .Where(a => batchIds.Contains(a.BatchId))
+                .Select(a => a.ApplicationNumber)
+                .ToListAsync());
+
+        Assert.Equal(count, applicationNumbers.Count);
+        Assert.Equal(count, applicationNumbers.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public async Task Concurrent_student_creation_assigns_unique_student_numbers()
+    {
+        const int count = 8;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failures = new ConcurrentBag<Exception>();
+        var numbers = new ConcurrentBag<string>();
+
+        var tasks = Enumerable.Range(0, count).Select(_ => Task.Run(async () =>
+        {
+            await gate.Task;
+            using var scope = NewScope();
+            var directory = scope.ServiceProvider.GetRequiredService<StudentDirectoryService>();
+            try
+            {
+                var student = await directory.FindOrCreateAsync(Profile(UniquePhone()));
+                numbers.Add(student.StudentNumber);
+            }
+            catch (Exception ex)
+            {
+                failures.Add(ex);
+            }
+        })).ToArray();
+
+        gate.SetResult();
+        await Task.WhenAll(tasks);
+
+        Assert.Empty(failures);
+        Assert.Equal(count, numbers.Count);
+        Assert.Equal(count, numbers.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public async Task Number_sequence_schema_migration_is_idempotent()
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var scope = NewScope();
+            var migration = scope.ServiceProvider.GetRequiredService<NumberSequenceSchemaMigrationService>();
+            await migration.EnsureAsync();
+        }
+
+        Assert.True(await _fixture.Factory.TableExistsAsync("NumberSequences"));
+        Assert.True(await _fixture.Factory.IndexExistsAsync("Registrations", "UX_Registrations_RequestNumber"));
     }
 
     // ===== Helpers =====
