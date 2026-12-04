@@ -22,7 +22,7 @@
     <partial name="_PageHeader" />
     <div class="page-actions">
         <a asp-action="PrintCourseRevenueDetail" asp-route-courseId="@Model.CourseId"
-           asp-route-from="@ViewBag.From" asp-route-to="@ViewBag.To" target="_blank" class="btn btn-outline-primary">
+           asp-route-from="@ViewBag.From" asp-route-to="@ViewBag.To" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary">
             <i class="bi bi-printer"></i> طباعة (PDF)
         </a>
         <a asp-action="CourseRevenue" asp-route-courseId="@Model.CourseId" asp-route-from="@ViewBag.From"
