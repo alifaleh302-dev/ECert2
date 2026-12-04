@@ -14,7 +14,7 @@
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
     <!-- Patched transitives: Pomelo 9 pins MySqlConnector 2.4.0 and DataProtection 9 pulls
          System.Security.Cryptography.Xml/Pkcs 9.0.0, both flagged by NuGet audit. -->
-    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.15" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
