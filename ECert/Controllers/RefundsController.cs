@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -59,21 +60,37 @@ public class RefundsController : Controller
     }
 
     /// <summary>Refunds inside the caller's course scope, newest first.</summary>
-    public async Task<IActionResult> Index(string? search)
+    public async Task<IActionResult> Index(
+        string? search, int page = 1, int pageSize = PagedResult<Refund>.DefaultPageSize)
     {
         if (!HasAnyRefundPermission()) return Forbid();
 
-        var query = _db.Refunds
-            .Include(r => r.Invoice).ThenInclude(i => i!.Registration)
+        var baseQuery = _db.Refunds
+            .AsNoTracking()
             .InScope(User)
-            .AsQueryable();
+            .Where(r => r.Status != RefundStatus.Cancelled);
 
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(r => r.Invoice!.InvoiceNumber.Contains(search)
+            baseQuery = baseQuery.Where(r => r.Invoice!.InvoiceNumber.Contains(search)
                 || r.Invoice.TraineeName.Contains(search)
                 || (r.ReceiptNumber != null && r.ReceiptNumber.Contains(search)));
 
-        ViewBag.Refunds = await query.OrderByDescending(r => r.RefundDate).ThenByDescending(r => r.RefundId).Take(500).ToListAsync();
+        var refunds = await baseQuery
+            .Include(r => r.Invoice).ThenInclude(i => i!.Registration)
+            .OrderByDescending(r => r.RefundDate).ThenByDescending(r => r.RefundId)
+            .ToPagedResultAsync(baseQuery, page, pageSize);
+
+        // The approval queue must stay visible regardless of which page the reader is on.
+        ViewBag.PendingRefunds = User.HasPermission(AdminPermissions.ApproveRefunds)
+            ? await baseQuery
+                .Include(r => r.Invoice).ThenInclude(i => i!.Registration)
+                .Where(r => r.Status == RefundStatus.PendingApproval)
+                .OrderByDescending(r => r.RefundDate).ThenByDescending(r => r.RefundId)
+                .Take(PagedResult<Refund>.MaxPageSize)
+                .ToListAsync()
+            : new List<Refund>();
+
+        ViewBag.Refunds = refunds;
         ViewBag.Search = search;
         ViewBag.CurrentUserId = CurrentUserId;
         return View();
@@ -86,11 +103,12 @@ public class RefundsController : Controller
     /// purpose is to lead into the refund form.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> NewRefund(string? search)
+    public async Task<IActionResult> NewRefund(
+        string? search, int page = 1, int pageSize = PagedResult<Invoice>.DefaultPageSize)
     {
         if (!HasPermission(AdminPermissions.ManageRefunds)) return Forbid();
 
-        var query = _db.Invoices.InScope(User)
+        var query = _db.Invoices.AsNoTracking().InScope(User)
             .Where(i => i.Status != "Cancelled" && i.PaidAmount > 0);
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -100,8 +118,10 @@ public class RefundsController : Controller
                 || (i.TraineeNameEnglish != null && i.TraineeNameEnglish.Contains(search))
                 || i.TraineePhone.Contains(search));
 
-        var invoices = await query.OrderByDescending(i => i.PaidAmount).ThenByDescending(i => i.CreatedAt)
-            .Take(300).ToListAsync();
+        var pagedInvoices = await query
+            .OrderByDescending(i => i.PaidAmount).ThenByDescending(i => i.CreatedAt).ThenByDescending(i => i.InvoiceId)
+            .ToPagedResultAsync(page, pageSize);
+        var invoices = pagedInvoices.Items;
 
         // PaidAmount is already net of approved refunds; a pending refund also holds back part of it.
         var ids = invoices.Select(i => i.InvoiceId).ToList();
@@ -132,6 +152,7 @@ public class RefundsController : Controller
                 Refundable = i.PaidAmount - held
             };
         }).ToList();
+        ViewBag.Pager = pagedInvoices;
         ViewBag.Search = search;
         return View();
     }
@@ -140,7 +161,8 @@ public class RefundsController : Controller
     public async Task<IActionResult> Create(int invoiceId)
     {
         if (!HasPermission(AdminPermissions.ManageRefunds)) return Forbid();
-        var invoice = await _db.Invoices.Include(i => i.Registration).FirstOrDefaultAsync(i => i.InvoiceId == invoiceId);
+        var invoice = await _db.Invoices.AsNoTracking()
+            .Include(i => i.Registration).FirstOrDefaultAsync(i => i.InvoiceId == invoiceId);
         if (invoice?.Registration == null) return NotFound();
         if (!User.CanAccessCourse(invoice.Registration.CourseId)) return Forbid();
         if (invoice.Status == "Cancelled")
@@ -294,6 +316,7 @@ public class RefundsController : Controller
     {
         if (!HasAnyRefundPermission()) return Forbid();
         var refund = await _db.Refunds
+            .AsNoTracking()
             .Include(r => r.Invoice).ThenInclude(i => i!.Registration)
             .FirstOrDefaultAsync(r => r.RefundId == id);
         if (refund?.Invoice?.Registration == null) return NotFound();

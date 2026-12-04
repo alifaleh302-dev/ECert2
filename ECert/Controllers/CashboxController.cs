@@ -1,6 +1,7 @@
 using System.Data;
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,7 +37,8 @@ public class CashboxController : Controller
 
     /// <summary>منظر الصندوق الشامل — إجمالي الصندوق، التوريدات (من العهد)، والمصروفات المعتمدة.</summary>
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(
+        int expensesPage = 1, int refundsPage = 1, int pageSize = PagedResult<Expense>.DefaultPageSize)
     {
         if (!CanView) return Forbid();
 
@@ -69,19 +71,17 @@ public class CashboxController : Controller
         decimal custodyTotal = await _ledger.GetTotalCustodyAsync();
 
         // Outflows from the fund: approved expenses and refunds paid straight from the fund.
-        var approvedExpenses = await _db.Expenses
+        var expenseQuery = _db.Expenses.AsNoTracking().Where(e => e.Status == ExpenseStatus.Approved);
+        var approvedExpenses = await expenseQuery
             .Include(e => e.Category)
-            .Where(e => e.Status == ExpenseStatus.Approved)
             .OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId)
-            .Take(200)
-            .ToListAsync();
-        var fundRefunds = await _db.Refunds
-            .Where(r => r.PaidFromFund && r.Status == RefundStatus.Approved)
+            .ToPagedResultAsync(expenseQuery, expensesPage, pageSize);
+        var refundQuery = _db.Refunds.AsNoTracking().Where(r => r.PaidFromFund && r.Status == RefundStatus.Approved);
+        var fundRefunds = await refundQuery
             .OrderByDescending(r => r.RefundDate).ThenByDescending(r => r.RefundId)
-            .Take(200)
-            .ToListAsync();
+            .ToPagedResultAsync(refundQuery, refundsPage, pageSize);
         decimal totalExpenses = await _ledger.GetApprovedExpensesTotalAsync();
-        decimal totalFundRefunds = fundRefunds.Sum(r => r.Amount);
+        decimal totalFundRefunds = await refundQuery.SumAsync(r => (decimal?)r.Amount) ?? 0m;
 
         ViewBag.Transfers = transfers;
         ViewBag.TotalCollected = totalCollected;
@@ -92,7 +92,7 @@ public class CashboxController : Controller
         ViewBag.Expenses = approvedExpenses;
         ViewBag.FundRefunds = fundRefunds;
         ViewBag.CustodyTotal = custodyTotal;
-        ViewBag.Courses = await _db.Courses.OrderBy(c => c.CourseName).ToListAsync();
+        ViewBag.Courses = await _db.Courses.AsNoTracking().OrderBy(c => c.CourseName).ToListAsync();
         return View();
     }
 }

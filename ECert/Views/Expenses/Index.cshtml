@@ -3,7 +3,9 @@
     ViewData["PageIcon"] = "bi-cart-dash";
     ViewData["PageDesc"] = "تسجيل مصروفات المؤسسة واعتمادها؛ لا تُحتسب في التقارير إلا بعد الاعتماد";
     Layout = "_AdminLayout";
-    var expenses = ViewBag.Expenses as List<Expense> ?? new();
+    var pagedExpenses = ViewBag.Expenses as ECert.Models.ViewModels.PagedResult<Expense>
+        ?? new ECert.Models.ViewModels.PagedResult<Expense>(Array.Empty<Expense>(), 1, 25, 0);
+    var expenses = pagedExpenses.Items;
     var categories = ViewBag.Categories as List<ExpenseCategory> ?? new();
     decimal approvedTotal = ViewBag.ApprovedTotal is decimal a ? a : 0m;
     decimal fundBalance = ViewBag.FundBalance is decimal fb ? fb : 0m;
@@ -155,3 +157,5 @@
         }
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedExpenses, "page", "ترقيم المصروفات"))" />

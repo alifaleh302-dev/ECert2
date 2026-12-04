@@ -5,8 +5,12 @@
     Layout = "_AdminLayout";
 
     var transfers = ViewBag.Transfers as List<CashboxTransfer> ?? new();
-    var expenses = ViewBag.Expenses as List<Expense> ?? new();
-    var fundRefunds = ViewBag.FundRefunds as List<Refund> ?? new();
+    var pagedExpenses = ViewBag.Expenses as ECert.Models.ViewModels.PagedResult<Expense>
+        ?? new ECert.Models.ViewModels.PagedResult<Expense>(Array.Empty<Expense>(), 1, 25, 0);
+    var pagedFundRefunds = ViewBag.FundRefunds as ECert.Models.ViewModels.PagedResult<Refund>
+        ?? new ECert.Models.ViewModels.PagedResult<Refund>(Array.Empty<Refund>(), 1, 25, 0);
+    var expenses = pagedExpenses.Items;
+    var fundRefunds = pagedFundRefunds.Items;
     decimal totalCollected = ViewBag.TotalCollected is decimal tc ? tc : 0m;
     decimal totalTransferred = ViewBag.TotalTransferred is decimal tt ? tt : 0m;
     decimal totalExpenses = ViewBag.TotalExpenses is decimal te ? te : 0m;
@@ -141,6 +145,8 @@
     </div>
 </div>
 
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedExpenses, "expensesPage", "ترقيم المصروفات المعتمدة"))" />
+
 <div class="a-card">
     <div class="a-card__header">
         <h2 class="a-card__title"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> الاستردادات المدفوعة من الصندوق</h2>
@@ -180,3 +186,5 @@
         }
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedFundRefunds, "refundsPage", "ترقيم الاستردادات من الصندوق"))" />

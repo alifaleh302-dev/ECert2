@@ -3,7 +3,9 @@
     ViewData["PageIcon"] = "bi-calendar-check";
     ViewData["PageDesc"] = "خطط الأقساط المرتبطة بالفواتير وحالة كل قسط (مسدد / جزئي / متأخر / قادم)";
     Layout = "_AdminLayout";
-    var rows = ViewBag.Rows as List<ECert.Services.InstallmentService.PlanRow> ?? new();
+    var pagedRows = ViewBag.Rows as ECert.Models.ViewModels.PagedResult<ECert.Services.InstallmentService.PlanRow>
+        ?? new ECert.Models.ViewModels.PagedResult<ECert.Services.InstallmentService.PlanRow>(Array.Empty<ECert.Services.InstallmentService.PlanRow>(), 1, 25, 0);
+    var rows = pagedRows.Items;
     bool canManage = ViewBag.CanManage is bool cm && cm;
 }
 
@@ -63,3 +65,5 @@
         }
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedRows, "page", "ترقيم خطط الأقساط"))" />

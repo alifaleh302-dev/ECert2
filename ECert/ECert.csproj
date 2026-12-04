@@ -19,6 +19,8 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="9.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <!-- Rasterises the social share cards (Open Graph images) for chat previews. HarfBuzz
          provides Arabic shaping; the native assets ship the Linux binaries the container needs. -->

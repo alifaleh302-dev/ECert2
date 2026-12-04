@@ -347,7 +347,7 @@ dotnet test ECert.slnx
 - فريدية البريد: عمود `Students.EmailKey` مولّد + فهرس `UX_Students_EmailKey`، مع استثناء السجلات `Merged`.
 - الدمج يحرّر بريد/جوال السجل المدموج (`Phone = MERGED-<id>`) قبل نقل البريد إلى الكيان الباقي.
 - واجهات البريد في API تتطلب رأس `X-CSRF-TOKEN`، وسياسة `student-email-change` (5/دقيقة) على طلبات البريد.
-- اختبارات التحقق: `dotnet test ECert.Tests/ECert.Tests.csproj` (401 اختباراً) + بناء `ECert.slnx` ناجح.
+- اختبارات التحقق: `dotnet test ECert.Tests/ECert.Tests.csproj` (المجموعة الكاملة) + بناء `ECert.slnx` ناجح.
 
 ## 19. بوابة الطالب: الإشعارات والأحداث ووضع Offline
 
@@ -358,3 +358,20 @@ dotnet test ECert.slnx
 - **أصول البوابة:** Bootstrap RTL والخط `IBM Plex Sans Arabic` مستضافان محلياً (`/lib/bootstrap`, `/fonts`) لتظهر البوابة بنفس الشكل دون إنترنت ودون CDN.
 - **الجلسة:** كوكي الطالب 30 يوماً مع `SlidingExpiration`؛ `/portal/login` يعيد التوجيه للبوابة إذا كانت الجلسة صالحة، وعند فشل الشبكة يعرض الصفحة الرئيسية المخزنة إن وُجدت.
 - **اختبارات الحماية:** `ECert.Tests/StudentPortalOfflineTests.cs` يغطي اللقطة، الفصل بين الإشعارات والأخبار، تعليم كمقروء، صفحات الأحداث، والملف الشخصي.
+
+## 20. خط أساس الجودة والأداء (الموجة 1)
+
+- **CI:** `.github/workflows/ci.yml` يبني ويشغّل المجموعة الكاملة على MySQL 8 (خدمة حاوية)،
+  و`codeql.yml` للتحليل الأمني، و`dependency-review.yml` للحزم، وDependabot أسبوعياً.
+- **إعدادات الإنتاج إلزامية:** `CERT_HMAC_SECRET` (32 حرفاً+)، `PUBLIC_BASE_URL` (https مطلق)،
+  و`AllowedHosts` (ليست `*`). التطبيق يرفض الإقلاع في `Production` عند غيابها.
+- **رؤوس الأمان** تُطبّق في كل البيئات من `Program.cs` (CSP، HSTS في الإنتاج، Permissions-Policy،
+  COOP/CORP). لا تُضِف CSP ثانية في middleware لاحق؛ فهي ستطمس الأولى.
+- **أخطاء API:** أي استثناء أو 404/405 تحت `/api` يعيد `application/problem+json` (RFC 7807)،
+  بينما تبقى صفحات HTML على `/Home/Error`.
+- **OpenAPI/Scalar:** متاحان في `Development` فقط (`/openapi/v1.json`، `/scalar`).
+- **الترقيم:** أي قائمة إدارية تُرجع `PagedResult<T>` وتستخدم partial `_Pagination`، مع
+  `CountAsync` + `Skip/Take` وترتيب ثانوي بالمفتاح. لا سقوف صامتة مثل `Take(500)`.
+  صفحة افتراضية 25 وأقصى 100؛ الفلاتر تُحفظ في روابط الصفحات.
+- **الاستعلامات:** `AsNoTracking` للقراءة فقط، و`AsSplitQuery` عند 3+ Includes.
+- **الاختبارات:** 494 اختباراً في الموجة 1؛ التشغيل الكامل يجب أن يبقى متسلسلاً (خادم MySQL مشترك).

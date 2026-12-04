@@ -1,5 +1,7 @@
 <div dir="rtl" align="right">
 
+[![CI](https://github.com/alifaleh302-dev/ECert2/actions/workflows/ci.yml/badge.svg)](https://github.com/alifaleh302-dev/ECert2/actions/workflows/ci.yml)
+
 # ECert — نظام إدارة مراكز التدريب المتكامل
 
 منصة متكاملة لإدارة **مراكز التدريب**: التسجيلات، الدورات، المدربون، الشهادات (بتحقّق
@@ -463,6 +465,24 @@ dotnet test ECert.slnx
 
 > كل اختبار ينشئ قاعدة بيانات باسم `ecert_test_<عشوائي>` ثم يحذفها، لذا يجب منح المستخدم صلاحية
 > على `ecert_test_%`.
+
+### بوابات الجودة (CI / Quality Gates)
+
+تُشغَّل بوابات GitHub Actions تلقائياً على كل PR ودفع إلى `main`:
+
+- [`ci.yml`](.github/workflows/ci.yml) — يستعيد ويبني بترتيب Release ويشغّل مجموعة الاختبارات كاملة على خدمة MySQL 8، ثم يرفع تقرير `results.trx`. فحص التنسيق (`dotnet format`) استشاري فقط.
+- [`codeql.yml`](.github/workflows/codeql.yml) — تحليل CodeQL لـ C# أسبوعياً وعلى كل PR.
+- [`dependency-review.yml`](.github/workflows/dependency-review.yml) — يمنع دمج الاعتماديات عالية الخطورة.
+
+لإعادة إنتاج ما يفعله CI محلياً:
+
+```bash
+dotnet restore ECert.slnx
+dotnet build ECert.slnx -c Release --no-restore
+ECERT_TEST_MYSQL_SERVER=127.0.0.1 ECERT_TEST_MYSQL_PORT=3306 \
+ECERT_TEST_MYSQL_USER=ecert ECERT_TEST_MYSQL_PASSWORD=ecertpass \
+dotnet test ECert.slnx -c Release --no-build
+```
 
 ---
 

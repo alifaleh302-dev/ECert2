@@ -162,3 +162,11 @@
         </div>
     </div>
 </div>
+
+@{
+    var pager = ViewBag.Pager as ECert.Models.ViewModels.PagedResult<ECert.Models.ContentItem>;
+}
+@if (pager is not null)
+{
+    <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pager, "page", "ترقيم المحتوى"))" />
+}

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using ECert.Data;
 using ECert.Models;
+using ECert.Models.ViewModels;
 using ECert.Services;
 using ECert.Services.Excel;
 using Microsoft.AspNetCore.Authorization;
@@ -42,27 +43,35 @@ public class ExpensesController : Controller
     private int? CurrentUserId =>
         int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
 
-    public async Task<IActionResult> Index(int? categoryId, string? status, DateTime? from, DateTime? to)
+    public async Task<IActionResult> Index(
+        int? categoryId, string? status, DateTime? from, DateTime? to,
+        int page = 1, int pageSize = PagedResult<Expense>.DefaultPageSize)
     {
         if (!User.CanAccessSection("Expenses")) return Forbid();
 
-        var query = _db.Expenses.Include(e => e.Category).Include(e => e.Attachments).AsQueryable();
-        if (categoryId.HasValue) query = query.Where(e => e.ExpenseCategoryId == categoryId.Value);
-        if (!string.IsNullOrWhiteSpace(status)) query = query.Where(e => e.Status == status);
-        if (from.HasValue) query = query.Where(e => e.ExpenseDate >= from.Value.Date);
-        if (to.HasValue) query = query.Where(e => e.ExpenseDate < to.Value.Date.AddDays(1));
+        var filtered = _db.Expenses.AsNoTracking().AsQueryable();
+        if (categoryId.HasValue) filtered = filtered.Where(e => e.ExpenseCategoryId == categoryId.Value);
+        if (!string.IsNullOrWhiteSpace(status)) filtered = filtered.Where(e => e.Status == status);
+        if (from.HasValue) filtered = filtered.Where(e => e.ExpenseDate >= from.Value.Date);
+        if (to.HasValue) filtered = filtered.Where(e => e.ExpenseDate < to.Value.Date.AddDays(1));
 
-        var expenses = await query.OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId)
-            .Take(1000).ToListAsync();
+        var expenses = await filtered
+            .Include(e => e.Category)
+            .Include(e => e.Attachments)
+            .AsSplitQuery()
+            .OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId)
+            .ToPagedResultAsync(filtered, page, pageSize);
 
         ViewBag.Expenses = expenses;
-        ViewBag.Categories = await _db.ExpenseCategories.OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+        ViewBag.Categories = await _db.ExpenseCategories.AsNoTracking()
+            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
         ViewBag.CategoryId = categoryId;
         ViewBag.Status = status;
         ViewBag.From = from?.ToString("yyyy-MM-dd");
         ViewBag.To = to?.ToString("yyyy-MM-dd");
-        ViewBag.ApprovedTotal = expenses.Where(e => e.Status == ExpenseStatus.Approved).Sum(e => e.Amount);
-        ViewBag.PendingCount = expenses.Count(e => e.Status == ExpenseStatus.PendingApproval);
+        ViewBag.ApprovedTotal = await filtered.Where(e => e.Status == ExpenseStatus.Approved)
+            .SumAsync(e => (decimal?)e.Amount) ?? 0m;
+        ViewBag.PendingCount = await filtered.CountAsync(e => e.Status == ExpenseStatus.PendingApproval);
         ViewBag.FundBalance = await _ledger.GetMainFundBalanceAsync();
         ViewBag.CanManage = User.HasPermission(AdminPermissions.ManageExpenses);
         ViewBag.CanApprove = User.HasPermission(AdminPermissions.ApproveExpenses);
@@ -261,13 +270,13 @@ public class ExpensesController : Controller
     {
         if (!User.CanAccessSection("Expenses")) return Forbid();
 
-        var query = _db.Expenses.Include(e => e.Category).AsQueryable();
+        var query = _db.Expenses.AsNoTracking().Include(e => e.Category).AsQueryable();
         if (categoryId.HasValue) query = query.Where(e => e.ExpenseCategoryId == categoryId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(e => e.Status == status);
         if (from.HasValue) query = query.Where(e => e.ExpenseDate >= from.Value.Date);
         if (to.HasValue) query = query.Where(e => e.ExpenseDate < to.Value.Date.AddDays(1));
 
-        var expenses = await query.OrderByDescending(e => e.ExpenseDate).ToListAsync();
+        var expenses = await query.OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId).ToListAsync();
         using var export = new ExcelExport("المصروفات",
             "التاريخ", "البند", "البيان", "المبلغ", "رقم المستند", "الحالة", "قدّمه", "اعتمده");
         foreach (var e in expenses)

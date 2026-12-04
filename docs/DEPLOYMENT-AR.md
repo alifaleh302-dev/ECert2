@@ -181,8 +181,9 @@ sudo systemctl restart mariadb
 |---------|:------:|-------|
 | `ConnectionStrings__MySqlConnection` | ✅ | سلسلة اتصال ADO.NET: `Server=...;Port=3306;Database=ecert;User ID=...;Password=...;SslMode=...;AllowPublicKeyRetrieval=True` |
 | `DATABASE_URL` | بديل | صيغة `mysql://user:pass@host:port/db?sslmode=required` (بديل عن السابقة). |
-| `CERT_HMAC_SECRET` | ✅ (مُستحسن) | سر توقيع الشهادات/السندات. **ولّده مرة واحدة ولا تغيّره أبداً بعد الإصدار.** |
-| `PUBLIC_BASE_URL` | مُستحسن | العنوان العام (`https://ecert.example.com`) لبناء روابط التحقق و QR. |
+| `CERT_HMAC_SECRET` | ✅ | سر توقيع الشهادات/السندات، **32 حرفاً على الأقل**. التطبيق يرفض الإقلاع في `Production` بدونه. **ولّده مرة واحدة ولا تغيّره أبداً بعد الإصدار.** |
+| `PUBLIC_BASE_URL` | ✅ | العنوان العام (`https://ecert.example.com`) لبناء روابط التحقق و QR. يجب أن يكون URL مطلقاً بـ`https`. |
+| `AllowedHosts` | ✅ | أسماء النطاقات العامة المفصولة بـ`;` (مثل `ecert.example.com`). لا تستخدم `*`؛ التطبيق يرفض الإقلاع في `Production` عند غيابها أو كونها `*`. |
 | `ECERT_BOOTSTRAP_PASSWORD` | اختياري | كلمة المرور الأولية لحسابات البذرة. إن غابت، تُولَّد عشوائياً وتُسجَّل مرة واحدة. |
 | `ECERT_RESET_ADMIN_PASSWORD` | اختياري | إعادة تعيين كلمة مرور `admin` مؤقتاً (ألغِه بعد الاستخدام). |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | اختياري | تفعيل Cloudflare Turnstile على النماذج العامة. |
@@ -207,6 +208,7 @@ ASPNETCORE_HTTP_PORTS=5000
 ConnectionStrings__MySqlConnection=Server=127.0.0.1;Port=3306;Database=ecert;User ID=ecert;Password=ضع_كلمة_المرور;SslMode=None;AllowPublicKeyRetrieval=True
 CERT_HMAC_SECRET=السر_المُولَّد
 PUBLIC_BASE_URL=https://ecert.example.com
+AllowedHosts=ecert.example.com
 ECERT_BOOTSTRAP_PASSWORD=كلمة_مرور_البذرة
 ```
 
@@ -271,6 +273,7 @@ services:
       ConnectionStrings__MySqlConnection: "Server=db;Port=3306;Database=ecert;User ID=ecert;Password=${DB_PASSWORD};SslMode=None;AllowPublicKeyRetrieval=True"
       CERT_HMAC_SECRET: ${CERT_HMAC_SECRET}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      AllowedHosts: ${ALLOWED_HOSTS}
       ECERT_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_PASSWORD}
     volumes:
       - uploads:/app/wwwroot/uploads
@@ -635,7 +638,7 @@ sudo journalctl -u ecert -n 100 --no-pager
 - [ ] السيرفر محدَّث، ومستخدم نظام غير مميّز `ecert` جاهز.
 - [ ] MySQL/MariaDB مثبّتة، وقاعدة `ecert` بترميز `utf8mb4`، ومستخدم مخصّص بصلاحيات مناسبة.
 - [ ] `mysqldump` متاح (لتشغيل النسخ الاحتياطي المشفّر).
-- [ ] متغيرات البيئة مضبوطة (اتصال، `CERT_HMAC_SECRET`، `PUBLIC_BASE_URL`)، وبصلاحية `600`.
+- [ ] متغيرات البيئة مضبوطة (اتصال، `CERT_HMAC_SECRET`، `PUBLIC_BASE_URL`، `AllowedHosts`)، وبصلاحية `600`.
 - [ ] التطبيق يعمل (Docker أو systemd) ويستمع محلياً فقط.
 - [ ] Nginx يُنهي TLS، يمرّر `X-Forwarded-For`/`X-Forwarded-Proto`، ويسمح برفع 20MB.
 - [ ] شهادة TLS فعّالة وتجديدها التلقائي مُختبر.

@@ -1,4 +1,4 @@
-@model List<ECert.Models.CourseBatch>
+@model ECert.Models.ViewModels.PagedResult<ECert.Models.CourseBatch>
 @using ECert.Models
 @{
     ViewData["Title"] = "الدفعات";
@@ -92,9 +92,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Model.Any())
+                    @if (Model.Items.Any())
                     {
-                        @foreach (var batch in Model)
+                        @foreach (var batch in Model.Items)
                         {
                             var remaining = batch.Capacity <= 0 ? (int?)null : batch.RemainingSeats;
                             <tr>
@@ -172,3 +172,5 @@
         </div>
     </div>
 </div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم الدفعات"))" />
