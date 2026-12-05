@@ -1,9 +1,11 @@
 using ECert.Data;
 using ECert.Models;
 using ECert.Services;
+using ECert.Services.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ECert.Controllers;
 
@@ -12,17 +14,20 @@ public class PublicCoursesController : Controller
     private readonly ECertDbContext _db;
     private readonly BatchCapacityService _capacity;
     private readonly StudentEnrollmentStatusService _enrollmentStatus;
+    private readonly IOptions<PublicBaseUrlOptions> _publicBaseUrl;
 
     public PublicCoursesController(ECertDbContext db, BatchCapacityService capacity,
-        StudentEnrollmentStatusService enrollmentStatus)
+        StudentEnrollmentStatusService enrollmentStatus, IOptions<PublicBaseUrlOptions> publicBaseUrl)
     {
         _db = db;
         _capacity = capacity;
         _enrollmentStatus = enrollmentStatus;
+        _publicBaseUrl = publicBaseUrl;
     }
 
     public async Task<IActionResult> Index(int? categoryId, string? search)
     {
+        ViewData["CanonicalBaseUrl"] = ResolveBaseUrl();
         ViewBag.Categories = await _db.Categories
             .Where(c => c.IsActive)
             .Include(c => c.Courses.Where(co => co.Status != CourseStatuses.Draft &&
@@ -53,6 +58,7 @@ public class PublicCoursesController : Controller
 
     public async Task<IActionResult> Details(int id)
     {
+        ViewData["CanonicalBaseUrl"] = ResolveBaseUrl();
         var course = await _db.Courses.Include(c => c.Instructor).Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor).Include(c => c.Category).Include(c => c.Fees)
             .Include(c => c.Batches)
             .FirstOrDefaultAsync(c => c.CourseId == id);
@@ -88,4 +94,8 @@ public class PublicCoursesController : Controller
         var auth = await HttpContext.AuthenticateAsync(StudentAuth.Scheme);
         return auth.Succeeded ? auth.Principal?.StudentId() : null;
     }
+
+    private string ResolveBaseUrl() =>
+        StructuredData.ResolveBaseUrl(_publicBaseUrl.Value.PublicBaseUrl,
+            Request.Scheme, Request.Host.ToString());
 }

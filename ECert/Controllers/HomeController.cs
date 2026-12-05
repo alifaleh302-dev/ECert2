@@ -1,17 +1,29 @@
 ﻿using ECert.Data;
 using ECert.Models;
+using ECert.Services;
+using ECert.Services.Options;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ECert.Controllers;
 
 public class HomeController : Controller
 {
     private readonly ECertDbContext _db;
-    public HomeController(ECertDbContext db) => _db = db;
+    private readonly IOptions<PublicBaseUrlOptions> _publicBaseUrl;
+
+    public HomeController(ECertDbContext db, IOptions<PublicBaseUrlOptions> publicBaseUrl)
+    {
+        _db = db;
+        _publicBaseUrl = publicBaseUrl;
+    }
 
     public async Task<IActionResult> Index()
     {
+        ViewData["CanonicalBaseUrl"] = StructuredData.ResolveBaseUrl(
+            _publicBaseUrl.Value.PublicBaseUrl, Request.Scheme, Request.Host.ToString());
+
         // CMS Data
         ViewBag.Slides = await _db.HeroSlides.Where(s => s.IsActive).OrderBy(s => s.SortOrder).ToListAsync();
         ViewBag.AnimatedTexts = await _db.HeroAnimatedTexts.Where(t => t.IsActive).OrderBy(t => t.SortOrder).Select(t => t.Text).ToListAsync();

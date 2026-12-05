@@ -8,7 +8,9 @@
 
 <form asp-action="@formAction" asp-route-id="@(isEdit ? Model.Id : (int?)null)" method="post" enctype="multipart/form-data">
     @Html.AntiForgeryToken()
-    <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+    <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
 
     <section class="a-form__section">
         <h3 class="a-form__section-title"><i class="bi bi-info-circle"></i> البيانات الأساسية</h3>

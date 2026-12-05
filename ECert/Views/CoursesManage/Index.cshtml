@@ -41,15 +41,16 @@
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
             <table class="table a-table table-hover align-middle">
+                <caption class="visually-hidden">قائمة الدورات وحالاتها وأسعارها</caption>
                 <thead>
                     <tr>
-                        <th>الدورة</th>
-                        <th>الفئة</th>
-                        <th>المدربون</th>
-                        <th>السعر</th>
-                        <th>الحالة</th>
-                        <th>التاريخ</th>
-                        <th>إجراءات</th>
+                        <th scope="col">الدورة</th>
+                        <th scope="col">الفئة</th>
+                        <th scope="col">المدربون</th>
+                        <th scope="col">السعر</th>
+                        <th scope="col">الحالة</th>
+                        <th scope="col">التاريخ</th>
+                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -91,9 +92,9 @@
                                 <td>@(course.StartDate?.ToString("yyyy-MM-dd") ?? "-")</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
-                                        <a asp-action="Edit" asp-route-id="@course.CourseId" class="btn btn-outline-primary" title="تعديل"><i class="bi bi-pencil"></i></a>
-                                        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="تغيير الحالة">
-                                            <i class="bi bi-gear"></i>
+                                        <a asp-action="Edit" asp-route-id="@course.CourseId" class="btn btn-outline-primary" title="تعديل" aria-label="تعديل الدورة @course.CourseName"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="تغيير الحالة" aria-label="تغيير حالة الدورة @course.CourseName">
+                                            <i class="bi bi-gear" aria-hidden="true"></i>
                                         </button>
                                         <ul class="dropdown-menu">
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Draft" /><button class="dropdown-item">مسودة</button></form></li>

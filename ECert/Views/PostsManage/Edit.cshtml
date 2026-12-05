@@ -21,7 +21,9 @@
         <form asp-action="Edit" method="post" enctype="multipart/form-data">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="PostId" />
-            <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
 
             <div class="a-field">
                 <label asp-for="Title" class="a-label a-label--required"></label>

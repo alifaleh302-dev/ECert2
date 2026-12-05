@@ -9,7 +9,7 @@
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">الرئيسية</a></li>
         <li class="breadcrumb-item"><a asp-controller="PublicCourses" asp-action="Index">الدورات</a></li>
-        <li class="breadcrumb-item active"><span dir="ltr">@Model.CourseNameEnglish</span> / @Model.CourseNameArabic</li>
+        <li class="breadcrumb-item active" aria-current="page"><span dir="ltr">@Model.CourseNameEnglish</span> / @Model.CourseNameArabic</li>
     </ol>
 </nav>
 
@@ -186,3 +186,29 @@
         </div>
     </div>
 </div>
+
+@section StructuredData {
+    @{
+        var seoBase = ViewData["CanonicalBaseUrl"] as string
+            ?? $"{Context.Request.Scheme}://{Context.Request.Host}";
+        var seoSettings = ViewBag.SiteSettings as List<ECert.Models.SiteSetting> ?? new();
+        var seoName = seoSettings.FirstOrDefault(s => s.Key == "SiteName")?.Value;
+        if (string.IsNullOrWhiteSpace(seoName)) seoName = "مركز التدريب المهني";
+        var courseUrl = $"{seoBase}/PublicCourses/Details/{Model.CourseId}";
+        var courseJson = StructuredData.Course(
+            Model,
+            courseUrl,
+            StructuredData.AbsoluteUrl(seoBase, Model.ImageUrl),
+            seoName,
+            seoBase + "/",
+            StructuredData.CurrencyCode(Currency.Name));
+        var breadcrumbJson = StructuredData.BreadcrumbList(new[]
+        {
+            ("الرئيسية", seoBase + "/"),
+            ("الدورات", seoBase + "/PublicCourses"),
+            (string.IsNullOrWhiteSpace(Model.CourseNameArabic) ? Model.CourseNameEnglish ?? "" : Model.CourseNameArabic, courseUrl)
+        });
+    }
+    @Html.Raw($"<script type=\"application/ld+json\">{courseJson}</script>")
+    @Html.Raw($"<script type=\"application/ld+json\">{breadcrumbJson}</script>")
+}
