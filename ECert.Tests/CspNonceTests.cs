@@ -46,6 +46,18 @@ public class CspNonceTests
     }
 
     [Fact]
+    public async Task Identified_requests_keep_the_nonce_on_cached_public_pages()
+    {
+        var admin = AppClient.Create(Factory);
+        Assert.Equal("/Dashboard", await admin.LoginAsync("admin", TestAppFactory.AdminPassword));
+
+        var response = await admin.GetAsync("/");
+        var scriptSrc = Directive(Header(response, "Content-Security-Policy"), "script-src");
+
+        Assert.Contains("'nonce-", scriptSrc);
+    }
+
+    [Fact]
     public async Task Rendered_inline_scripts_carry_the_response_nonce()
     {
         var client = AppClient.Create(Factory);

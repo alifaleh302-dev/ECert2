@@ -803,7 +803,8 @@ app.UseRouting();
 // nonce from their CSP header so a cached header never reuses one nonce across visitors.
 app.Use(async (context, next) =>
 {
-    if (context.GetEndpoint()?.Metadata.GetMetadata<OutputCacheAttribute>() is not null)
+    if (context.GetEndpoint()?.Metadata.GetMetadata<OutputCacheAttribute>() is not null &&
+        !AnonymousPublicOutputCachePolicy.HasIdentity(context.Request))
     {
         var csp = context.Response.Headers.ContentSecurityPolicy.ToString();
         if (!string.IsNullOrEmpty(csp))
