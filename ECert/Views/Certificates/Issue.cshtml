@@ -141,7 +141,7 @@
 </form>
 
 @section Scripts {
-<script>
+<script nonce="@Context.Items["CspNonce"]">
     (function () {
         const toggleAll = document.getElementById('toggleAllRows');
         const checkboxes = Array.from(document.querySelectorAll('.row-checkbox'));

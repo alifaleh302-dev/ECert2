@@ -15,8 +15,18 @@ namespace ECert.Services;
 public sealed class EnrollmentSchemaMigrationService
 {
     private readonly ECertDbContext _db;
+    private readonly NumberSequenceService _numbers;
+    private readonly NumberSequenceSchemaMigrationService _numberSchema;
 
-    public EnrollmentSchemaMigrationService(ECertDbContext db) => _db = db;
+    public EnrollmentSchemaMigrationService(
+        ECertDbContext db,
+        NumberSequenceService numbers,
+        NumberSequenceSchemaMigrationService numberSchema)
+    {
+        _db = db;
+        _numbers = numbers;
+        _numberSchema = numberSchema;
+    }
 
     public async Task EnsureAsync()
     {
@@ -27,6 +37,8 @@ public sealed class EnrollmentSchemaMigrationService
         await EnsureApplicationColumnsAsync();
         await EnsureRegistrationColumnsAsync();
         await EnsureStudentPasswordColumnsAsync();
+        // The backfills below allocate document numbers; the counter table must exist first.
+        await _numberSchema.EnsureAsync();
         await BackfillBatchesAsync();
         await BackfillStudentsAsync();
         await BackfillApplicationsAsync();
@@ -248,9 +260,6 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
         foreach (var existing in existingStudents)
             studentsByPhone.TryAdd(PhoneNumbers.Key(existing.Phone), existing.StudentId);
 
-        var year = DateTime.Now.Year;
-        var nextSequence = await NextStudentSequenceAsync(year);
-
         foreach (var registration in pending)
         {
             var key = PhoneNumbers.Key(registration.Phone);
@@ -261,7 +270,7 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
             {
                 var student = new Student
                 {
-                    StudentNumber = $"STU-{year}-{nextSequence:D5}",
+                    StudentNumber = await _numbers.NextStudentNumberAsync(),
                     FullName = registration.FullName,
                     FullNameArabic = registration.FullNameArabic,
                     FullNameEnglish = registration.FullNameEnglish,
@@ -285,7 +294,6 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
 
                 studentId = student.StudentId;
                 studentsByPhone[key] = studentId;
-                nextSequence++;
             }
 
             registration.StudentId = studentId;
@@ -309,14 +317,11 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
 
         if (enrollments.Count == 0) return;
 
-        var year = DateTime.Now.Year;
-        var nextSequence = await NextApplicationSequenceAsync(year);
-
         foreach (var enrollment in enrollments)
         {
             _db.Applications.Add(new Application
             {
-                ApplicationNumber = $"APP-{year}-{nextSequence:D5}",
+                ApplicationNumber = await _numbers.NextApplicationNumberAsync(),
                 StudentId = enrollment.StudentId!.Value,
                 BatchId = enrollment.BatchId!.Value,
                 CourseId = enrollment.CourseId,
@@ -330,7 +335,6 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
                 EnrollmentId = enrollment.RegistrationId,
                 CreatedAt = enrollment.RegistrationDate == default ? DateTime.Now : enrollment.RegistrationDate
             });
-            nextSequence++;
         }
 
         await _db.SaveChangesAsync();
@@ -354,34 +358,6 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
     };
 
     private static string NormalizePhone(string? phone) => (phone ?? string.Empty).Trim().Replace(" ", string.Empty);
-
-    private async Task<int> NextStudentSequenceAsync(int year)
-    {
-        var prefix = $"STU-{year}-";
-        var numbers = await _db.Students
-            .Where(s => s.StudentNumber.StartsWith(prefix))
-            .Select(s => s.StudentNumber)
-            .ToListAsync();
-
-        return numbers
-            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-    }
-
-    private async Task<int> NextApplicationSequenceAsync(int year)
-    {
-        var prefix = $"APP-{year}-";
-        var numbers = await _db.Applications
-            .Where(a => a.ApplicationNumber.StartsWith(prefix))
-            .Select(a => a.ApplicationNumber)
-            .ToListAsync();
-
-        return numbers
-            .Select(n => int.TryParse(n[prefix.Length..], out var value) ? value : 0)
-            .DefaultIfEmpty(0)
-            .Max() + 1;
-    }
 
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {

@@ -4,9 +4,19 @@ using Microsoft.EntityFrameworkCore;
 namespace ECert.Services;
 
 /// <summary>
-/// Adds indexes on the columns the application filters and sorts by most often, plus the
-/// <c>Users.MustChangePassword</c> column. Every statement is idempotent, so it is safe to
-/// run on each startup.
+/// Adds the indexes the application filters and sorts by most often, plus the
+/// <c>Users.MustChangePassword</c> column. The Wave 1 screens page and order their lists in SQL, so
+/// the entries here follow the actual <c>WHERE</c>/<c>ORDER BY</c> clauses of those queries:
+/// <list type="bullet">
+///   <item>Applications: stage/course filters with <c>SubmittedAt</c> ordering.</item>
+///   <item>Students: status filter with <c>CreatedAt</c> ordering.</item>
+///   <item>CourseBatches: course/status filters with <c>StartDate</c> ordering.</item>
+///   <item>Registrations, Invoices, Refunds, Expenses, ContentItems: status plus date/amount
+///   filters used by the finance and content lists.</item>
+///   <item>FinancialAuditEntries: action/user filters with <c>Timestamp</c> ordering.</item>
+/// </list>
+/// Indexes that already exist on the model or in an earlier migration are intentionally omitted.
+/// Every statement is idempotent, so it is safe to run on each startup.
 /// </summary>
 public class PerformanceIndexSchemaMigrationService
 {
@@ -17,15 +27,22 @@ public class PerformanceIndexSchemaMigrationService
     {
         await AddColumnIfMissingAsync("Users", "MustChangePassword", "TINYINT(1) NOT NULL DEFAULT 0");
 
-        // Status/type columns are mapped as unbounded strings, which MySQL stores as LONGTEXT.
-        // A LONGTEXT column cannot be used in a key without a prefix length, so every index
-        // below on such a column silently failed to create. Narrow them to VARCHAR(40), which
-        // also matches the [StringLength(40)] annotation now declared on the model properties.
+        // Status/type/stage columns are mapped as unbounded strings in older schemas, which MySQL
+        // stores as LONGTEXT. A LONGTEXT column cannot be used in a key without a prefix length, so
+        // every index below on such a column silently failed to create. Narrow them to a bounded
+        // VARCHAR, which also matches the [StringLength] annotation now declared on the models.
         foreach (var column in new[] { "Status", "PostType" })
             await NarrowTextColumnAsync("Posts", column, 40);
 
         foreach (var table in new[] { "Registrations", "Courses", "Invoices", "Notifications" })
             await NarrowTextColumnAsync(table, "Status", 40);
+
+        await NarrowTextColumnAsync("Applications", "Stage", 40);
+        foreach (var table in new[] { "Students", "CourseBatches", "Expenses", "Refunds", "ContentItems" })
+            await NarrowTextColumnAsync(table, "Status", 40);
+        await NarrowTextColumnAsync("ContentItems", "Type", 40);
+        await NarrowTextColumnAsync("FinancialAuditEntries", "ActionType", 40);
+        await NarrowTextColumnAsync("FinancialAuditEntries", "UserName", 150);
 
         // MySQL has no CREATE INDEX IF NOT EXISTS, so each index is guarded by a check
         // against information_schema before it is created.
@@ -33,9 +50,13 @@ public class PerformanceIndexSchemaMigrationService
         {
             ("Registrations", "IX_Registrations_Status_RegistrationDate", "`Status`, `RegistrationDate`"),
             ("Registrations", "IX_Registrations_CourseId_Status", "`CourseId`, `Status`"),
+            // Registration lookup by student is also status-filtered (active enrollment checks).
+            ("Registrations", "IX_Registrations_StudentId_Status", "`StudentId`, `Status`"),
             ("Courses", "IX_Courses_Status_CreatedAt", "`Status`, `CreatedAt`"),
             ("Courses", "IX_Courses_CategoryId", "`CategoryId`"),
             ("Invoices", "IX_Invoices_Status_CreatedAt", "`Status`, `CreatedAt`"),
+            // Refund picker: status filter with PaidAmount ordering.
+            ("Invoices", "IX_Invoices_Status_PaidAmount", "`Status`, `PaidAmount`"),
             ("Invoices", "IX_Invoices_RegistrationId", "`RegistrationId`"),
             ("Payments", "IX_Payments_InvoiceId", "`InvoiceId`"),
             ("AuditLogs", "IX_AuditLogs_Timestamp", "`Timestamp`"),
@@ -44,10 +65,28 @@ public class PerformanceIndexSchemaMigrationService
             // Posts are filtered by PostType (news vs posts) and ordered by Status/date; the
             // table has no IsPublished column.
             ("Posts", "IX_Posts_PostType_Status", "`PostType`, `Status`"),
+            // Applications list: stage/course filters, SubmittedAt ordering. BatchId+Stage already
+            // exists as IX_Applications_BatchId_Stage.
+            ("Applications", "IX_Applications_Stage_SubmittedAt", "`Stage`, `SubmittedAt`"),
+            ("Applications", "IX_Applications_CourseId_SubmittedAt", "`CourseId`, `SubmittedAt`"),
+            // Students list hides merged rows and orders by CreatedAt.
+            ("Students", "IX_Students_Status_CreatedAt", "`Status`, `CreatedAt`"),
+            // Batches list: course and status filters, StartDate ordering.
+            ("CourseBatches", "IX_CourseBatches_CourseId_Status_StartDate", "`CourseId`, `Status`, `StartDate`"),
             // The financial reports filter/group by date; these keep them off full scans as the
             // ledgers grow.
             ("Expenses", "IX_Expenses_ExpenseDate", "`ExpenseDate`"),
+            ("Expenses", "IX_Expenses_Status_ExpenseDate", "`Status`, `ExpenseDate`"),
+            ("Expenses", "IX_Expenses_ExpenseCategoryId_ExpenseDate", "`ExpenseCategoryId`, `ExpenseDate`"),
             ("Refunds", "IX_Refunds_RefundDate", "`RefundDate`"),
+            ("Refunds", "IX_Refunds_Status_RefundDate", "`Status`, `RefundDate`"),
+            ("ContentItems", "IX_ContentItems_Status_UpdatedAt", "`Status`, `UpdatedAt`"),
+            ("ContentItems", "IX_ContentItems_Type_Status", "`Type`, `Status`"),
+            // Financial audit list: action/user filters with Timestamp ordering.
+            ("FinancialAuditEntries", "IX_FinancialAuditEntries_ActionType_Timestamp", "`ActionType`, `Timestamp`"),
+            ("FinancialAuditEntries", "IX_FinancialAuditEntries_UserName_Timestamp", "`UserName`, `Timestamp`"),
+            // Installment plan list is paged newest first.
+            ("InstallmentPlans", "IX_InstallmentPlans_CreatedAt", "`CreatedAt`"),
             ("CustodyEntries", "IX_CustodyEntries_UserId_CreatedAt", "`UserId`, `CreatedAt`"),
             ("CashboxTransfers", "IX_CashboxTransfers_CreatedAt", "`CreatedAt`")
         };

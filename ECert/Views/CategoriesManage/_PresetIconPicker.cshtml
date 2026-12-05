@@ -34,7 +34,7 @@
     @@media (max-width:575.98px) { .preset-icon-grid { grid-template-columns:repeat(3,1fr); } }
 </style>
 
-<script>
+<script nonce="@Context.Items["CspNonce"]">
     function selectPresetIcon(input) {
         document.querySelectorAll('.preset-icon-option').forEach(option => option.classList.remove('is-selected'));
         if (input) input.closest('.preset-icon-option').classList.add('is-selected');
@@ -42,5 +42,13 @@
 
     document.querySelectorAll('.preset-icon-input').forEach(input => {
         input.addEventListener('change', () => selectPresetIcon(input));
+    });
+
+    // Uploading a custom icon clears any selected preset, matching the previous inline handler.
+    const iconFile = document.getElementById('categoryImage');
+    iconFile?.addEventListener('change', () => {
+        if (!iconFile.files || !iconFile.files[0]) return;
+        document.querySelectorAll('.preset-icon-input').forEach(item => item.checked = false);
+        document.querySelectorAll('.preset-icon-option').forEach(item => item.classList.remove('is-selected'));
     });
 </script>

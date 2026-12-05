@@ -146,7 +146,7 @@ else
 }
 
 @section Scripts {
-<script>
+<script nonce="@Context.Items["CspNonce"]">
     (() => {
         const course = document.getElementById('importCourse');
         const batch = document.getElementById('importBatch');

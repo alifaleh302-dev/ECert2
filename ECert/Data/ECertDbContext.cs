@@ -26,6 +26,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<StudentRefreshToken> StudentRefreshTokens => Set<StudentRefreshToken>();
     public DbSet<StudentProfileChangeRequest> StudentProfileChangeRequests => Set<StudentProfileChangeRequest>();
     public DbSet<StudentNotificationRead> StudentNotificationReads => Set<StudentNotificationRead>();
+    public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
     public DbSet<CourseBatch> CourseBatches => Set<CourseBatch>();
     public DbSet<Application> Applications => Set<Application>();
     public DbSet<ApplicationFee> ApplicationFees => Set<ApplicationFee>();
@@ -582,6 +583,16 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<InAppNotification>()
             .HasIndex(n => new { n.StudentId, n.ReadAt });
+
+        modelBuilder.Entity<NumberSequence>()
+            .HasKey(s => new { s.Name, s.Year });
+
+        modelBuilder.Entity<NumberSequence>()
+            .Property(s => s.Name)
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<NumberSequence>()
+            .ToTable("NumberSequences");
 
     }
 }

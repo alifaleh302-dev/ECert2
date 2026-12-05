@@ -64,7 +64,7 @@
 </p>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const input = document.querySelector('.pt-input.is-code');
             if (!input) return;

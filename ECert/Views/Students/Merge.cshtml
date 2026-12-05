@@ -80,7 +80,7 @@
 </form>
 
 <form asp-action="Merge" asp-route-id="@Model.StudentId" method="post"
-      onsubmit="return confirm('تأكيد الدمج؟ ستُنقل القيود والطلبات إلى الهوية المختارة ولا يمكن التراجع.');">
+      data-csp-confirm="تأكيد الدمج؟ ستُنقل القيود والطلبات إلى الهوية المختارة ولا يمكن التراجع.">
     @Html.AntiForgeryToken()
 
     <div class="a-card">

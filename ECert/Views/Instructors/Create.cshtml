@@ -52,7 +52,7 @@
 
             <div class="a-field">
                 <label class="a-label" for="photoInput">صورة المدرب</label>
-                <input type="file" name="photo" accept="image/*" class="form-control" id="photoInput" onchange="previewPhoto(this)" />
+                <input type="file" name="photo" accept="image/*" class="form-control" id="photoInput" data-csp-preview="photoPreview" />
                 <span class="a-hint">صورة اختيارية، تُعرض في صفحة المدرب.</span>
                 <img id="photoPreview" class="a-media-preview a-media-preview--avatar" src="" alt="معاينة صورة المدرب" hidden />
             </div>
@@ -74,16 +74,4 @@
 
 @section Scripts {
 <script src="~/js/signature-pad.js" asp-append-version="true"></script>
-<script>
-    function previewPhoto(input) {
-        const preview = document.getElementById('photoPreview');
-        if (input.files && input.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function (e) { preview.src = e.target.result; preview.hidden = false; };
-            reader.readAsDataURL(input.files[0]);
-        } else {
-            preview.hidden = true;
-        }
-    }
-</script>
 }

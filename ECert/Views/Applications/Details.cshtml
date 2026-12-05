@@ -464,7 +464,7 @@
                     @if (canCancel)
                     {
                         <form asp-action="Cancel" asp-route-id="@Model.ApplicationId" method="post"
-                              onsubmit="return confirm('تأكيد إلغاء الطلب؟ سيُحرر المقعد وتُلغى الفاتورة غير المدفوعة.');">
+                              data-csp-confirm="تأكيد إلغاء الطلب؟ سيُحرر المقعد وتُلغى الفاتورة غير المدفوعة.">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="returnUrl" value="@returnUrl" />
                             <label class="form-label small mb-1" for="cancelReason">سبب الإلغاء (اختياري)</label>

@@ -289,7 +289,7 @@ else
         <span class="small text-muted">سيتم استيراد <strong id="confirmCount">@preview.ValidRows</strong> شهادة.</span>
     </form>
 
-    <script type="application/json" id="legacyImportConfig">
+    <script nonce="@Context.Items["CspNonce"]" type="application/json" id="legacyImportConfig">
         @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
         {
             token = preview.Token,

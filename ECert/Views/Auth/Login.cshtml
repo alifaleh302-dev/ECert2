@@ -17,7 +17,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="~/icons/admin/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="~/icons/admin/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="~/icons/admin/icon-512.png" />
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         // Mark the installed-app (standalone) mode before first paint for safe-area chrome.
         (function () {
             try {
@@ -270,7 +270,7 @@
         </main>
     </div>
 
-    <script>
+    <script nonce="@Context.Items["CspNonce"]">
         (function () {
             var toggle = document.getElementById('passwordToggle');
             var input = document.getElementById('passwordInput');
