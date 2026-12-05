@@ -16,7 +16,9 @@
     <div class="a-card__body">
         <form asp-action="Edit" asp-route-id="@Model.StudentId" method="post">
             @Html.AntiForgeryToken()
-            <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
 
             <div class="a-field">
                 <label class="a-label a-label--required" for="fullName">الاسم الكامل</label>

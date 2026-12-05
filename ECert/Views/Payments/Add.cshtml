@@ -29,7 +29,9 @@
         <form asp-action="Add" method="post" id="paymentForm">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="InvoiceId" />
-            <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
 
             <div class="a-field">
                 <label asp-for="Amount" class="a-label a-label--required"></label>

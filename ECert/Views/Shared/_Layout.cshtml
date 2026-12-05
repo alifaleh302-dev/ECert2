@@ -71,6 +71,7 @@
     <meta name="twitter:description" content="@(ViewData["OgDescription"] ?? GetSetting("MetaDescription"))" />
     <meta name="twitter:image" content="@shareImage" />
     <title>@ViewData["Title"] - @siteName</title>
+    @await RenderSectionAsync("StructuredData", required: false)
     @{
         // On a certificate page the share card doubles as the tab icon, so the browser shows the
         // certificate thumbnail the same way a chat app would.
@@ -113,6 +114,7 @@
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body class="site-body">
+    <a href="#mainContent" class="visually-hidden-focusable position-absolute top-0 start-0 m-3 btn btn-primary btn-sm">تخطي إلى المحتوى</a>
     @{
         string currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
         string NavClass(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
@@ -164,7 +166,7 @@
         </div>
     </nav>
 
-    <main>
+    <main id="mainContent" tabindex="-1">
         <partial name="_Flash" />
         @if (ViewData["FullWidth"] as bool? == true)
         {

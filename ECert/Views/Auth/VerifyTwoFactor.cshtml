@@ -25,7 +25,9 @@
                 <p class="a-hint mb-3">أُرسل رمز مكوّن من ستة أرقام إلى حسابك في تليجرام. أدخله لإتمام الدخول.</p>
                 <form asp-action="VerifyTwoFactor" method="post">
                     @Html.AntiForgeryToken()
-                    <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+                    <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
                     <div class="a-field">
                         <label asp-for="Code" class="a-field__label a-label--required"></label>
                         <input asp-for="Code" class="form-control" inputmode="numeric" autocomplete="one-time-code"
