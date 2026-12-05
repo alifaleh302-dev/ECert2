@@ -66,20 +66,25 @@ public sealed class ExcelExport : IDisposable
         return this;
     }
 
-    public FileResult Build(string namePrefix, string? scope = null)
+    public (byte[] Content, string FileName) BuildFile(string namePrefix, string? scope = null)
     {
         Sheet.Columns().AdjustToContents();
 
-        var stream = new MemoryStream();
+        using var stream = new MemoryStream();
         _workbook.SaveAs(stream);
-        stream.Position = 0;
 
         var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         var fileName = scope is null
             ? $"{namePrefix}_{stamp}.xlsx"
             : $"{namePrefix}_{scope}_{stamp}.xlsx";
 
-        return new FileStreamResult(stream, ContentType) { FileDownloadName = fileName };
+        return (stream.ToArray(), fileName);
+    }
+
+    public FileResult Build(string namePrefix, string? scope = null)
+    {
+        var (content, fileName) = BuildFile(namePrefix, scope);
+        return new FileContentResult(content, ContentType) { FileDownloadName = fileName };
     }
 
     public void Dispose() => _workbook.Dispose();
