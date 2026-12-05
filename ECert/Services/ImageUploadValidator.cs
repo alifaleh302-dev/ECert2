@@ -26,18 +26,25 @@ public static class ImageUploadValidator
     /// </summary>
     public static async Task<(bool Ok, string? Error)> ValidateAsync(IFormFile file, CancellationToken cancellationToken = default)
     {
-        if (file.Length == 0)
+        await using var stream = file.OpenReadStream();
+        return await ValidateAsync(stream, file.FileName, file.Length, cancellationToken);
+    }
+
+    /// <summary>Request-independent overload used by services that receive a stream and file metadata.</summary>
+    public static async Task<(bool Ok, string? Error)> ValidateAsync(
+        Stream stream, string fileName, long length, CancellationToken cancellationToken = default)
+    {
+        if (length == 0)
             return (false, "الملف فارغ.");
 
-        if (file.Length > MaxBytes)
+        if (length > MaxBytes)
             return (false, $"حجم الصورة يجب ألا يتجاوز {MaxBytes / (1024 * 1024)} ميغابايت.");
 
-        var extension = Path.GetExtension(file.FileName);
+        var extension = Path.GetExtension(fileName);
         if (!SignaturesByExtension.TryGetValue(extension, out var signatures))
             return (false, $"صيغة الصورة غير مدعومة. الصيغ المتاحة: {string.Join(", ", AllowedExtensions)}");
 
         var header = new byte[8];
-        await using var stream = file.OpenReadStream();
         var read = await stream.ReadAsync(header, cancellationToken);
         if (read < 4 || !signatures.Any(signature => header.AsSpan(0, signature.Length).SequenceEqual(signature)))
             return (false, "محتوى الملف لا يطابق صيغة صورة صحيحة.");
