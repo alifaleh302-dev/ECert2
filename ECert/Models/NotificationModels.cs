@@ -38,11 +38,15 @@ public static class NotificationChannels
     public const string WhatsApp = "WhatsApp";
     public const string Email = "Email";
     public const string InApp = "InApp";
+    public const string Push = "Push";
 
     public static readonly IReadOnlyList<string> Values = new[] { Sms, WhatsApp, Email, InApp };
 
     /// <summary>Channels delivered outside the portal and therefore governed by preferences.</summary>
     public static readonly IReadOnlyList<string> External = new[] { Sms, WhatsApp, Email };
+
+    /// <summary>Channels a student can mute per notification type.</summary>
+    public static readonly IReadOnlyList<string> PreferenceChannels = new[] { Sms, WhatsApp, Email, Push };
 
     public static bool IsExternal(string? channel) =>
         External.Contains(channel ?? string.Empty, StringComparer.OrdinalIgnoreCase);
@@ -234,4 +238,7 @@ public class InAppNotification
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     public DateTime? ReadAt { get; set; }
+
+    /// <summary>Set once a push was attempted so a multi-channel event cannot notify twice.</summary>
+    public DateTime? PushSentAt { get; set; }
 }

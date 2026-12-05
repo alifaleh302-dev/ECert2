@@ -25,6 +25,15 @@ abstract class PortalRepository {
   Future<RegistrationForm> registrationForm(int courseId);
 
   Future<ApplicationReceipt> apply(RegistrationRequest request);
+
+  Future<void> registerPushDevice({
+    required String token,
+    required String platform,
+    String? deviceName,
+    String? appVersion,
+  });
+
+  Future<void> unregisterPushDevice(String token);
 }
 
 class HttpPortalRepository implements PortalRepository {
@@ -125,6 +134,34 @@ class HttpPortalRepository implements PortalRepository {
         body: request.toJson(),
         auth: true,
       ),
+    );
+  }
+
+  @override
+  Future<void> registerPushDevice({
+    required String token,
+    required String platform,
+    String? deviceName,
+    String? appVersion,
+  }) async {
+    await _api.postObject(
+      '/api/portal/push-devices',
+      body: {
+        'token': token,
+        'platform': platform,
+        'deviceName': deviceName,
+        'appVersion': appVersion,
+      },
+      auth: true,
+    );
+  }
+
+  @override
+  Future<void> unregisterPushDevice(String token) async {
+    await _api.deleteEmpty(
+      '/api/portal/push-devices',
+      body: {'token': token},
+      auth: true,
     );
   }
 }

@@ -127,6 +127,14 @@ class ApiClient {
     await _send('POST', path, body: body, auth: auth);
   }
 
+  Future<void> deleteEmpty(
+    String path, {
+    Object? body,
+    bool auth = false,
+  }) async {
+    await _send('DELETE', path, body: body, auth: auth);
+  }
+
   Map<String, dynamic> _requireObject(Object? payload) {
     if (payload == null) return <String, dynamic>{};
     if (payload is Map) return asMap(payload);

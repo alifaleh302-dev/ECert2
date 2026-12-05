@@ -283,7 +283,7 @@ dotnet test ECert.slnx
 
 - يجب أن يملك مستخدم الاختبار صلاحية إنشاء وحذف قواعد باسم `ecert_test_%`.
 - **لا تشغّل الاختبارات بالتوازي**: لا تُطلق أكثر من عملية `dotnet test` في وقت واحد، ولا تشغّل مجموعات قاعدة البيانات جنباً إلى جنب. الاختبارات تشارك خادم MySQL وتُنشئ قواعد متعددة؛ التوازي يسبب تداخلاً في الموارد وفشلاً غير حتمي.
-- شغّل المجموعة كاملة بعد أي تغيير في المخطط أو دورة الحياة أو الصلاحيات. آخر تشغيل موثق: **561 ناجحاً، 0 فاشل، 0 متجاوز**.
+- شغّل المجموعة كاملة بعد أي تغيير في المخطط أو دورة الحياة أو الصلاحيات. آخر تشغيل موثق: **564 ناجحاً، 0 فاشل، 0 متجاوز**.
 - استخدم المسار الكامل لـ`dotnet` إذا لم يكن في `PATH` (مثلاً `$HOME/.dotnet/dotnet`).
 
 ## 15. محاذير EF Core مع MySQL
@@ -422,7 +422,8 @@ dotnet test ECert.slnx
 - الكود في `mobile/`، الحد الأدنى Flutter 3.47 / Dart 3.13 (اختُبر على
   3.50 / 3.14)، واجهة عربية RTL وMaterial 3.
 - الحزم الأساسية: `flutter_riverpod` 3، `go_router`، `dio`،
-  `flutter_secure_storage`، `shared_preferences`، `cached_network_image`، `intl`.
+  `flutter_secure_storage`، `shared_preferences`، `cached_network_image`، `intl`،
+  `firebase_core`، `firebase_messaging`.
 - العقد الملزم: `docs/MOBILE-API.md`. لا تعدّل الـ backend لأجل التطبيق،
   وإذا لم يكن المسار منشوراً تظهر حالة «غير متاح بعد».
 - عنوان API افتراضي `http://10.0.2.2:5000` ويُغيَّر بـ
@@ -436,3 +437,32 @@ dotnet test ECert.slnx
   لا يوجد Android SDK في بيئة التطوير هذه، فلا تُدّعِ بناء APK.
 - نقاط الدخول: `lib/main.dart`, `lib/app.dart`, `lib/routing/app_router.dart`,
   `lib/core/api/api_client.dart`, و`lib/features/*`.
+
+## 23. الإشعارات الفورية (Push)
+
+- **التخزين:** `StudentPushDevices` يحفظ معرّف تثبيت Firebase (FID) لكل جهاز، فريداً
+  على مستوى التثبيت. عند تسجيل الجهاز لحساب آخر يُنقل السجل بدل تكراره. الحذف عند
+  تسجيل الخروج من التطبيق.
+- **الواجهة:** `POST/DELETE /api/portal/push-devices` (Bearer، بلا CSRF لأن Bearer ليس
+  بيانات اعتماد يرسلها المتصفح تلقائياً)، وسياسة `portal-push-devices` (30/دقيقة).
+- **الإرسال:** `NotificationService` يرسل Push مرة واحدة لكل صف Inbox عبر
+  `InAppNotification.PushSentAt`، ويحترم تفضيل قناة `Push` (النوع الأمني لا يُكتم).
+  `FirebasePushNotificationSender` يستخدم Firebase Admin و`Fids` ويدهس الرموز غير
+  الصالحة (`Unregistered`/`InvalidArgument`/`SenderIdMismatch`).
+- **التهيئة:** `Firebase:ServiceAccountJson` أو `FIREBASE_SERVICE_ACCOUNT_JSON`،
+  أو `Firebase:ServiceAccountJsonPath`/`FIREBASE_SERVICE_ACCOUNT_JSON_PATH`، و
+  `Firebase:ProjectId`/`FIREBASE_PROJECT_ID`. بدونها لا يُرسل Push ولا يتعطل Inbox.
+- **التطبيق:** `lib/core/push/push_notification_service.dart` يسجّل FID بعد الدخول
+  ويحذفه عند الخروج، ويعرض إشعارات المقدمة كـSnackBar ويفتح `data.url` عند النقر.
+  إعدادات Firebase تُمرّر بـ`--dart-define` (`FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+  `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`) ولا تُحفظ ملفات Firebase
+  في المستودع. أندرويد ينشئ قناة `ecert_default` في `MainActivity`، وiOS يفعّل
+  `remote-notification` و`aps-environment` عبر `Runner.entitlements`.
+- **الاختبارات:** `MobileApiTests` يغطي تسجيل الجهاز ونقله بين حسابين والحذف ورفض
+  المنصة غير المدعومة؛ `push_repository_test.dart` يغطي عقد POST/DELETE في Flutter.
+
+### المتبقي بعد الموجة 7
+
+- **تشغيل Push فعلياً:** يحتاج مفاتيح Firebase/APNs واختباراً على جهاز حقيقي؛
+  لا يوجد Android SDK في بيئة التطوير هذه.
+- **توسيع الكاش:** قياس نسبة الإصابة في الإنتاج قبل زيادة المدة أو إضافة صفحات أخرى.

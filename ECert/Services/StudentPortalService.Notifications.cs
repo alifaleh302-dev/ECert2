@@ -15,7 +15,8 @@ public partial class StudentPortalService
     private static readonly string[] PreferenceChannels =
     {
         NotificationChannels.WhatsApp,
-        NotificationChannels.Email
+        NotificationChannels.Email,
+        NotificationChannels.Push
     };
 
     private readonly Dictionary<int, List<PortalNotification>> _notificationsCache = new();

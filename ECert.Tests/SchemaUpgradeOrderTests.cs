@@ -39,6 +39,8 @@ ALTER TABLE `AuditLogs` DROP COLUMN `PreviousHash`;
 ALTER TABLE `AuditLogs` DROP COLUMN `RowHash`;
 ALTER TABLE `ExpenseCategories` DROP COLUMN `MaxAmount`;
 ALTER TABLE `Expenses` DROP COLUMN `SubmittedByUserId`;
+ALTER TABLE `InAppNotifications` DROP COLUMN `PushSentAt`;
+DROP TABLE `StudentPushDevices`;
 DROP TABLE `SecuritySettings`;
 DROP TABLE `CoursePartners`;
 DROP TABLE `UserCategories`;
@@ -54,6 +56,8 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.False(await bootstrap.ColumnExistsAsync("ExpenseCategories", "MaxAmount"));
             Assert.False(await bootstrap.ColumnExistsAsync("Expenses", "SubmittedByUserId"));
             Assert.False(await bootstrap.TableExistsAsync("ExpenseAttachments"));
+            Assert.False(await bootstrap.ColumnExistsAsync("InAppNotifications", "PushSentAt"));
+            Assert.False(await bootstrap.TableExistsAsync("StudentPushDevices"));
         }
         finally
         {
@@ -80,6 +84,8 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.True(await upgraded.ColumnExistsAsync("ExpenseCategories", "MaxAmount"));
             Assert.True(await upgraded.ColumnExistsAsync("Expenses", "SubmittedByUserId"));
             Assert.True(await upgraded.TableExistsAsync("ExpenseAttachments"));
+            Assert.True(await upgraded.ColumnExistsAsync("InAppNotifications", "PushSentAt"));
+            Assert.True(await upgraded.TableExistsAsync("StudentPushDevices"));
             Assert.True(await upgraded.TableExistsAsync("SecuritySettings"));
             Assert.True(await upgraded.TableExistsAsync("UserCategories"));
             Assert.True(await upgraded.TableExistsAsync("CustodyEntries"));

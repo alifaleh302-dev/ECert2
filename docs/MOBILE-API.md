@@ -142,6 +142,42 @@
 - `404` إذا كانت الدورة غير موجودة أو غير معلنة للتسجيل.
 - `409` إذا كان للطالب طلب/التحاق نشط في الدورة نفسها.
 
+### 1.5 إشعارات الجهاز (Firebase Cloud Messaging)
+
+يسجّل التطبيق معرّف تثبيت Firebase (Installation ID) بعد نجاح الدخول، ويحذفه عند
+تسجيل الخروج. الخادم يرسل إشعارات Firebase Cloud Messaging لكل الأجهزة النشطة
+للطالب، مرة واحدة لكل حدث حتى لو تعددت قنوات التسليم.
+
+`POST /api/portal/push-devices`
+
+```json
+{
+  "token": "firebase-installation-id",
+  "platform": "android",
+  "deviceName": "android",
+  "appVersion": "1.0.0"
+}
+```
+
+- يتطلب Bearer، والهوية من الجلسة لا من الجسم.
+- `platform` يقبل `android` أو `ios` فقط.
+- المعرّف فريد لكل تثبيت؛ إذا سجّل طالب آخر الجهاز نفسه يُنقل السجل إليه حتى
+  يتوقف الحساب السابق عن استقبال إشعارات ذلك الجهاز.
+- الاستجابة: `{ "success": true, "data": { "deviceId": 12 } }`.
+
+`DELETE /api/portal/push-devices`
+
+```json
+{ "token": "firebase-installation-id" }
+```
+
+- يحذف السجل الخاص بالطالب الحالي فقط، والطلب idempotent.
+
+إعدادات الخادم: `Firebase:ServiceAccountJson` أو
+`FIREBASE_SERVICE_ACCOUNT_JSON`، و`Firebase:ServiceAccountJsonPath` أو
+`FIREBASE_SERVICE_ACCOUNT_JSON_PATH`، و`Firebase:ProjectId` أو
+`FIREBASE_PROJECT_ID`. بدونها يبقى مسار الإشعارات الداخلية يعمل ولا يُرسل Push.
+
 ## 2. المحتوى العام
 
 كل المسارات التالية `AllowAnonymous` وتعيد غلاف `ApiResponse<T>` نفسه.

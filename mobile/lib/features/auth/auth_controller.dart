@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/providers.dart';
+import '../../core/push/push_notification_service.dart';
 import '../../core/storage/auth_tokens.dart';
 import '../../models/auth_models.dart';
 import '../../models/portal_models.dart';
@@ -66,10 +69,12 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {
       state = AuthState.authenticated(tokens);
     }
+    if (state.isAuthenticated) _syncPush();
   }
 
   void _handleSessionExpired() {
     if (state.status == AuthStatus.guest) return;
+    unawaited(ref.read(pushNotificationServiceProvider).detach());
     state = const AuthState.guest();
   }
 
@@ -128,12 +133,14 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> signOut() async {
+    await ref.read(pushNotificationServiceProvider).onSignedOut();
     await ref.read(authRepositoryProvider).logout();
     await ref.read(localCacheProvider).clear();
     state = const AuthState.guest();
   }
 
   Future<void> _signOutLocally() async {
+    await ref.read(pushNotificationServiceProvider).detach();
     await ref.read(apiClientProvider).clearTokens();
     state = const AuthState.guest();
   }
@@ -142,5 +149,10 @@ class AuthController extends Notifier<AuthState> {
     final tokens = result.tokens;
     if (tokens == null) return;
     state = AuthState.authenticated(tokens, result.profile);
+    _syncPush();
+  }
+
+  void _syncPush() {
+    unawaited(ref.read(pushNotificationServiceProvider).onAuthenticated());
   }
 }

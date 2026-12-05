@@ -3,6 +3,7 @@ using ECert.Models;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -244,6 +245,50 @@ public class NotificationCenterTests
 
         var offlineScript = await client.GetStringAsync("/js/portal-offline.js");
         Assert.Contains("يتطلب هذا الإجراء اتصالاً", offlineScript);
+    }
+
+    [Fact]
+    public async Task Push_is_claimed_once_even_when_the_same_event_uses_two_channels()
+    {
+        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب Push");
+        var entityId = Random.Shared.Next(1, int.MaxValue);
+        var push = new CapturingPushSender();
+
+        using var scope = Factory.Services.CreateScope();
+        var notifications = new NotificationService(
+            scope.ServiceProvider.GetRequiredService<ECert.Data.ECertDbContext>(),
+            scope.ServiceProvider.GetRequiredService<IWhatsAppQueue>(),
+            scope.ServiceProvider.GetRequiredService<WhatsAppSettingsService>(),
+            scope.ServiceProvider.GetRequiredService<IConfiguration>(),
+            scope.ServiceProvider.GetRequiredService<INotificationInboxService>(),
+            push);
+
+        await notifications.SendAsync("طالب Push", string.Empty, null,
+            NotificationTypes.PaymentReminder, "تذكير أول", NotificationChannels.WhatsApp,
+            entityType: "PushOnce", entityId: entityId, studentId: seed.StudentId);
+        await notifications.SendAsync("طالب Push", string.Empty, null,
+            NotificationTypes.PaymentReminder, "تذكير ثانٍ", NotificationChannels.Email,
+            entityType: "PushOnce", entityId: entityId, studentId: seed.StudentId);
+
+        Assert.Single(push.Calls);
+        var inbox = await Factory.WithDbAsync(db => db.InAppNotifications.AsNoTracking()
+            .SingleAsync(n => n.StudentId == seed.StudentId &&
+                              n.NotificationType == NotificationTypes.PaymentReminder &&
+                              n.RelatedEntityId == entityId));
+        Assert.NotNull(inbox.PushSentAt);
+    }
+
+    private sealed class CapturingPushSender : IPushNotificationSender
+    {
+        public List<int> Calls { get; } = new();
+        public bool IsConfigured => true;
+
+        public Task SendAsync(int studentId, string title, string body, string? url,
+            string notificationType, string priority, CancellationToken ct = default)
+        {
+            Calls.Add(studentId);
+            return Task.CompletedTask;
+        }
     }
 
     private async Task SendAsync(

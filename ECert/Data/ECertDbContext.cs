@@ -47,6 +47,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<InAppNotification> InAppNotifications => Set<InAppNotification>();
+    public DbSet<StudentPushDevice> StudentPushDevices => Set<StudentPushDevice>();
     public DbSet<AppNotification> Notifications => Set<AppNotification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PhoneCountry> PhoneCountries => Set<PhoneCountry>();
@@ -583,6 +584,19 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<InAppNotification>()
             .HasIndex(n => new { n.StudentId, n.ReadAt });
+
+        modelBuilder.Entity<StudentPushDevice>()
+            .HasOne<Student>()
+            .WithMany()
+            .HasForeignKey(d => d.StudentId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<StudentPushDevice>()
+            .HasIndex(d => d.Token)
+            .IsUnique();
+
+        modelBuilder.Entity<StudentPushDevice>()
+            .HasIndex(d => new { d.StudentId, d.IsActive });
 
         modelBuilder.Entity<NumberSequence>()
             .HasKey(s => new { s.Name, s.Year });

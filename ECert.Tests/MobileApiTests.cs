@@ -324,6 +324,95 @@ public class MobileApiTests
         Assert.False(string.IsNullOrWhiteSpace(data.GetProperty("verificationUrl").GetString()));
     }
 
+    [Fact]
+    public async Task Push_device_registration_is_scoped_to_the_bearer_student_and_moves_tokens()
+    {
+        var firstPhone = NewPhone();
+        var secondPhone = NewPhone();
+        var first = await Factory.SeedPortalStudentAsync(firstPhone);
+        var second = await Factory.SeedPortalStudentAsync(secondPhone);
+        var token = "fcm-" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+
+        var firstClient = NewMobileClient();
+        firstClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await LoginAccessTokenAsync(firstClient, firstPhone));
+        var register = await firstClient.PostAsJsonAsync("/api/portal/push-devices", new
+        {
+            token,
+            platform = "android",
+            deviceName = "Pixel test",
+            appVersion = "1.0.0"
+        });
+        Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+
+        var stored = await Factory.WithDbAsync(db => db.StudentPushDevices.AsNoTracking()
+            .SingleAsync(d => d.Token == token));
+        Assert.Equal(first.StudentId, stored.StudentId);
+        Assert.True(stored.IsActive);
+
+        var secondClient = NewMobileClient();
+        secondClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await LoginAccessTokenAsync(secondClient, secondPhone));
+        var moved = await secondClient.PostAsJsonAsync("/api/portal/push-devices", new
+        {
+            token,
+            platform = "ios",
+            deviceName = "iPhone test",
+            appVersion = "1.0.1"
+        });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+
+        var movedRow = await Factory.WithDbAsync(db => db.StudentPushDevices.AsNoTracking()
+            .SingleAsync(d => d.Token == token));
+        Assert.Equal(second.StudentId, movedRow.StudentId);
+        Assert.Equal("ios", movedRow.Platform);
+
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, "/api/portal/push-devices")
+        {
+            Content = JsonContent.Create(new { token })
+        };
+        var removed = await secondClient.SendAsync(delete);
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.False(await Factory.WithDbAsync(db => db.StudentPushDevices.AnyAsync(d => d.Token == token)));
+    }
+
+    [Fact]
+    public async Task Push_device_registration_requires_authentication_and_a_supported_platform()
+    {
+        var anonymous = NewMobileClient();
+        var unauthenticated = await anonymous.PostAsJsonAsync("/api/portal/push-devices", new
+        {
+            token = "fcm-" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+            platform = "android"
+        });
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+
+        var phone = NewPhone();
+        await Factory.SeedPortalStudentAsync(phone);
+        var client = NewMobileClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await LoginAccessTokenAsync(client, phone));
+
+        var badPlatform = await client.PostAsJsonAsync("/api/portal/push-devices", new
+        {
+            token = "fcm-" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+            platform = "windows"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badPlatform.StatusCode);
+    }
+
+    private async Task<string> LoginAccessTokenAsync(HttpClient client, string phone)
+    {
+        var login = await client.PostAsJsonAsync("/api/portal/auth/login", new
+        {
+            identifier = phone,
+            password = TestAppFactory.PortalPassword
+        });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var doc = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        return doc.RootElement.GetProperty("data").GetProperty("accessToken").GetString()!;
+    }
+
     private Task<(int CourseId, int BatchId)> CreateOpenCourseAsync() =>
         Factory.WithDbAsync(async db =>
         {

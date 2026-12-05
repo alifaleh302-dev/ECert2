@@ -185,6 +185,7 @@ else
                             <th scope="col">نوع الإشعار</th>
                             <th scope="col" class="text-center">واتساب</th>
                             <th scope="col" class="text-center">البريد</th>
+                            <th scope="col" class="text-center">التطبيق</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -202,7 +203,7 @@ else
                                         </span>
                                     }
                                 </th>
-                                @foreach (var channel in new[] { NotificationChannels.WhatsApp, NotificationChannels.Email })
+                                @foreach (var channel in new[] { NotificationChannels.WhatsApp, NotificationChannels.Email, NotificationChannels.Push })
                                 {
                                     var row = group.FirstOrDefault(p => p.Channel == channel);
                                     <td class="text-center">

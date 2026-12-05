@@ -137,7 +137,8 @@ public sealed class NotificationInboxService : INotificationInboxService
         {
             var type = (update.NotificationType ?? string.Empty).Trim();
             var channel = (update.Channel ?? string.Empty).Trim();
-            if (type.Length == 0 || !NotificationChannels.Values.Contains(channel, StringComparer.OrdinalIgnoreCase))
+            if (type.Length == 0 ||
+                !NotificationChannels.PreferenceChannels.Contains(channel, StringComparer.OrdinalIgnoreCase))
                 continue;
 
             var enabled = NotificationTypes.IsSecurityCritical(type) || update.IsEnabled;
@@ -227,6 +228,7 @@ public sealed class NotificationInboxService : INotificationInboxService
         NotificationChannels.WhatsApp => "واتساب",
         NotificationChannels.Email => "البريد الإلكتروني",
         NotificationChannels.InApp => "داخل البوابة",
+        NotificationChannels.Push => "إشعار التطبيق",
         _ => channel ?? "قناة أخرى"
     };
 

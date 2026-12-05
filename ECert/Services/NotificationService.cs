@@ -70,16 +70,18 @@ public class NotificationService
     private readonly WhatsAppSettingsService _whatsAppSettings;
     private readonly IConfiguration _configuration;
     private readonly INotificationInboxService _inbox;
+    private readonly IPushNotificationSender _push;
 
     public NotificationService(ECertDbContext db, IWhatsAppQueue queue,
         WhatsAppSettingsService whatsAppSettings, IConfiguration configuration,
-        INotificationInboxService inbox)
+        INotificationInboxService inbox, IPushNotificationSender push)
     {
         _db = db;
         _queue = queue;
         _whatsAppSettings = whatsAppSettings;
         _configuration = configuration;
         _inbox = inbox;
+        _push = push;
     }
 
     public async Task SendAsync(
@@ -117,7 +119,7 @@ public class NotificationService
                 ? NotificationTypes.Title(type)
                 : renderedSubject.Trim();
 
-            await _inbox.EnqueueAsync(new InAppNotificationRequest(
+            var inbox = await _inbox.EnqueueAsync(new InAppNotificationRequest(
                 student.StudentId,
                 type,
                 title,
@@ -127,6 +129,22 @@ public class NotificationService
                 BuildDedupeKey(type, entityType, entityId, inAppBody),
                 entityType,
                 entityId), ct);
+
+            // A single event can be sent through more than one channel; PushSentAt makes the
+            // push once-per-inbox-row rather than once-per-channel.
+            if (_push.IsConfigured && inbox.PushSentAt is null &&
+                await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct))
+            {
+                var claimed = await _db.InAppNotifications
+                    .Where(n => n.Id == inbox.Id && n.PushSentAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.PushSentAt, DateTime.Now), ct);
+                if (claimed == 1)
+                {
+                    await _push.SendAsync(
+                        student.StudentId, title, inAppBody, NotificationTypes.Url(type),
+                        type, NotificationTypes.Priority(type), ct);
+                }
+            }
 
             if (!await _inbox.IsChannelEnabledAsync(student.StudentId, type, channel, ct))
                 return;

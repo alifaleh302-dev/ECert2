@@ -239,6 +239,9 @@ builder.Services.AddScoped<ContentWorkflowService>();
 builder.Services.AddScoped<ContentCategoryService>();
 builder.Services.AddScoped<ContentTaxonomyService>();
 builder.Services.AddScoped<INotificationInboxService, NotificationInboxService>();
+builder.Services.Configure<FirebasePushOptions>(
+    builder.Configuration.GetSection(FirebasePushOptions.SectionName));
+builder.Services.AddScoped<IPushNotificationSender, FirebasePushNotificationSender>();
 builder.Services.AddScoped<ContentNotificationSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
@@ -451,6 +454,15 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("portal-push-devices", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

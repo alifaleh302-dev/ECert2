@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase project credentials (pass config via --dart-define instead)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
