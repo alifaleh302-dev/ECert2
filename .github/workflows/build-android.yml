@@ -1,0 +1,125 @@
+name: Build Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Public API base URL (for example https://api.example.com)'
+        required: true
+        type: string
+      artifact_type:
+        description: 'Build APK, AAB, or both'
+        required: true
+        default: apk
+        type: choice
+        options:
+          - apk
+          - aab
+          - both
+      flutter_version:
+        description: 'Flutter SDK version'
+        required: true
+        default: '3.50.2'
+        type: string
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          channel: stable
+          cache: true
+
+      - name: Flutter doctor
+        run: flutter doctor -v
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: mobile
+        run: flutter analyze
+
+      - name: Test
+        working-directory: mobile
+        run: flutter test
+
+      - name: Build APK
+        if: ${{ inputs.artifact_type == 'apk' || inputs.artifact_type == 'both' }}
+        working-directory: mobile
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          set -euo pipefail
+          args=(--dart-define=API_BASE_URL="$API_BASE_URL")
+          if [ -n "${FIREBASE_API_KEY:-}" ]; then args+=(--dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"); fi
+          if [ -n "${FIREBASE_APP_ID:-}" ]; then args+=(--dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID"); fi
+          if [ -n "${FIREBASE_MESSAGING_SENDER_ID:-}" ]; then args+=(--dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"); fi
+          if [ -n "${FIREBASE_PROJECT_ID:-}" ]; then args+=(--dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID"); fi
+          if [ -n "${FIREBASE_STORAGE_BUCKET:-}" ]; then args+=(--dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET"); fi
+          flutter build apk --release "${args[@]}"
+
+      - name: Upload APK
+        if: ${{ inputs.artifact_type == 'apk' || inputs.artifact_type == 'both' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ecert-apk-${{ github.run_number }}
+          path: mobile/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build AAB
+        if: ${{ inputs.artifact_type == 'aab' || inputs.artifact_type == 'both' }}
+        working-directory: mobile
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          set -euo pipefail
+          args=(--dart-define=API_BASE_URL="$API_BASE_URL")
+          if [ -n "${FIREBASE_API_KEY:-}" ]; then args+=(--dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"); fi
+          if [ -n "${FIREBASE_APP_ID:-}" ]; then args+=(--dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID"); fi
+          if [ -n "${FIREBASE_MESSAGING_SENDER_ID:-}" ]; then args+=(--dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"); fi
+          if [ -n "${FIREBASE_PROJECT_ID:-}" ]; then args+=(--dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID"); fi
+          if [ -n "${FIREBASE_STORAGE_BUCKET:-}" ]; then args+=(--dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET"); fi
+          flutter build appbundle --release "${args[@]}"
+
+      - name: Upload AAB
+        if: ${{ inputs.artifact_type == 'aab' || inputs.artifact_type == 'both' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ecert-aab-${{ github.run_number }}
+          path: mobile/build/app/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 14
