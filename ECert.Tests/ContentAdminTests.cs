@@ -119,7 +119,8 @@ public class ContentAdminTests
         Assert.Contains($"/Posts/Details/{slug}", indexHtml);
         Assert.Contains(title, indexHtml);
         var details = await anonymous.GetAsync($"/Posts/Details/{slug}");
-        Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+        Assert.True(details.StatusCode == HttpStatusCode.OK,
+            $"Details returned {(int)details.StatusCode}; body: {await details.Content.ReadAsStringAsync()}");
         Assert.Contains(title, System.Net.WebUtility.HtmlDecode(await details.Content.ReadAsStringAsync()));
     }
 
