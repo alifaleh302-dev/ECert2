@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using ECert.Data;
 using ECert.Models;
 using ECert.Models.ViewModels;
@@ -26,10 +25,10 @@ public class CertificatesController : Controller
     private readonly IConfiguration _configuration;
     private readonly TurnstileService _turnstile;
     private readonly CertificateRenderService _renderService;
-    private readonly CertificatePdfService _pdfService;
     private readonly CertificateExportSettingsService _exportSettings;
     private readonly CertificateQrService _qrService;
-    private readonly CertificateEligibilityService _eligibility;
+    private readonly CertificateQueryService _queryService;
+    private readonly CertificateExportService _exportService;
     private readonly WhatsAppSettingsService _whatsApp;
     private readonly ILogger<CertificatesController> _logger;
 
@@ -42,10 +41,10 @@ public class CertificatesController : Controller
         IConfiguration configuration,
         TurnstileService turnstile,
         CertificateRenderService renderService,
-        CertificatePdfService pdfService,
         CertificateExportSettingsService exportSettings,
         CertificateQrService qrService,
-        CertificateEligibilityService eligibility,
+        CertificateQueryService queryService,
+        CertificateExportService exportService,
         WhatsAppSettingsService whatsApp,
         ILogger<CertificatesController> logger)
     {
@@ -57,10 +56,10 @@ public class CertificatesController : Controller
         _configuration = configuration;
         _turnstile = turnstile;
         _renderService = renderService;
-        _pdfService = pdfService;
         _exportSettings = exportSettings;
         _qrService = qrService;
-        _eligibility = eligibility;
+        _queryService = queryService;
+        _exportService = exportService;
         _whatsApp = whatsApp;
         _logger = logger;
     }
@@ -72,43 +71,9 @@ public class CertificatesController : Controller
     {
         if (!User.HasAnyPermission(AdminPermissions.IssueCertificates, AdminPermissions.ViewCertificates)) return Forbid();
 
-        var query = _db.Certificates
-            .InScope(User)
-            .Include(c => c.Registration)
-            .ThenInclude(r => r!.Course)
-            .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var trimmedSearch = search.Trim();
-            query = query.Where(c =>
-                c.TraineeName.Contains(trimmedSearch) ||
-                (c.CourseNameEnglish != null && c.CourseNameEnglish.Contains(trimmedSearch)) ||
-                (c.CourseNameArabic != null && c.CourseNameArabic.Contains(trimmedSearch)) ||
-                c.CourseName.Contains(trimmedSearch) ||
-                c.CertificateNumber.Contains(trimmedSearch) ||
-                c.PublicId.Contains(trimmedSearch));
-        }
-
-        if (courseId.HasValue)
-            query = query.Where(c => c.Registration != null && c.Registration.CourseId == courseId.Value);
-
-        if (issueFrom.HasValue)
-        {
-            var start = issueFrom.Value.Date;
-            query = query.Where(c => c.IssueDate >= start);
-        }
-
-        if (issueTo.HasValue)
-        {
-            var end = issueTo.Value.Date.AddDays(1);
-            query = query.Where(c => c.IssueDate < end);
-        }
-
-        var certificates = await query
-            .OrderByDescending(c => c.IssueDate)
-            .ThenByDescending(c => c.CertificateId)
-            .ToListAsync();
+        var read = await _queryService.GetIndexAsync(
+            new CertificateIndexFilter(search, courseId, issueFrom, issueTo),
+            User.AllowedCourseIds());
 
         var model = new CertificateIndexPageViewModel
         {
@@ -116,10 +81,10 @@ public class CertificatesController : Controller
             CourseId = courseId,
             IssueFrom = issueFrom,
             IssueTo = issueTo,
-            Courses = await _db.Courses.InScope(User).OrderBy(c => c.CourseNameArabic).ToListAsync(),
-            Certificates = certificates,
+            Courses = read.Courses,
+            Certificates = read.Certificates,
             CanManage = HasPermission(AdminPermissions.IssueCertificates),
-            VerificationUrls = certificates.ToDictionary(
+            VerificationUrls = read.Certificates.ToDictionary(
                 c => c.CertificateId,
                 c => BuildVerificationUrl(c))
         };
@@ -132,42 +97,18 @@ public class CertificatesController : Controller
     {
         if (!HasPermission("issue-certificates")) return Forbid();
 
-        var query = _db.Registrations
-            .InScope(User)
-            .Include(r => r.Course)
-            .Include(r => r.Invoice).ThenInclude(i => i!.Items)
-            .Where(r => (r.Status == EnrollmentStatuses.Accepted || r.Status == EnrollmentStatuses.Completed) && !r.CertificateIssued && r.Course != null && r.Course.Status == "Completed")
-            .AsQueryable();
-
-        if (courseId.HasValue)
-            query = query.Where(r => r.CourseId == courseId.Value);
-
-        if (registrationFrom.HasValue)
-        {
-            var start = registrationFrom.Value.Date;
-            query = query.Where(r => r.RegistrationDate >= start);
-        }
-
-        if (registrationTo.HasValue)
-        {
-            var end = registrationTo.Value.Date.AddDays(1);
-            query = query.Where(r => r.RegistrationDate < end);
-        }
+        var read = await _queryService.GetIssueAsync(
+            new CertificateIssueFilter(courseId, registrationFrom, registrationTo),
+            User.AllowedCourseIds());
 
         var model = new CertificateIssuePageViewModel
         {
             CourseId = courseId,
             RegistrationFrom = registrationFrom,
             RegistrationTo = registrationTo,
-            Courses = await _db.Courses.InScope(User).Where(c => c.Status == "Completed").OrderBy(c => c.CourseNameArabic).ToListAsync(),
-            EligibleRegistrations = await query.OrderByDescending(r => r.RegistrationDate).ThenBy(r => r.FullName).ToListAsync()
+            Courses = read.Courses,
+            EligibleRegistrations = read.EligibleRegistrations
         };
-
-        var certificateFeeCourses = await _eligibility.CourseIdsWithCertificateFeeAsync(
-            model.EligibleRegistrations.Select(r => r.CourseId).Distinct().ToList());
-        model.EligibleRegistrations = model.EligibleRegistrations
-            .Where(r => _eligibility.Evaluate(r, certificateFeeCourses.Contains(r.CourseId)).Eligible)
-            .ToList();
 
         return View(model);
     }
@@ -206,21 +147,9 @@ public class CertificatesController : Controller
             return RedirectToAction(nameof(Issue));
         }
 
-        var registrations = await _db.Registrations
-            .InScope(User)
-            .Include(r => r.Course)
-            .Include(r => r.Invoice).ThenInclude(i => i!.Items)
-            .Where(r => idList.Contains(r.RegistrationId) && (r.Status == EnrollmentStatuses.Accepted || r.Status == EnrollmentStatuses.Completed) && !r.CertificateIssued && r.Course != null && r.Course.Status == "Completed")
-            .OrderBy(r => r.RegistrationId)
-            .ToListAsync();
-
-        var certificateFeeCourses = await _eligibility.CourseIdsWithCertificateFeeAsync(
-            registrations.Select(r => r.CourseId).Distinct().ToList());
-        var blockedCount = registrations.Count(r =>
-            !_eligibility.Evaluate(r, certificateFeeCourses.Contains(r.CourseId)).Eligible);
-        registrations = registrations
-            .Where(r => _eligibility.Evaluate(r, certificateFeeCourses.Contains(r.CourseId)).Eligible)
-            .ToList();
+        var registrations = await _queryService.GetIssueCandidatesAsync(idList, User.AllowedCourseIds());
+        var (eligible, blockedCount) = await _queryService.EvaluateEligibilityAsync(registrations);
+        registrations = eligible;
 
         if (!registrations.Any())
         {
@@ -295,21 +224,15 @@ public class CertificatesController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var certificates = await _db.Certificates
-            .InScope(User)
-            .Include(c => c.Registration)
-            .ThenInclude(r => r!.Course)
-            .Where(c => idList.Contains(c.CertificateId))
-            .OrderByDescending(c => c.IssueDate)
-            .ToListAsync();
-
-        if (!certificates.Any())
+        var file = await _exportService.ExportSelectedAsync(
+            idList, User.AllowedCourseIds(), BuildVerificationUrl);
+        if (file == null)
         {
             TempData["Error"] = "لم يتم العثور على شهادات مطابقة للتصدير.";
             return RedirectToAction(nameof(Index));
         }
 
-        return BuildExcelExport(certificates, "selected");
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     [HttpGet]
@@ -317,51 +240,17 @@ public class CertificatesController : Controller
     {
         if (!User.HasAnyPermission(AdminPermissions.IssueCertificates, AdminPermissions.ViewCertificates)) return Forbid();
 
-        var query = _db.Certificates
-            .InScope(User)
-            .Include(c => c.Registration)
-            .ThenInclude(r => r!.Course)
-            .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var trimmedSearch = search.Trim();
-            query = query.Where(c =>
-                c.TraineeName.Contains(trimmedSearch) ||
-                (c.CourseNameEnglish != null && c.CourseNameEnglish.Contains(trimmedSearch)) ||
-                (c.CourseNameArabic != null && c.CourseNameArabic.Contains(trimmedSearch)) ||
-                c.CourseName.Contains(trimmedSearch) ||
-                c.CertificateNumber.Contains(trimmedSearch) ||
-                c.PublicId.Contains(trimmedSearch));
-        }
-
-        if (courseId.HasValue)
-            query = query.Where(c => c.Registration != null && c.Registration.CourseId == courseId.Value);
-
-        if (issueFrom.HasValue)
-        {
-            var start = issueFrom.Value.Date;
-            query = query.Where(c => c.IssueDate >= start);
-        }
-
-        if (issueTo.HasValue)
-        {
-            var end = issueTo.Value.Date.AddDays(1);
-            query = query.Where(c => c.IssueDate < end);
-        }
-
-        var certificates = await query
-            .OrderByDescending(c => c.IssueDate)
-            .ThenByDescending(c => c.CertificateId)
-            .ToListAsync();
-
-        if (!certificates.Any())
+        var file = await _exportService.ExportFilteredAsync(
+            new CertificateIndexFilter(search, courseId, issueFrom, issueTo),
+            User.AllowedCourseIds(),
+            BuildVerificationUrl);
+        if (file == null)
         {
             TempData["Error"] = "لا توجد شهادات مطابقة للفلاتر الحالية للتصدير.";
             return RedirectToAction(nameof(Index), new { search, courseId, issueFrom, issueTo });
         }
 
-        return BuildExcelExport(certificates, "filtered");
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     /// <summary>
@@ -389,14 +278,15 @@ public class CertificatesController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var certificates = await LoadForExportAsync(ids);
-        if (certificates.Count == 0)
+        var file = await _exportService.ExportSelectedPdfAsync(
+            ids, settings, User.AllowedCourseIds(), User.Identity?.Name ?? "Public", BuildVerificationUrl);
+        if (file == null)
         {
             TempData["Error"] = "لم يتم العثور على شهادات مطابقة للتصدير.";
             return RedirectToAction(nameof(Index));
         }
 
-        return await BuildPdfExportAsync(certificates, settings, "selected");
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     /// <summary>
@@ -409,22 +299,20 @@ public class CertificatesController : Controller
         if (!User.HasAnyPermission(AdminPermissions.IssueCertificates, AdminPermissions.ViewCertificates)) return Forbid();
 
         var settings = await _exportSettings.GetAsync();
-        var query = ApplyCertificateFilters(
-            _db.Certificates.InScope(User).AsQueryable(), search, courseId, issueFrom, issueTo);
+        var file = await _exportService.ExportFilteredPdfAsync(
+            new CertificateIndexFilter(search, courseId, issueFrom, issueTo),
+            settings,
+            User.AllowedCourseIds(),
+            User.Identity?.Name ?? "Public",
+            BuildVerificationUrl);
 
-        var certificates = await query
-            .OrderByDescending(c => c.IssueDate)
-            .ThenByDescending(c => c.CertificateId)
-            .Take(settings.MaxCertificatesPerExport)
-            .ToListAsync();
-
-        if (certificates.Count == 0)
+        if (file == null)
         {
             TempData["Error"] = "لا توجد شهادات مطابقة للفلاتر الحالية للتصدير.";
             return RedirectToAction(nameof(Index), new { search, courseId, issueFrom, issueTo });
         }
 
-        return await BuildPdfExportAsync(certificates, settings, "filtered");
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     /// <summary>
@@ -456,72 +344,14 @@ public class CertificatesController : Controller
 
         if (certificate == null) return NotFound();
 
-        return await BuildPdfExportAsync(new List<Certificate> { certificate }, settings, "public", download: true);
-    }
-
-    private async Task<List<Certificate>> LoadForExportAsync(List<int> ids)
-        => await _db.Certificates
-            .InScope(User)
-            .Include(c => c.Registration)
-            .ThenInclude(r => r!.Course)
-            .ThenInclude(course => course!.Partners)
-            .Where(c => ids.Contains(c.CertificateId))
-            .OrderByDescending(c => c.IssueDate)
-            .ThenByDescending(c => c.CertificateId)
-            .ToListAsync();
-
-    private static IQueryable<Certificate> ApplyCertificateFilters(
-        IQueryable<Certificate> query, string? search, int? courseId, DateTime? issueFrom, DateTime? issueTo)
-    {
-        query = query.Include(c => c.Registration).ThenInclude(r => r!.Course).ThenInclude(course => course!.Partners);
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var trimmedSearch = search.Trim();
-            query = query.Where(c =>
-                c.TraineeName.Contains(trimmedSearch) ||
-                (c.CourseNameEnglish != null && c.CourseNameEnglish.Contains(trimmedSearch)) ||
-                (c.CourseNameArabic != null && c.CourseNameArabic.Contains(trimmedSearch)) ||
-                c.CourseName.Contains(trimmedSearch) ||
-                c.CertificateNumber.Contains(trimmedSearch) ||
-                c.PublicId.Contains(trimmedSearch));
-        }
-
-        if (courseId.HasValue)
-            query = query.Where(c => c.Registration != null && c.Registration.CourseId == courseId.Value);
-
-        if (issueFrom.HasValue)
-        {
-            var start = issueFrom.Value.Date;
-            query = query.Where(c => c.IssueDate >= start);
-        }
-
-        if (issueTo.HasValue)
-        {
-            var end = issueTo.Value.Date.AddDays(1);
-            query = query.Where(c => c.IssueDate < end);
-        }
-
-        return query;
-    }
-
-    private async Task<IActionResult> BuildPdfExportAsync(
-        List<Certificate> certificates, CertificateExportSettings settings, string scope, bool download = false)
-    {
-        var bytes = await _pdfService.BuildAsync(certificates, BuildVerificationUrl, settings);
-
-        var prefix = string.IsNullOrWhiteSpace(settings.FileNamePrefix) ? "certificates" : settings.FileNamePrefix!.Trim();
-        var fileName = $"{prefix}-{scope}-{DateTime.Now:yyyyMMdd-HHmm}.pdf";
-
-        await _audit.LogAsync(
+        var file = await _exportService.ExportPdfAsync(
+            new List<Certificate> { certificate },
+            settings,
+            "public",
             User.Identity?.Name ?? "Public",
-            "Export",
-            "Certificates",
-            null,
-            null,
-            $"PDF export ({scope}): {certificates.Count} certificate(s)");
+            BuildVerificationUrl);
 
-        return File(bytes, "application/pdf", fileName);
+        return File(file.Content, file.ContentType, file.FileName);
     }
 
     [AllowAnonymous]
@@ -578,31 +408,6 @@ public class CertificatesController : Controller
             .FirstOrDefaultAsync(c => c.PublicId == normalizedPublicId);
 
         return await BuildVerifyResultAsync(certificate, normalizedPublicId);
-    }
-
-    private FileResult BuildExcelExport(List<Certificate> certificates, string scope)
-    {
-        using var export = new ExcelExport("الشهادات",
-            "رقم الشهادة", "اسم الطالب (العربية)", "اسم الطالب (English)", "الدورة (English)",
-            "الدورة (العربية)", "تاريخ الإصدار", "الحالة", "المصدر", "المعرف العام", "رمز التحقق", "رابط QR");
-
-        foreach (var certificate in certificates)
-        {
-            export.WriteRow(
-                certificate.CertificateNumber,
-                certificate.TraineeNameArabic ?? certificate.TraineeName,
-                certificate.TraineeNameEnglish ?? certificate.TraineeName,
-                certificate.CourseNameEnglish,
-                certificate.CourseNameArabic,
-                certificate.IssueDate.ToString("yyyy-MM-dd"),
-                ExcelLabels.CertificateStatus(certificate.Status),
-                string.Equals(certificate.Source, "Legacy", StringComparison.OrdinalIgnoreCase) ? "قديمة (مستوردة)" : "نظام",
-                certificate.PublicId,
-                certificate.VerificationCode,
-                BuildVerificationUrl(certificate));
-        }
-
-        return export.Build("certificates", scope);
     }
 
     private async Task<IActionResult> BuildVerifyResultAsync(Certificate? certificate, string? searchCode)
