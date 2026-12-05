@@ -6,11 +6,10 @@ namespace ECert.Tests;
 
 /// <summary>
 /// Guards the startup schema-upgrade path. A database created by an older release lacks columns the
-/// current EF model maps, and <c>EnsureCreated</c> never alters an existing database, so every
-/// migration that loads an entity must run after the migration that creates its columns. When the
-/// order is wrong the host throws at startup ("Unknown column ... in 'field list'") and the
-/// deployment crash-loops. The rest of the suite only boots a fresh database, where
-/// <c>EnsureCreated</c> builds the whole schema at once, so this path is otherwise untested.
+/// current EF model maps, so every migration that loads an entity must run after the migration that
+/// creates its columns. When the order is wrong the host throws at startup ("Unknown column ... in
+/// 'field list'") and the deployment crash-loops. The rest of the suite boots a fresh database,
+/// which is now created by the EF Core baseline migration, so this path is otherwise untested.
 /// </summary>
 public class SchemaUpgradeOrderTests
 {
@@ -46,7 +45,8 @@ DROP TABLE `UserCategories`;
 DROP TABLE `CustodyEntries`;
 DROP TABLE `CustodyHandovers`;
 DROP TABLE `FinancialAuditEntries`;
-DROP TABLE `ExpenseAttachments`;");
+DROP TABLE `ExpenseAttachments`;
+DROP TABLE `__EFMigrationsHistory`;");
 
             Assert.False(await bootstrap.ColumnExistsAsync("Courses", "PartnerName"));
             Assert.False(await bootstrap.TableExistsAsync("UserCategories"));
@@ -85,6 +85,9 @@ DROP TABLE `ExpenseAttachments`;");
             Assert.True(await upgraded.TableExistsAsync("CustodyEntries"));
             Assert.True(await upgraded.TableExistsAsync("CustodyHandovers"));
             Assert.True(await upgraded.TableExistsAsync("FinancialAuditEntries"));
+            Assert.True(await upgraded.TableExistsAsync("__EFMigrationsHistory"));
+            Assert.True(Convert.ToInt64(await upgraded.ScalarAsync(
+                "SELECT COUNT(*) FROM `__EFMigrationsHistory`")) > 0);
         }
         finally
         {

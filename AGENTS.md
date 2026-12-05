@@ -35,7 +35,7 @@ dotnet test ECert.slnx
 - مشروع الاختبارات: `ECert.Tests/ECert.Tests.csproj`.
 - ملف الحل: `ECert.slnx`.
 - صحّة التطبيق: `GET /health`.
-- لا تستخدم `dotnet ef migrations` أو `dotnet ef database update`؛ المشروع لا يعتمد EF Migrations التقليدية.
+- استخدم EF Core Migrations لتغييرات النموذج. لا تعدّل migration مطبّقاً؛ أضف migration جديداً.
 
 ### متغيرات البيئة (أسماء فقط — لا تضع قيماً أو أسراراً هنا)
 
@@ -86,19 +86,28 @@ ECert.Tests/                   # اختبارات تكامل حقيقية عبر
 
 `Program.cs` هو نقطة الحقيقة لترتيب بدء التشغيل:
 
-1. `EnsureCreated()` لإنشاء المخطط فقط إذا كانت القاعدة فارغة (مع إعادة محاولة).
-2. إنشاء جدول `DataProtectionKeys`.
-3. تشغيل خدمات `*SchemaMigrationService` بترتيب صارم.
+1. `Database.MigrateAsync()` لقاعدة فارغة، فيطبّق `Data/Migrations/InitialCreate`.
+2. للقواعد القديمة التي لا تملك `__EFMigrationsHistory`: تُشغّل خدمات `*SchemaMigrationService` ثم تُسجّل خط الأساس `InitialCreate` وتطبّق أي migrations لاحقة.
+3. إنشاء/التأكد من جدول `DataProtectionKeys`.
 4. `DbSeeder.Seed` ثم `DbSeeder.SeedHomepageCms`.
 5. فهارس ما بعد البذر: `InvoiceNumberIndexSchemaMigrationService` و`PerformanceIndexSchemaMigrationService`.
 
 قواعد إلزامية عند إضافة عمود أو جدول:
 
-- أضف خدمة ترقية idempotent جديدة (SQL آمن التكرار) ولا تعتمد على `EnsureCreated` لتعديل قاعدة قائمة.
-- شغّل خدمة إنشاء الأعمدة **قبل** أي خدمة أو استعلام يحمّل الكيان الذي يقرأ كل أعمدته. EF يختار كل الأعمدة، وخطأ الترتيب يظهر كـ `Unknown column ... in 'field list'`.
-- أضف الخدمة إلى DI في `Program.cs` واستدعها في الموضع الصحيح قبل `DbSeeder`.
+- لأي تغيير في `ECertDbContext` أو الكيانات: أضف EF Core migration جديدة ولا تعدّل `InitialCreate` المطبّقة.
+- خدمات `*SchemaMigrationService` باقية فقط للقواعد التي سبقت خط الأساس وللـbackfills؛ لا تستخدمها بدل migration لكيانات جديدة.
+- شغّل migration إنشاء الأعمدة **قبل** أي استعلام يحمّل الكيان الذي يقرأ كل أعمدته. EF يختار كل الأعمدة، وخطأ الترتيب يظهر كـ `Unknown column ... in 'field list'`.
 - الفهارس الفريدة تُضاف بعد البذر وبعد تنظيف/تضييق الأعمدة النصية.
 - `SchemaUpgradeOrderTests` يحرس هذا الترتيب؛ لا تكسره.
+
+### التخزين المؤقت للصفحات العامة
+
+- `OutputCache` مسموح فقط لصفحات عامة بلا تخصيص: الرئيسية، قوائم الدورات/المحتوى، وتفاصيلها.
+- الصفحات المخزّنة يجب ألا تحتوي سكربتات inline بغير nonce؛ استخدم ملفات JS خارجية.
+  سياسة `public-page` تستثني أي طلب يحمل كوكي طالب/إدارة/TempData.
+- أضف وسماً (`public-home`, `public-courses`, `public-posts`) لكل صفحة، ولا تعتمد على مدة الانتهاء وحدها.
+- `PublicCacheInvalidationInterceptor` يبطل الوسوم بعد أي كتابة EF ناجحة. أي كيان جديد يؤثر في صفحة عامة يجب إضافته إلى `ResolveTags`.
+- لا تخزّن صفحات البوابة أو الإدارة أو أي استجابة تعتمد على جلسة المستخدم.
 
 ## 5. دورة حياة الدفعة (Batch)
 
@@ -274,7 +283,7 @@ dotnet test ECert.slnx
 
 - يجب أن يملك مستخدم الاختبار صلاحية إنشاء وحذف قواعد باسم `ecert_test_%`.
 - **لا تشغّل الاختبارات بالتوازي**: لا تُطلق أكثر من عملية `dotnet test` في وقت واحد، ولا تشغّل مجموعات قاعدة البيانات جنباً إلى جنب. الاختبارات تشارك خادم MySQL وتُنشئ قواعد متعددة؛ التوازي يسبب تداخلاً في الموارد وفشلاً غير حتمي.
-- شغّل المجموعة كاملة بعد أي تغيير في المخطط أو دورة الحياة أو الصلاحيات. آخر تشغيل موثق: **405 ناجحاً، 0 فاشل، 0 متجاوز**.
+- شغّل المجموعة كاملة بعد أي تغيير في المخطط أو دورة الحياة أو الصلاحيات. آخر تشغيل موثق: **560 ناجحاً، 0 فاشل، 0 متجاوز**.
 - استخدم المسار الكامل لـ`dotnet` إذا لم يكن في `PATH` (مثلاً `$HOME/.dotnet/dotnet`).
 
 ## 15. محاذير EF Core مع MySQL
@@ -282,7 +291,7 @@ dotnet test ECert.slnx
 - استخدم `List<int>` مع `Contains` في استعلامات EF؛ بعض overloads الخاصة بالمصفوفات في .NET 10 لا تُترجم إلى SQL.
 - EF يختار كل الأعمدة المُعرَّفة في النموذج؛ أي عمود ناقص في قاعدة قديمة يُسقط الاستعلام. رتّب الترقيات كما في القسم 4.
 - استخدم `DATETIME(6)` و`utf8mb4` كما في خدمات الترقية الحالية.
-- لا تفترض أن `EnsureCreated` يعدّل مخططاً قائماً؛ هو ينشئ قاعدة فارغة فقط.
+- لا تفترض أن migration معدّلة يدوياً ستُطبّق على قاعدة قائمة؛ استخدم migration جديدة أو backfill idempotent.
 - احذر من `DateTime.Now` في المقارنات الحساسة للتوقيت؛ الاختبارات تستخدم نوافذ زمنية (`InRange`) لتجنب الهشاشة.
 - عند إضافة علاقة، حدّد `DeleteBehavior` صراحةً وتأكد من عدم كسر حذف الدورة/الدفعة.
 - لا تضف `HasQueryFilter` عاماً على `Student` أو `Registration` دون مراجعة كل الاستعلامات والاختبارات.
@@ -292,12 +301,13 @@ dotnet test ECert.slnx
 
 | الملف | لماذا يهم |
 |------|-----------|
-| `ECert/Program.cs` | DI، المصادقة، Rate Limiting، ترتيب إقلاع المخطط |
+| `ECert/Program.cs` | DI، المصادقة، Rate Limiting، ترتيب إقلاع المخطط، OutputCache |
 | `ECert/Models/EnrollmentWorkflow.cs` | ثوابت الحالات والانتقالات |
 | `ECert/Services/EnrollmentWorkflowService.cs` | دورة القبول والمقاعد وقائمة الانتظار |
 | `ECert/Services/BatchCapacityService.cs` | المصدر الوحيد لحساب السعة |
 | `ECert/Services/StudentDirectoryService.cs` | هوية الطالب الواحدة ومطابقة الهاتف |
 | `ECert/Services/StudentMergeService.cs` | الدمج وقيود التعارض |
+| `ECert/Data/Migrations/` | خط أساس EF Core وسجل المخطط |
 | `ECert/Services/StudentOtpService.cs` | إصدار/التحقق من OTP وأغراضه |
 | `ECert/Services/StudentAuthService.cs` | كلمة المرور، رموز الإعداد، refresh tokens |
 | `ECert/Services/StudentAuth.cs` | مخطط كوكي بوابة الطالب وبصمة كلمة المرور |

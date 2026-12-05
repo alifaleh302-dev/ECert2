@@ -5,12 +5,12 @@
 التطبيق يستخدم MySQL/MariaDB عبر `MySqlConnection` (أو `DATABASE_URL`) ولا يعتمد على ملفات قاعدة بيانات داخل الحاوية.
 عند توجيه متغير الاتصال إلى قاعدة فارغة، يقوم التطبيق عند بدء التشغيل بـ:
 
-1. `EnsureCreated()` لإنشاء جداول نموذج Entity Framework لأول مرة.
-2. إنشاء جدول `DataProtectionKeys`.
-3. تشغيل ترقيات مخطط idempotent القديمة والجديدة (`*SchemaMigrationService`) لإضافة الأعمدة والجداول الناقصة.
+1. `Database.MigrateAsync()` لإنشاء جداول نموذج Entity Framework لأول مرة عبر `Data/Migrations`.
+2. للقواعد القديمة: ترقيات idempotent (`*SchemaMigrationService`) ثم تسجيل خط الأساس `InitialCreate`.
+3. إنشاء/التأكد من جدول `DataProtectionKeys`.
 4. تشغيل البيانات الأساسية دون الكتابة فوق البيانات الموجودة.
 
-لا توجد ملفات EF Core migrations تقليدية في المستودع؛ هذه آلية bootstrap/ترقية SQL مخصصة. لذلك يجب الاحتفاظ بنسخة احتياطية قبل أي تبديل أو ترقية.
+ملفات EF Core migrations موجودة في `ECert/Data/Migrations`. يجب الاحتفاظ بنسخة احتياطية قبل أي تبديل أو ترقية.
 
 ## تبديل قاعدة البيانات
 

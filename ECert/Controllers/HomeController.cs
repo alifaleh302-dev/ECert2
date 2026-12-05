@@ -3,6 +3,7 @@ using ECert.Models;
 using ECert.Services;
 using ECert.Services.Options;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -19,6 +20,7 @@ public class HomeController : Controller
         _publicBaseUrl = publicBaseUrl;
     }
 
+    [OutputCache(PolicyName = "public-page", Duration = 300, Tags = new[] { "public-home" })]
     public async Task<IActionResult> Index()
     {
         ViewData["CanonicalBaseUrl"] = StructuredData.ResolveBaseUrl(

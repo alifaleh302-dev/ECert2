@@ -17,10 +17,14 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Scalar.AspNetCore;
@@ -53,6 +57,7 @@ builder.Host.UseSerilog((context, services, configuration) =>
     }
 });
 
+builder.Services.AddSingleton<ITempDataProvider, NoEmptyCookieTempDataProvider>();
 builder.Services.AddControllersWithViews(options =>
     {
         options.Filters.AddService<SiteLayoutDataFilter>();
@@ -67,9 +72,12 @@ builder.Services.AddControllersWithViews(options =>
 var rawMySqlConn = ResolveMySqlConnectionString(builder.Configuration);
 var mysqlConn = NormalizeMySqlConnectionString(rawMySqlConn);
 
-builder.Services.AddDbContext<ECertDbContext>(options =>
+builder.Services.AddSingleton<PublicCacheInvalidationInterceptor>();
+builder.Services.AddDbContext<ECertDbContext>((sp, options) =>
     options.UseMySql(mysqlConn, ServerVersion.AutoDetect(mysqlConn))
-        .AddInterceptors(new AuditChainSaveChangesInterceptor()));
+        .AddInterceptors(
+            new AuditChainSaveChangesInterceptor(),
+            sp.GetRequiredService<PublicCacheInvalidationInterceptor>()));
 
 // Railway rebuilds containers during each deploy. Persisting Data Protection keys in MySQL
 // keeps authentication cookies and antiforgery tokens valid across future deployments.
@@ -91,7 +99,12 @@ builder.Services.AddHsts(options =>
 });
 
 builder.Services.AddMemoryCache();
-builder.Services.AddOutputCache();
+builder.Services.AddOutputCache(options =>
+{
+    options.AddPolicy("public-page", policy => policy
+        .AddPolicy<AnonymousPublicOutputCachePolicy>()
+        .Expire(TimeSpan.FromMinutes(5)));
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddAntiforgery(options =>
@@ -587,6 +600,9 @@ using (var scope = app.Services.CreateScope())
         await invoiceNumberIndexMigration.EnsureAsync();
         var performanceIndexMigration = scope.ServiceProvider.GetRequiredService<PerformanceIndexSchemaMigrationService>();
         await performanceIndexMigration.EnsureAsync();
+        // Existing databases predate EF migrations. After the idempotent upgrades above have
+        // brought them to the current schema, record the baseline so later migrations can apply.
+        await BaselineMigrationsAsync(db, bootstrapLogger);
     }
     catch (Exception ex)
     {
@@ -742,7 +758,6 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseResponseCompression();
-app.UseOutputCache();
 
 var staticContentTypes = new FileExtensionContentTypeProvider();
 staticContentTypes.Mappings[".webmanifest"] = "application/manifest+json";
@@ -783,6 +798,21 @@ app.Use(async (context, next) =>
 });
 
 app.UseRouting();
+
+// Public pages that opt into output caching contain no nonced inline scripts. Drop the per-request
+// nonce from their CSP header so a cached header never reuses one nonce across visitors.
+app.Use(async (context, next) =>
+{
+    if (context.GetEndpoint()?.Metadata.GetMetadata<OutputCacheAttribute>() is not null)
+    {
+        var csp = context.Response.Headers.ContentSecurityPolicy.ToString();
+        if (!string.IsNullOrEmpty(csp))
+            context.Response.Headers.ContentSecurityPolicy =
+                Regex.Replace(csp, " 'nonce-[^']+'", "");
+    }
+
+    await next();
+});
 
 // Must run after UseRouting: the [EnableRateLimiting] policies are endpoint metadata, and
 // endpoint-scoped policies are only applied once routing has selected an endpoint.
@@ -840,6 +870,10 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+
+// Cached responses are produced only for anonymous public pages (see the policy). Running this
+// after authorization keeps rate limiting and the auth middleware in front of every request.
+app.UseOutputCache();
 
 // API documentation is Development-only: exposing the full surface in Production would leak
 // internal routes and is unnecessary for the deployed app.
@@ -974,11 +1008,9 @@ static bool IsSameOrigin(HttpRequest request, string? source)
         && uri.Port == expectedPort;
 }
 
-// EnsureCreated builds the whole schema in one transaction, so a concurrent or interrupted
-// first boot can leave a partially created database behind. Retrying it then fails on the
-// objects that already exist (e.g. "Duplicate key name") and the app never starts. Only an
-// empty database is created; an existing one is used as-is and left to the idempotent
-// *SchemaMigrationService upgrades below.
+// A fresh database is created by the EF Core baseline migration. Databases created before
+// migrations existed are left to the idempotent *SchemaMigrationService upgrades below, then
+// baselined at the end of startup.
 static async Task EnsureSchemaAsync(ECertDbContext db, ILogger logger)
 {
     const int maxAttempts = 5;
@@ -987,14 +1019,71 @@ static async Task EnsureSchemaAsync(ECertDbContext db, ILogger logger)
     {
         try
         {
-            db.Database.EnsureCreated();
+            if (await TableExistsAsync(db, "__EFMigrationsHistory") ||
+                !await TableExistsAsync(db, "Users"))
+            {
+                await db.Database.MigrateAsync();
+            }
+
             return;
         }
         catch (Exception ex) when (attempt < maxAttempts)
         {
-            logger.LogWarning(ex, "Schema creation attempt {Attempt}/{MaxAttempts} failed; retrying.", attempt, maxAttempts);
+            logger.LogWarning(ex, "Schema migration attempt {Attempt}/{MaxAttempts} failed; retrying.", attempt, maxAttempts);
             await Task.Delay(TimeSpan.FromSeconds(2 * attempt));
         }
+    }
+}
+
+// Legacy databases have no migration history. They are already at the current schema after the
+// idempotent upgrades above, so insert the baseline row instead of replaying InitialCreate.
+static async Task BaselineMigrationsAsync(ECertDbContext db, ILogger logger)
+{
+    if (await TableExistsAsync(db, "__EFMigrationsHistory"))
+        return;
+
+    if (!await TableExistsAsync(db, "Users"))
+        return;
+
+    var initialMigration = db.Database.GetMigrations().FirstOrDefault();
+    if (initialMigration is null)
+        return;
+
+    var history = db.GetService<IHistoryRepository>();
+    await db.Database.ExecuteSqlRawAsync(history.GetCreateIfNotExistsScript());
+    var insert = history.GetInsertScript(new HistoryRow(initialMigration, ProductInfo.GetVersion()));
+    await db.Database.ExecuteSqlRawAsync(
+        insert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
+    logger.LogInformation("Baselined EF Core migrations at {Migration}.", initialMigration);
+    await db.Database.MigrateAsync();
+}
+
+static async Task<bool> TableExistsAsync(ECertDbContext db, string tableName)
+{
+    var connection = db.Database.GetDbConnection();
+    var shouldClose = connection.State != System.Data.ConnectionState.Open;
+    try
+    {
+        if (shouldClose) await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.TABLES
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = @tableName;
+            """;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "@tableName";
+        parameter.Value = tableName;
+        command.Parameters.Add(parameter);
+
+        return Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
+    }
+    finally
+    {
+        if (shouldClose && connection.State == System.Data.ConnectionState.Open)
+            await connection.CloseAsync();
     }
 }
 

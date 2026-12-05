@@ -37,17 +37,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="~/icons/student/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="~/icons/student/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="~/icons/student/icon-512.png" />
-    <script nonce="@Context.Items["CspNonce"]">
-        // Runs before paint so the shell can switch to its compact app layout without a flash.
-        (function () {
-            try {
-                var standalone = false;
-                try { standalone = !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); } catch (e) { standalone = false; }
-                if (!standalone) { try { standalone = !!(window.navigator && window.navigator.standalone === true); } catch (e) { standalone = false; } }
-                if (standalone) { document.documentElement.classList.add('is-standalone'); }
-            } catch (e) { }
-        })();
-    </script>
+    <script src="~/js/pwa-standalone.js"></script>
     <meta name="description" content="@GetSetting("MetaDescription")" />
     <meta name="keywords" content="@GetSetting("SeoKeywords")" />
     <meta property="og:title" content="@(ViewData["OgTitle"] ?? ViewData["Title"]) - @siteName" />

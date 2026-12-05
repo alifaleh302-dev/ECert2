@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/api/api_exception.dart';
+import '../../core/utils/certificate_input.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/app_error_views.dart';
 import '../../models/content_models.dart';
@@ -24,7 +26,7 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
   @override
   void initState() {
     super.initState();
-    final initial = _parseInput(widget.initialPublicId ?? '');
+    final initial = parseCertificateInput(widget.initialPublicId ?? '');
     _controller = TextEditingController(text: initial.$1);
     _signatureController = TextEditingController(
       text: widget.initialSignature ?? initial.$2 ?? '',
@@ -94,6 +96,12 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: state.isLoading ? null : _scan,
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            label: const Text('مسح رمز QR'),
+          ),
+          const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: state.isLoading ? null : _verify,
             icon: state.isLoading
@@ -181,8 +189,30 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
     return [_VerificationCard(result: result)];
   }
 
+  Future<void> _scan() async {
+    final raw = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const _QrScannerSheet(),
+    );
+    if (!mounted || raw == null || raw.trim().isEmpty) return;
+
+    final parsed = parseCertificateInput(raw);
+    if (parsed.$1.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رمز QR لا يحتوي رقم شهادة صالحاً.')),
+      );
+      return;
+    }
+
+    _controller.text = parsed.$1;
+    _signatureController.text = parsed.$2 ?? '';
+    _verify();
+  }
+
   void _verify() {
-    final parsed = _parseInput(_controller.text);
+    final parsed = parseCertificateInput(_controller.text);
     final publicId = parsed.$1;
     if (publicId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -202,21 +232,6 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
     ref
         .read(verifyControllerProvider.notifier)
         .verify(publicId, signature: signature);
-  }
-
-  /// Accepts a bare public id or a full verification URL, returning
-  /// `(publicId, signature)`.
-  (String, String?) _parseInput(String raw) {
-    final value = raw.trim();
-    if (value.isEmpty) return ('', null);
-
-    final uri = Uri.tryParse(value);
-    if (uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.pathSegments.isNotEmpty) {
-      return (uri.pathSegments.last, uri.queryParameters['sig']);
-    }
-    return (value, null);
   }
 }
 
@@ -326,6 +341,108 @@ class _Row extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _QrScannerSheet extends StatefulWidget {
+  const _QrScannerSheet();
+
+  @override
+  State<_QrScannerSheet> createState() => _QrScannerSheetState();
+}
+
+class _QrScannerSheetState extends State<_QrScannerSheet> {
+  late final MobileScannerController _scanner;
+  bool _handled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scanner = MobileScannerController(
+      formats: const [BarcodeFormat.qrCode],
+      detectionSpeed: DetectionSpeed.noDuplicates,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scanner.dispose();
+    super.dispose();
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue;
+      if (value == null || value.trim().isEmpty) continue;
+      _handled = true;
+      Navigator.of(context).pop(value);
+      return;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'امسح رمز QR الموجود على الشهادة',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'إغلاق',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
+          ),
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: MobileScanner(
+              controller: _scanner,
+              onDetect: _onDetect,
+              errorBuilder: (context, error) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Text(
+                    'تعذر فتح الكاميرا. امنح صلاحية الكاميرا من إعدادات الجهاز أو أدخل الرقم يدوياً.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF64748B),
+                      height: 1.7,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Text(
+            'وجّه الكاميرا نحو رمز التحقق. يُقرأ الرقم والتوقيع تلقائياً ثم يبدأ التحقق.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: const Color(0xFF64748B),
+              height: 1.7,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

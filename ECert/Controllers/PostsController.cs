@@ -3,6 +3,7 @@ using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 
 namespace ECert.Controllers;
 
@@ -16,6 +17,11 @@ public class PostsController : Controller
 
     public PostsController(IContentQueryService content) => _content = content;
 
+    [OutputCache(
+        PolicyName = "public-page",
+        Duration = 300,
+        Tags = new[] { "public-posts" },
+        VaryByQueryKeys = new[] { "type", "search" })]
     public async Task<IActionResult> Index(string? type, string? search, CancellationToken ct = default)
     {
         var items = await _content.GetPublicAsync(type, search, take: 100, ct: ct);
@@ -27,6 +33,7 @@ public class PostsController : Controller
         });
     }
 
+    [OutputCache(PolicyName = "public-page", Duration = 300, Tags = new[] { "public-posts" })]
     public async Task<IActionResult> Details(string id, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(id)) return NotFound();

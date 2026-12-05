@@ -4,6 +4,7 @@ using ECert.Services;
 using ECert.Services.Options;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -25,6 +26,11 @@ public class PublicCoursesController : Controller
         _publicBaseUrl = publicBaseUrl;
     }
 
+    [OutputCache(
+        PolicyName = "public-page",
+        Duration = 300,
+        Tags = new[] { "public-courses" },
+        VaryByQueryKeys = new[] { "categoryId", "search" })]
     public async Task<IActionResult> Index(int? categoryId, string? search)
     {
         ViewData["CanonicalBaseUrl"] = ResolveBaseUrl();
@@ -56,6 +62,7 @@ public class PublicCoursesController : Controller
         return View();
     }
 
+    [OutputCache(PolicyName = "public-page", Duration = 300, Tags = new[] { "public-courses" })]
     public async Task<IActionResult> Details(int id)
     {
         ViewData["CanonicalBaseUrl"] = ResolveBaseUrl();

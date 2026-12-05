@@ -5,8 +5,9 @@ using Xunit;
 namespace ECert.Tests;
 
 /// <summary>
-/// Guards the nonce-based script policy: the header must carry a per-response nonce, views must
-/// stamp their inline scripts with it, and no rendered page may fall back to inline event handlers.
+/// Guards the nonce-based script policy on pages that render inline scripts: the header must carry
+/// a per-response nonce, views must stamp their inline scripts with it, and no rendered page may
+/// fall back to inline event handlers. Public output-cached pages use external scripts instead.
 /// </summary>
 [Collection(AppCollection.Name)]
 public class CspNonceTests
@@ -26,7 +27,7 @@ public class CspNonceTests
     {
         var client = AppClient.Create(Factory);
 
-        var first = await client.GetAsync("/");
+        var first = await client.GetAsync("/Auth/Login");
         var firstCsp = Header(first, "Content-Security-Policy");
         var firstScriptSrc = Directive(firstCsp, "script-src");
 
@@ -39,7 +40,7 @@ public class CspNonceTests
         var firstNonce = NoncePattern.Match(firstScriptSrc).Groups[1].Value;
         Assert.False(string.IsNullOrWhiteSpace(firstNonce));
 
-        var second = await client.GetAsync("/");
+        var second = await client.GetAsync("/Auth/Login");
         var secondNonce = NoncePattern.Match(Directive(Header(second, "Content-Security-Policy"), "script-src")).Groups[1].Value;
         Assert.NotEqual(firstNonce, secondNonce);
     }
@@ -49,7 +50,7 @@ public class CspNonceTests
     {
         var client = AppClient.Create(Factory);
 
-        var response = await client.GetAsync("/");
+        var response = await client.GetAsync("/Auth/Login");
         var nonce = NoncePattern.Match(Directive(Header(response, "Content-Security-Policy"), "script-src")).Groups[1].Value;
         var html = await response.Content.ReadAsStringAsync();
 

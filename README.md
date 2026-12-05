@@ -134,7 +134,7 @@
 │  Controllers (37 MVC + 9 REST API)  ⇄  Services (78)  ⇄  EF Core    │
 │                                                                     │
 │  BackgroundService: النسخ الاحتياطي المشفّر اليومي                    │
-│  Startup: EnsureCreated + *SchemaMigrationService (ترقيات idempotent)│
+│  Startup: EF Migrations + *SchemaMigrationService (قواعد قديمة)       │
 │           + DbSeeder (البيانات الأساسية)                             │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │ EF Core / MySqlConnector
@@ -146,12 +146,12 @@
 
 ### ملاحظات معمارية مهمة
 
-- **بدء التشغيل (Bootstrap):** عند الإقلاع يضمن التطبيق وجود المخطط عبر `EnsureCreated()`،
-  ثم ينشئ جدول `DataProtectionKeys`، ثم يُشغّل سلسلة **خدمات ترقية المخطط** idempotent
-  (`*SchemaMigrationService`) التي تضيف الأعمدة/الجداول الناقصة، ثم يُشغّل `DbSeeder`
+- **بدء التشغيل (Bootstrap):** القاعدة الفارغة تُنشأ عبر EF Core Migrations
+  (`Data/Migrations/InitialCreate`). القواعد القديمة التي لا تملك `__EFMigrationsHistory`
+  تمر أولاً بخدمات الترقية idempotent (`*SchemaMigrationService`)، ثم تُسجّل خط الأساس
+  وتطبّق أي migrations لاحقة. بعد ذلك ينشئ التطبيق `DataProtectionKeys` ويُشغّل `DbSeeder`
   للبيانات الأساسية **دون الكتابة فوق الموجود**.
-  > **لا توجد ملفات EF Core Migrations تقليدية**؛ آلية الترقية مخصّصة (SQL idempotent).
-  > **الترتيب مهم:** خدمات إنشاء الأعمدة يجب أن تسبق أي خدمة تحمّل الكيان المقابل.
+  > **الترتيب مهم:** migrations إنشاء الأعمدة يجب أن تسبق أي استعلام يحمّل الكيان المقابل.
 
 - **الجلسة عبر كوكيز مُشفَّر**، ومفاتيح Data Protection تُحفظ في قاعدة البيانات لتبقى الجلسات
   صالحة عبر عمليات النشر وإعادة بناء الحاويات.
