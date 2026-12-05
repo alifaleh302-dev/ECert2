@@ -16,8 +16,9 @@ public sealed record StudentSetPasswordRequest(string? PasswordSetupToken, strin
 public sealed record StudentRefreshRequest(string? RefreshToken);
 
 /// <summary>
-/// JSON sign-in for the mobile client. A password login or a completed OTP returns the portal cookie
-/// plus a rotating refresh token; first-time accounts receive only a short-lived password-setup token.
+/// JSON sign-in for the mobile client. A password login or a completed OTP returns the portal cookie,
+/// a short-lived bearer access token and a rotating refresh token; first-time accounts receive only a
+/// short-lived password-setup token.
 /// </summary>
 [ApiController]
 [Route("api/portal/auth")]
@@ -26,13 +27,16 @@ public class StudentPortalAuthApiController : ControllerBase
 {
     private readonly StudentLoginService _login;
     private readonly StudentAuthService _auth;
+    private readonly StudentAccessTokenService _tokens;
     private readonly StudentPortalService _portal;
 
     public StudentPortalAuthApiController(
-        StudentLoginService login, StudentAuthService auth, StudentPortalService portal)
+        StudentLoginService login, StudentAuthService auth, StudentAccessTokenService tokens,
+        StudentPortalService portal)
     {
         _login = login;
         _auth = auth;
+        _tokens = tokens;
         _portal = portal;
     }
 
@@ -143,13 +147,15 @@ public class StudentPortalAuthApiController : ControllerBase
 
         await SignInStudentAsync(result.Student);
         var profile = await _portal.GetProfileAsync(result.Student.StudentId, ct);
+        var access = _tokens.Create(result.Student);
         return Ok(ApiResponse<object>.Ok(new
         {
             requiresPasswordSetup = false,
+            accessToken = access.Token,
+            accessTokenExpiresAt = access.ExpiresAt.UtcDateTime,
             profile,
             refreshToken = result.RefreshToken,
-            refreshTokenExpiresAt = result.RefreshExpiresAt,
-            accessExpiresAt = DateTimeOffset.UtcNow.AddDays(30)
+            refreshTokenExpiresAt = result.RefreshExpiresAt
         }, "تم تجديد الجلسة."));
     }
 
@@ -175,14 +181,16 @@ public class StudentPortalAuthApiController : ControllerBase
         var refresh = await _auth.IssueRefreshTokenAsync(student,
             ClientAddressResolver.Resolve(HttpContext), Request.Headers.UserAgent.ToString(), ct);
         var profile = await _portal.GetProfileAsync(student.StudentId, ct);
+        var access = _tokens.Create(student);
 
         return Ok(ApiResponse<object>.Ok(new
         {
             requiresPasswordSetup = false,
+            accessToken = access.Token,
+            accessTokenExpiresAt = access.ExpiresAt.UtcDateTime,
             profile,
             refreshToken = refresh.Token,
-            refreshTokenExpiresAt = refresh.ExpiresAt,
-            accessExpiresAt = DateTimeOffset.UtcNow.AddDays(30)
+            refreshTokenExpiresAt = refresh.ExpiresAt
         }, message));
     }
 

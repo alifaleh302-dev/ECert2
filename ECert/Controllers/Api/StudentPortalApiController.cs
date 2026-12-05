@@ -17,7 +17,7 @@ namespace ECert.Controllers.Api;
 /// </summary>
 [ApiController]
 [Route("api/portal")]
-[Authorize(AuthenticationSchemes = StudentAuth.Scheme)]
+[Authorize(AuthenticationSchemes = StudentAuth.ApiSchemes)]
 public class StudentPortalApiController : ControllerBase
 {
     private readonly StudentPortalService _portal;
