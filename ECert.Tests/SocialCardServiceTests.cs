@@ -127,11 +127,11 @@ public class SocialCardServiceTests
     {
         var count = 0;
         for (var y = y0; y < y1 && y < bitmap.Height; y++)
-        for (var x = x0; x < x1 && x < bitmap.Width; x++)
-        {
-            var pixel = bitmap.GetPixel(x, y);
-            if (pixel.Red > 200 && pixel.Green > 200 && pixel.Blue > 200) count++;
-        }
+            for (var x = x0; x < x1 && x < bitmap.Width; x++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                if (pixel.Red > 200 && pixel.Green > 200 && pixel.Blue > 200) count++;
+            }
 
         return count;
     }

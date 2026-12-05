@@ -453,6 +453,30 @@
     }
 }
 
+@section StructuredData {
+    @{
+        var seoSettings = ViewBag.SiteSettings as List<ECert.Models.SiteSetting> ?? new();
+        string SeoSetting(string key) => seoSettings.FirstOrDefault(s => s.Key == key)?.Value ?? "";
+        var seoName = SeoSetting("SiteName");
+        if (string.IsNullOrWhiteSpace(seoName)) seoName = "مركز التدريب المهني";
+        var seoBase = ViewData["CanonicalBaseUrl"] as string
+            ?? $"{Context.Request.Scheme}://{Context.Request.Host}";
+        var seoContact = ViewBag.ContactInfo as ECert.Models.ContactInfo;
+        var seoSocials = (ViewBag.SocialLinks as List<ECert.Models.SocialLink> ?? new())
+            .Where(s => s.IsActive && !string.IsNullOrWhiteSpace(s.Url))
+            .Select(s => s.Url!);
+        var organizationJson = StructuredData.EducationalOrganization(
+            seoName,
+            seoBase + "/",
+            StructuredData.AbsoluteUrl(seoBase, SeoSetting("LogoUrl")),
+            seoContact?.ShowPhone == true ? seoContact.Phone : seoContact?.ShowMobile == true ? seoContact.Mobile : null,
+            seoContact?.ShowEmail == true ? seoContact.Email : null,
+            seoContact?.ShowAddress == true ? seoContact.Address : null,
+            seoSocials);
+    }
+    @Html.Raw($"<script type=\"application/ld+json\">{organizationJson}</script>")
+}
+
 @section Scripts {
 <script src="~/js/homepage.js"></script>
 }

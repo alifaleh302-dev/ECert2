@@ -1,4 +1,4 @@
-﻿using ECert.Models;
+using ECert.Models;
 using ECert.Services;
 
 namespace ECert.Data;

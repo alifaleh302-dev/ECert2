@@ -30,8 +30,14 @@ public class CoursesApiController : ControllerBase
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new
             {
-                c.CourseId, c.CourseName, c.ShortDescription, c.Price,
-                c.Status, c.StartDate, c.EndDate, c.Location,
+                c.CourseId,
+                c.CourseName,
+                c.ShortDescription,
+                c.Price,
+                c.Status,
+                c.StartDate,
+                c.EndDate,
+                c.Location,
                 categoryName = c.Category!.CategoryName,
                 instructorName = c.InstructorNamesDisplay
             }).ToListAsync();

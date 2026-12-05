@@ -11,13 +11,14 @@
 
 <!-- Search Bar -->
 <div class="mb-4">
-    <form method="get" class="d-flex gap-2">
-        <input type="text" name="search" value="@search" class="form-control form-control-lg" placeholder="ابحث عن دورة..." />
+    <form method="get" class="d-flex gap-2" role="search" aria-label="البحث في الدورات">
+        <label class="visually-hidden" for="courseSearch">ابحث عن دورة</label>
+        <input id="courseSearch" type="search" name="search" value="@search" class="form-control form-control-lg" placeholder="ابحث عن دورة..." />
         @if (currentCategoryId.HasValue)
         {
             <input type="hidden" name="categoryId" value="@currentCategoryId" />
         }
-        <button type="submit" class="btn btn-primary btn-lg"><i class="bi bi-search"></i></button>
+        <button type="submit" class="btn btn-primary btn-lg" aria-label="بحث"><i class="bi bi-search" aria-hidden="true"></i></button>
     </form>
 </div>
 
@@ -157,6 +158,30 @@
             <p class="text-muted mt-3">لا توجد دورات مطابقة</p>
         </div>
     }
+}
+
+@section StructuredData {
+    @{
+        var seoBase = ViewData["CanonicalBaseUrl"] as string
+            ?? $"{Context.Request.Scheme}://{Context.Request.Host}";
+        var seoCategories = ViewBag.Categories as List<Category> ?? new();
+        int? seoCategoryId = ViewBag.CurrentCategoryId;
+        var crumbs = new List<(string Name, string Url)>
+        {
+            ("الرئيسية", seoBase + "/"),
+            ("الدورات", seoBase + "/PublicCourses")
+        };
+        if (seoCategoryId.HasValue)
+        {
+            var selectedCategory = seoCategories.FirstOrDefault(c => c.CategoryId == seoCategoryId.Value);
+            if (selectedCategory is not null)
+            {
+                crumbs.Add((selectedCategory.CategoryName, $"{seoBase}/PublicCourses?categoryId={selectedCategory.CategoryId}"));
+            }
+        }
+        var breadcrumbJson = StructuredData.BreadcrumbList(crumbs);
+    }
+    @Html.Raw($"<script type=\"application/ld+json\">{breadcrumbJson}</script>")
 }
 
 @section Styles {

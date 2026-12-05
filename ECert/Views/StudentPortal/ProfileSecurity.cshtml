@@ -51,7 +51,7 @@
         <form asp-action="ChangePassword" method="post" data-requires-network novalidate>
             <input type="hidden" name="Token" value="@passwordOtp.Token" />
 
-            <div asp-validation-summary="ModelOnly" class="pt-alert is-error"></div>
+            <div asp-validation-summary="ModelOnly" class="pt-alert is-error" role="alert"></div>
 
             <div class="pt-two-col">
                 <div class="pt-field">

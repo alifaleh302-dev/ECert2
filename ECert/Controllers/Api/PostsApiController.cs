@@ -29,8 +29,14 @@ public class PostsApiController : ControllerBase
             .OrderByDescending(p => p.CreatedAt)
             .Select(p => new
             {
-                p.PostId, p.Title, p.Content, p.ImageUrl, p.Author,
-                p.Status, p.PublishedAt, p.CreatedAt
+                p.PostId,
+                p.Title,
+                p.Content,
+                p.ImageUrl,
+                p.Author,
+                p.Status,
+                p.PublishedAt,
+                p.CreatedAt
             }).ToListAsync();
         return Ok(ApiResponse<object>.Ok(posts));
     }

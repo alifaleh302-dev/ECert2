@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using ECert.Data;
 using ECert.Models;
 using ECert.Models.ApiModels;
@@ -5,7 +6,6 @@ using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 
 namespace ECert.Controllers.Api;
 
@@ -41,8 +41,13 @@ public class PaymentsApiController : ControllerBase
             .OrderByDescending(p => p.PaymentDate)
             .Select(p => new
             {
-                p.PaymentId, p.Amount, p.PaymentMethod, p.PaymentDate,
-                p.Notes, p.RecordedBy, p.IsCancelled,
+                p.PaymentId,
+                p.Amount,
+                p.PaymentMethod,
+                p.PaymentDate,
+                p.Notes,
+                p.RecordedBy,
+                p.IsCancelled,
                 invoiceNumber = p.Invoice!.InvoiceNumber,
                 traineeName = p.Invoice.TraineeName
             }).ToListAsync();

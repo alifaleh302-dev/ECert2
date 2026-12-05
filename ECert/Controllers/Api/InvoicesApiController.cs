@@ -32,10 +32,21 @@ public class InvoicesApiController : ControllerBase
         var invoices = await query.OrderByDescending(i => i.CreatedAt)
             .Select(i => new
             {
-                i.InvoiceId, i.InvoiceNumber, i.TraineeName, i.TraineeNameArabic, i.TraineeNameEnglish, i.TraineePhone,
-                i.CourseName, i.CourseNameArabic, i.CourseNameEnglish, i.TotalAmount, i.PaidAmount,
+                i.InvoiceId,
+                i.InvoiceNumber,
+                i.TraineeName,
+                i.TraineeNameArabic,
+                i.TraineeNameEnglish,
+                i.TraineePhone,
+                i.CourseName,
+                i.CourseNameArabic,
+                i.CourseNameEnglish,
+                i.TotalAmount,
+                i.PaidAmount,
                 remainingAmount = i.TotalAmount - i.PaidAmount,
-                i.Status, i.CreatedAt, i.DueDate
+                i.Status,
+                i.CreatedAt,
+                i.DueDate
             }).ToListAsync();
         return Ok(ApiResponse<object>.Ok(invoices));
     }
@@ -52,13 +63,31 @@ public class InvoicesApiController : ControllerBase
 
         return Ok(ApiResponse<object>.Ok(new
         {
-            invoice.InvoiceId, invoice.InvoiceNumber, invoice.TraineeName, invoice.TraineeNameArabic, invoice.TraineeNameEnglish,
-            invoice.TraineePhone, invoice.CourseName, invoice.CourseNameArabic, invoice.CourseNameEnglish, invoice.TotalAmount,
-            invoice.PaidAmount, remainingAmount = invoice.TotalAmount - invoice.PaidAmount,
-            invoice.Status, invoice.CreatedAt, invoice.DueDate, invoice.CreatedBy,
+            invoice.InvoiceId,
+            invoice.InvoiceNumber,
+            invoice.TraineeName,
+            invoice.TraineeNameArabic,
+            invoice.TraineeNameEnglish,
+            invoice.TraineePhone,
+            invoice.CourseName,
+            invoice.CourseNameArabic,
+            invoice.CourseNameEnglish,
+            invoice.TotalAmount,
+            invoice.PaidAmount,
+            remainingAmount = invoice.TotalAmount - invoice.PaidAmount,
+            invoice.Status,
+            invoice.CreatedAt,
+            invoice.DueDate,
+            invoice.CreatedBy,
             payments = invoice.Payments.Select(p => new
             {
-                p.PaymentId, p.Amount, p.PaymentMethod, p.PaymentDate, p.Notes, p.RecordedBy, p.IsCancelled
+                p.PaymentId,
+                p.Amount,
+                p.PaymentMethod,
+                p.PaymentDate,
+                p.Notes,
+                p.RecordedBy,
+                p.IsCancelled
             })
         }));
     }

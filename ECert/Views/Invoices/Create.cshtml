@@ -31,7 +31,9 @@
         <form asp-action="Create" method="post">
             @Html.AntiForgeryToken()
             <input type="hidden" name="registrationId" value="@reg?.RegistrationId" />
-            <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
 
             <div class="a-field">
                 <label class="a-label" for="dueDate">تاريخ الاستحقاق (اختياري)</label>

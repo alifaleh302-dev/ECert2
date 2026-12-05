@@ -1,8 +1,8 @@
 using System.Net;
 using ECert.Models;
-using Microsoft.EntityFrameworkCore;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace ECert.Tests;

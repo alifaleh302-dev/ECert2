@@ -15,7 +15,9 @@
     <div class="a-card__body">
         <form asp-action="Create" method="post">
             @Html.AntiForgeryToken()
-            <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            <div role="alert" aria-live="polite">
+                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+            </div>
 
             <div class="a-form__grid a-form__grid--2">
                 <div class="a-field">

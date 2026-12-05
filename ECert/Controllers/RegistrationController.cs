@@ -1,5 +1,5 @@
-using ECert.Models;
 using ECert.Data;
+using ECert.Models;
 using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authentication;
