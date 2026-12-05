@@ -37,7 +37,7 @@ public partial class StudentPortalService
 
         foreach (var candidate in candidates)
         {
-            var resolved = await FollowMergeAsync(candidate, ct);
+            var resolved = await StudentMergeChain.FollowAsync(_db, candidate, ct);
             if (resolved is null || resolved.MergedIntoStudentId is not null) continue;
             if (resolved.EmailVerifiedAt is null) continue;
             if (resolved.Email is null ||
@@ -54,16 +54,8 @@ public partial class StudentPortalService
         var key = PhoneNumbers.Normalize(phone);
         if (key is null) return null;
         var student = await _db.Students.FirstOrDefaultAsync(s => s.Phone == key, ct);
-        var resolved = await FollowMergeAsync(student, ct);
+        var resolved = await StudentMergeChain.FollowAsync(_db, student, ct);
         return resolved is { MergedIntoStudentId: null } ? resolved : null;
-    }
-
-    /// <summary>Sign-in by a retired phone/email lands on the identity that absorbed it.</summary>
-    private async Task<Student?> FollowMergeAsync(Student? student, CancellationToken ct)
-    {
-        for (var hops = 0; student?.MergedIntoStudentId is { } keeperId && hops < 5; hops++)
-            student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == keeperId, ct);
-        return student;
     }
 
     public async Task<PortalProfile?> GetProfileAsync(int studentId, CancellationToken ct = default)

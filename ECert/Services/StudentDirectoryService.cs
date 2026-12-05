@@ -48,7 +48,7 @@ public class StudentDirectoryService
                         s.Status != StudentStatuses.Merged)
             .ToListAsync(ct);
 
-        return await FollowMergeAsync(candidates.FirstOrDefault(), ct);
+        return await StudentMergeChain.FollowAsync(_db, candidates.FirstOrDefault(), ct, nullWhenMerged: true);
     }
 
     /// <summary>Lower-case, trimmed email used as the canonical comparison key; blank stays null.</summary>
@@ -66,9 +66,9 @@ public class StudentDirectoryService
 
         if (phone != null)
         {
-            student = await FollowMergeAsync(
+            student = await StudentMergeChain.FollowAsync(_db,
                 await _db.Students.FirstOrDefaultAsync(
-                    s => s.Phone == phone && s.Status != StudentStatuses.Merged, ct), ct);
+                    s => s.Phone == phone && s.Status != StudentStatuses.Merged, ct), ct, nullWhenMerged: true);
         }
 
         if (student == null)
@@ -76,12 +76,12 @@ public class StudentDirectoryService
             var email = NormalizeEmail(profile.Email);
             if (email != null)
             {
-                student = await FollowMergeAsync(
+                student = await StudentMergeChain.FollowAsync(_db,
                     await _db.Students.FirstOrDefaultAsync(
                         s => s.Email != null &&
                              s.Email.Trim().ToLower() == email &&
                              s.EmailVerifiedAt != null &&
-                             s.Status != StudentStatuses.Merged, ct), ct);
+                             s.Status != StudentStatuses.Merged, ct), ct, nullWhenMerged: true);
             }
         }
 
@@ -94,18 +94,18 @@ public class StudentDirectoryService
             ?? throw new InvalidOperationException("رقم الهاتف غير صالح.");
         var normalizedEmail = NormalizeEmail(profile.Email);
 
-        var student = await FollowMergeAsync(
+        var student = await StudentMergeChain.FollowAsync(_db,
             await _db.Students.FirstOrDefaultAsync(
-                s => s.Phone == normalizedPhone && s.Status != StudentStatuses.Merged, ct), ct);
+                s => s.Phone == normalizedPhone && s.Status != StudentStatuses.Merged, ct), ct, nullWhenMerged: true);
 
         if (student == null && normalizedEmail != null)
         {
-            student = await FollowMergeAsync(
+            student = await StudentMergeChain.FollowAsync(_db,
                 await _db.Students.FirstOrDefaultAsync(
                     s => s.Email != null &&
                          s.Email.Trim().ToLower() == normalizedEmail &&
                          s.EmailVerifiedAt != null &&
-                         s.Status != StudentStatuses.Merged, ct), ct);
+                         s.Status != StudentStatuses.Merged, ct), ct, nullWhenMerged: true);
         }
 
         if (student == null)
@@ -126,15 +126,6 @@ public class StudentDirectoryService
         student.UpdatedAt = DateTime.Now;
         await _db.SaveChangesAsync(ct);
         return student;
-    }
-
-    /// <summary>Follows the merge chain so a retired phone/email keeps pointing at the surviving identity.</summary>
-    private async Task<Student?> FollowMergeAsync(Student? student, CancellationToken ct)
-    {
-        for (var hops = 0; student?.MergedIntoStudentId is { } keeperId && hops < 5; hops++)
-            student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == keeperId, ct);
-
-        return student?.Status == StudentStatuses.Merged ? null : student;
     }
 
     /// <summary>
