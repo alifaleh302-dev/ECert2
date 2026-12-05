@@ -225,6 +225,9 @@ builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<StudentAuthService>();
 builder.Services.AddScoped<StudentLoginService>();
 builder.Services.AddScoped<StudentSecurityNotificationService>();
+builder.Services.AddScoped<StudentProfileService>();
+builder.Services.AddScoped<StudentContactChangeService>();
+builder.Services.AddScoped<StudentPasswordChangeService>();
 builder.Services.AddScoped<IStudentMessageSender, StudentMessageSender>();
 builder.Services.AddHttpClient("resend", client => client.Timeout = TimeSpan.FromSeconds(20));
 // The liveness probe keeps its original "database" check. The readiness probe uses the EF
