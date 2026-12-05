@@ -185,7 +185,7 @@ public class CertificateServicesTests
 
         var content = System.Text.Encoding.Latin1.GetString(file.Content);
         Assert.StartsWith("%PDF", content);
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(content, "/MediaBox").Count);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(content, "/MediaBox"));
     }
 
     [Fact]
