@@ -8,9 +8,10 @@ import '../../models/content_models.dart';
 import 'verify_controller.dart';
 
 class VerifyScreen extends ConsumerStatefulWidget {
-  const VerifyScreen({super.key, this.initialPublicId});
+  const VerifyScreen({super.key, this.initialPublicId, this.initialSignature});
 
   final String? initialPublicId;
+  final String? initialSignature;
 
   @override
   ConsumerState<VerifyScreen> createState() => _VerifyScreenState();
@@ -18,18 +19,25 @@ class VerifyScreen extends ConsumerStatefulWidget {
 
 class _VerifyScreenState extends ConsumerState<VerifyScreen> {
   late final TextEditingController _controller;
+  late final TextEditingController _signatureController;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.initialPublicId ?? '');
-    if (widget.initialPublicId != null &&
-        widget.initialPublicId!.trim().isNotEmpty) {
+    final initial = _parseInput(widget.initialPublicId ?? '');
+    _controller = TextEditingController(text: initial.$1);
+    _signatureController = TextEditingController(
+      text: widget.initialSignature ?? initial.$2 ?? '',
+    );
+    if (_controller.text.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ref.read(verifyControllerProvider.notifier).verify(
-          widget.initialPublicId!,
-        );
+        ref
+            .read(verifyControllerProvider.notifier)
+            .verify(
+              _controller.text,
+              signature: _signatureController.text.trim(),
+            );
       });
     }
   }
@@ -37,6 +45,7 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _signatureController.dispose();
     super.dispose();
   }
 
@@ -51,7 +60,7 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
         children: [
           Text(
-            'أدخل الرقم العام المطبوع على الشهادة للتحقق من صحتها.',
+            'أدخل الرقم العام مع توقيع التحقق من رابط QR، أو الصق رابط التحقق كاملاً.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: const Color(0xFF475569),
               height: 1.7,
@@ -63,7 +72,7 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _verify(),
             decoration: InputDecoration(
-              labelText: 'الرقم العام للشهادة',
+              labelText: 'الرقم العام أو رابط التحقق',
               hintText: 'EC-2026-XXXX',
               prefixIcon: const Icon(Icons.fingerprint_rounded),
               suffixIcon: IconButton(
@@ -71,6 +80,17 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
                 icon: const Icon(Icons.search_rounded),
                 onPressed: _verify,
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _signatureController,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _verify(),
+            decoration: const InputDecoration(
+              labelText: 'توقيع التحقق (sig) — اختياري',
+              hintText: 'يُستخرج تلقائياً من رابط QR',
+              prefixIcon: Icon(Icons.qr_code_2_rounded),
             ),
           ),
           const SizedBox(height: 12),
@@ -90,7 +110,8 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'المسح المباشر بـQR من الكاميرا غير متاح بعد، ويمكنك إدخال الرقم يدوياً.',
+            'لا يكفي الرقم وحده: رابط QR يحمل التوقيع. يمكنك لصق الرابط كاملاً '
+            'في الحقل الأول وسيُستخرج التوقيع تلقائياً.',
             style: theme.textTheme.labelSmall?.copyWith(
               color: const Color(0xFF94A3B8),
               height: 1.7,
@@ -103,7 +124,10 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
     );
   }
 
-  List<Widget> _resultWidgets(AsyncValue<CertificateVerification?> state, ThemeData theme) {
+  List<Widget> _resultWidgets(
+    AsyncValue<CertificateVerification?> state,
+    ThemeData theme,
+  ) {
     if (state.isLoading) return const [];
     if (state.hasError) {
       final error = state.error;
@@ -158,15 +182,41 @@ class _VerifyScreenState extends ConsumerState<VerifyScreen> {
   }
 
   void _verify() {
-    final value = _controller.text.trim();
-    if (value.isEmpty) {
+    final parsed = _parseInput(_controller.text);
+    final publicId = parsed.$1;
+    if (publicId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('أدخل الرقم العام للشهادة أولاً.')),
       );
       return;
     }
+
+    final typedSignature = _signatureController.text.trim();
+    final signature = typedSignature.isNotEmpty ? typedSignature : parsed.$2;
+    _controller.text = publicId;
+    if (signature != null && signature.isNotEmpty) {
+      _signatureController.text = signature;
+    }
+
     FocusScope.of(context).unfocus();
-    ref.read(verifyControllerProvider.notifier).verify(value);
+    ref
+        .read(verifyControllerProvider.notifier)
+        .verify(publicId, signature: signature);
+  }
+
+  /// Accepts a bare public id or a full verification URL, returning
+  /// `(publicId, signature)`.
+  (String, String?) _parseInput(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return ('', null);
+
+    final uri = Uri.tryParse(value);
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.pathSegments.isNotEmpty) {
+      return (uri.pathSegments.last, uri.queryParameters['sig']);
+    }
+    return (value, null);
   }
 }
 

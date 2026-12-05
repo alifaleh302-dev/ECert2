@@ -268,9 +268,8 @@ class _TextSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
             body,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(height: 1.7),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(height: 1.7),
           ),
         ),
       ],
@@ -363,10 +362,7 @@ class _BatchCard extends StatelessWidget {
             ),
             if (batch.schedule != null) ...[
               const SizedBox(height: 6),
-              _BatchMeta(
-                icon: Icons.schedule_outlined,
-                label: batch.schedule!,
-              ),
+              _BatchMeta(icon: Icons.schedule_outlined, label: batch.schedule!),
             ],
             const SizedBox(height: 10),
             Row(
@@ -411,9 +407,8 @@ class _BatchMeta extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF475569),
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: const Color(0xFF475569)),
         ),
       ],
     );

@@ -333,7 +333,10 @@ void main() {
         ApiErrorKind.unauthorized,
       );
       expect(ApiException.fromResponse(403, null).kind, ApiErrorKind.forbidden);
-      expect(ApiException.fromResponse(429, null).kind, ApiErrorKind.rateLimited);
+      expect(
+        ApiException.fromResponse(429, null).kind,
+        ApiErrorKind.rateLimited,
+      );
       expect(ApiException.fromResponse(500, null).kind, ApiErrorKind.server);
 
       final missingEnvelope = ApiException.fromResponse(404, null);

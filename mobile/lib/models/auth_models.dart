@@ -73,9 +73,7 @@ class AuthLoginResult {
     final profileJson = asMapOrNull(json['profile']);
     return AuthLoginResult(
       tokens: tokens,
-      profile: profileJson == null
-          ? null
-          : PortalProfile.fromJson(profileJson),
+      profile: profileJson == null ? null : PortalProfile.fromJson(profileJson),
       requiresPasswordSetup: asBool(json['requiresPasswordSetup']),
       passwordSetupToken: asString(json['passwordSetupToken']),
     );

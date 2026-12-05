@@ -12,12 +12,14 @@ class VerifyController extends AsyncNotifier<CertificateVerification?> {
   @override
   Future<CertificateVerification?> build() async => null;
 
-  Future<void> verify(String publicId) async {
+  Future<void> verify(String publicId, {String? signature}) async {
     final id = publicId.trim();
     if (id.isEmpty) return;
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(
-      () => ref.read(homeRepositoryProvider).verifyCertificate(id),
+      () => ref
+          .read(homeRepositoryProvider)
+          .verifyCertificate(id, signature: signature),
     );
   }
 

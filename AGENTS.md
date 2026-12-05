@@ -408,7 +408,8 @@ dotnet test ECert.slnx
 
 ## 22. تطبيق الجوال (Flutter)
 
-- الكود في `mobile/`، Flutter 3.50 / Dart 3.14، واجهة عربية RTL وMaterial 3.
+- الكود في `mobile/`، الحد الأدنى Flutter 3.47 / Dart 3.13 (اختُبر على
+  3.50 / 3.14)، واجهة عربية RTL وMaterial 3.
 - الحزم الأساسية: `flutter_riverpod` 3، `go_router`، `dio`،
   `flutter_secure_storage`، `shared_preferences`، `cached_network_image`، `intl`.
 - العقد الملزم: `docs/MOBILE-API.md`. لا تعدّل الـ backend لأجل التطبيق،

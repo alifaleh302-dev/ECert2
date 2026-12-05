@@ -33,8 +33,7 @@ class PortalDashboardScreen extends ConsumerWidget {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () =>
-            ref.read(portalDashboardProvider.notifier).refresh(),
+        onRefresh: () => ref.read(portalDashboardProvider.notifier).refresh(),
         child: AsyncStateView<PortalDashboard>(
           value: dashboard,
           onRetry: () => ref.read(portalDashboardProvider.notifier).refresh(),
@@ -234,9 +233,7 @@ class _DashboardContent extends StatelessWidget {
                   i++
                 ) ...[
                   if (i > 0) const SizedBox(height: 10),
-                  PortalNotificationTile(
-                    notification: data.notifications[i],
-                  ),
+                  PortalNotificationTile(notification: data.notifications[i]),
                 ],
               ],
             ),
@@ -369,9 +366,8 @@ class _Meta extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF475569),
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: const Color(0xFF475569)),
         ),
       ],
     );
@@ -394,9 +390,8 @@ class _Note extends StatelessWidget {
       ),
       child: Text(
         message,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: const Color(0xFF475569),
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: const Color(0xFF475569)),
       ),
     );
   }

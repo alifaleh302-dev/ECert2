@@ -109,6 +109,37 @@ public class MobileApiTests
     }
 
     [Fact]
+    public async Task Logout_revokes_every_refresh_token_for_the_student()
+    {
+        var phone = NewPhone();
+        await Factory.SeedPortalStudentAsync(phone);
+
+        var first = await NewMobileClient().PostAsJsonAsync("/api/portal/auth/login", new
+        {
+            identifier = phone,
+            password = TestAppFactory.PortalPassword
+        });
+        using var firstDoc = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
+        var firstRefresh = firstDoc.RootElement.GetProperty("data").GetProperty("refreshToken").GetString()!;
+
+        var second = await NewMobileClient().PostAsJsonAsync("/api/portal/auth/login", new
+        {
+            identifier = phone,
+            password = TestAppFactory.PortalPassword
+        });
+        using var secondDoc = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
+        var secondRefresh = secondDoc.RootElement.GetProperty("data").GetProperty("refreshToken").GetString()!;
+
+        var logout = await NewMobileClient().PostAsJsonAsync(
+            "/api/portal/auth/logout", new { refreshToken = firstRefresh });
+        Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+
+        var replay = await NewMobileClient().PostAsJsonAsync(
+            "/api/portal/auth/refresh", new { refreshToken = secondRefresh });
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+    }
+
+    [Fact]
     public async Task Public_home_is_anonymous_and_returns_the_contract_fields()
     {
         var response = await Factory.CreateClient().GetAsync("/api/v1/public/home");

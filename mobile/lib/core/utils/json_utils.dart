@@ -15,7 +15,8 @@ Map<String, dynamic>? asMapOrNull(Object? value) {
   return null;
 }
 
-List<dynamic> asList(Object? value) => value is List ? value : const <dynamic>[];
+List<dynamic> asList(Object? value) =>
+    value is List ? value : const <dynamic>[];
 
 String? asString(Object? value) {
   if (value is String) {

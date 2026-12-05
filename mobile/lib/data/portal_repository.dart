@@ -31,9 +31,7 @@ class HttpPortalRepository implements PortalRepository {
     Object? payload,
     T Function(Map<String, dynamic> json) parse,
   ) {
-    final list = payload is List
-        ? payload
-        : asList(asMap(payload)['items']);
+    final list = payload is List ? payload : asList(asMap(payload)['items']);
     return list
         .whereType<Map>()
         .map((item) => parse(asMap(item)))

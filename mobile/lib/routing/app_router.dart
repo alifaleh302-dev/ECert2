@@ -31,8 +31,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.isInitializing) return null;
 
       final location = state.matchedLocation;
-      final isPortal =
-          location == '/portal' || location.startsWith('/portal/');
+      final isPortal = location == '/portal' || location.startsWith('/portal/');
 
       if (isPortal && !auth.isAuthenticated) {
         final from = Uri.encodeComponent(state.uri.toString());
@@ -119,14 +118,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/verify',
         builder: (context, state) => VerifyScreen(
           initialPublicId: state.uri.queryParameters['publicId'],
+          initialSignature: state.uri.queryParameters['sig'],
         ),
       ),
     ],

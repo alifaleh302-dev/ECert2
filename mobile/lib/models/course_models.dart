@@ -83,10 +83,7 @@ class CourseCard {
   factory CourseCard.fromJson(Map<String, dynamic> json) {
     return CourseCard(
       id: asInt(json['id']),
-      title: asStringOr(
-        json['title'] ?? json['courseName'],
-        'دورة تدريبية',
-      ),
+      title: asStringOr(json['title'] ?? json['courseName'], 'دورة تدريبية'),
       titleEnglish: asString(json['titleEnglish']),
       summary: asString(json['summary'] ?? json['shortDescription']),
       imageUrl: asString(json['imageUrl']),
@@ -151,7 +148,11 @@ class CoursePartner {
 }
 
 class CertificateFee {
-  const CertificateFee({required this.name, required this.amount, this.description});
+  const CertificateFee({
+    required this.name,
+    required this.amount,
+    this.description,
+  });
 
   final String name;
   final double amount;

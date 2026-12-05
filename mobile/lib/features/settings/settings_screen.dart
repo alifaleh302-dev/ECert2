@@ -90,7 +90,9 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('التطبيق عربي أولاً، ولا توجد لغة أخرى بعد.'),
+                        content: Text(
+                          'التطبيق عربي أولاً، ولا توجد لغة أخرى بعد.',
+                        ),
                       ),
                     );
                   },
@@ -187,9 +189,9 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _clearCache(BuildContext context, WidgetRef ref) async {
     await ref.read(localCacheProvider).remove(CacheKeys.home);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم مسح البيانات المخبأة.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('تم مسح البيانات المخبأة.')));
   }
 
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
@@ -216,9 +218,8 @@ class SettingsScreen extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     await ref.read(authControllerProvider.notifier).signOut();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم تسجيل الخروج.')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('تم تسجيل الخروج.')));
   }
 }
 

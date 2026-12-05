@@ -48,7 +48,9 @@ void main() {
       expect(taps, 1);
     });
 
-    testWidgets('shows the free badge and fallback seats label', (tester) async {
+    testWidgets('shows the free badge and fallback seats label', (
+      tester,
+    ) async {
       final course = CourseCard(
         id: 8,
         title: 'ورشة تعريفية',

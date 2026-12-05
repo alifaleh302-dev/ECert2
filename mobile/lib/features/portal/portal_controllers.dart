@@ -27,9 +27,10 @@ final portalCoursesProvider =
     );
 
 final portalCertificatesProvider =
-    AsyncNotifierProvider<PortalCertificatesController, List<PortalCertificateRow>>(
-      PortalCertificatesController.new,
-    );
+    AsyncNotifierProvider<
+      PortalCertificatesController,
+      List<PortalCertificateRow>
+    >(PortalCertificatesController.new);
 
 final portalPaymentsProvider =
     AsyncNotifierProvider<PortalPaymentsController, List<PortalPaymentRow>>(
@@ -37,9 +38,10 @@ final portalPaymentsProvider =
     );
 
 final portalNotificationsProvider =
-    AsyncNotifierProvider<PortalNotificationsController, PortalNotificationsPage>(
-      PortalNotificationsController.new,
-    );
+    AsyncNotifierProvider<
+      PortalNotificationsController,
+      PortalNotificationsPage
+    >(PortalNotificationsController.new);
 
 final portalProfileProvider =
     AsyncNotifierProvider<PortalProfileController, PortalProfile>(

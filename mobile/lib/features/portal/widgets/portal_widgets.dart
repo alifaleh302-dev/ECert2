@@ -48,22 +48,10 @@ class PortalStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (tone) {
-      PortalTone.success => (
-        const Color(0xFFE7F7EE),
-        const Color(0xFF15803D),
-      ),
-      PortalTone.warning => (
-        const Color(0xFFFEF3C7),
-        const Color(0xFF92400E),
-      ),
-      PortalTone.danger => (
-        const Color(0xFFFEE2E2),
-        const Color(0xFFB91C1C),
-      ),
-      PortalTone.neutral => (
-        const Color(0xFFF1F5F9),
-        const Color(0xFF475569),
-      ),
+      PortalTone.success => (const Color(0xFFE7F7EE), const Color(0xFF15803D)),
+      PortalTone.warning => (const Color(0xFFFEF3C7), const Color(0xFF92400E)),
+      PortalTone.danger => (const Color(0xFFFEE2E2), const Color(0xFFB91C1C)),
+      PortalTone.neutral => (const Color(0xFFF1F5F9), const Color(0xFF475569)),
     };
 
     return Container(
@@ -74,10 +62,8 @@ class PortalStatusChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: foreground,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
       ),
     );
   }

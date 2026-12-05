@@ -90,9 +90,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (result.requiresPasswordSetup) {
         final token = result.passwordSetupToken;
         if (token == null) {
-          setState(
-            () => _error = 'انتهت صلاحية التحقق. أعد طلب رمز جديد.',
-          );
+          setState(() => _error = 'انتهت صلاحية التحقق. أعد طلب رمز جديد.');
           return;
         }
         setState(() => _setupToken = token);
@@ -153,9 +151,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
       if (!mounted) return;
       if (result.tokens == null) {
-        setState(
-          () => _error = 'تعذر إكمال تعيين كلمة المرور. أعد المحاولة.',
-        );
+        setState(() => _error = 'تعذر إكمال تعيين كلمة المرور. أعد المحاولة.');
         return;
       }
       context.go('/portal');
@@ -216,9 +212,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  isSetup
-                      ? 'اختر كلمة مرور لحسابك لإكمال الدخول.'
-                      : 'استخدم رمز التحقق أو كلمة المرور للوصول إلى دوراتك وشهاداتك.',
+                  isSetup ? 'اختر كلمة مرور لحسابك لإكمال الدخول.' : 'استخدم رمز التحقق أو كلمة المرور للوصول إلى دوراتك وشهاداتك.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.white.withValues(alpha: 0.9),
                     height: 1.6,
@@ -286,7 +280,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           controller: _identifier,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.username, AutofillHints.telephoneNumber],
+          autofillHints: const [
+            AutofillHints.username,
+            AutofillHints.telephoneNumber,
+          ],
           decoration: const InputDecoration(
             labelText: 'رقم الهاتف أو البريد الإلكتروني',
             prefixIcon: Icon(Icons.person_outline_rounded),
@@ -317,10 +314,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             Expanded(
               child: Text(
                 'أُرسل رمز التحقق عبر ${challenge.channelLabel} إلى $destination',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFF1E3A8A),
-                  height: 1.6,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: const Color(0xFF1E3A8A), height: 1.6),
               ),
             ),
           ],
@@ -393,7 +388,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           suffixIcon: IconButton(
             tooltip: _obscure ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
             icon: Icon(
-              _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+              _obscure
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
             ),
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
@@ -408,10 +405,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       Text(
         'إن كانت هذه أول مرة لك، استخدم «رمز التحقق» لتفعيل الحساب وتعيين كلمة المرور.',
         textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: const Color(0xFF64748B),
-          height: 1.6,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: const Color(0xFF64748B), height: 1.6),
       ),
     ];
   }
@@ -428,7 +423,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           suffixIcon: IconButton(
             tooltip: _obscure ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
             icon: Icon(
-              _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+              _obscure
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
             ),
             onPressed: () => setState(() => _obscure = !_obscure),
           ),
@@ -448,9 +445,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       const SizedBox(height: 8),
       Text(
         '8 أحرف على الأقل، وتحتوي على حرف ورقم.',
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: const Color(0xFF64748B),
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: const Color(0xFF64748B)),
       ),
       const SizedBox(height: 16),
       FilledButton(

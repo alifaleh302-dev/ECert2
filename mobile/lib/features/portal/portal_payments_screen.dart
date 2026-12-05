@@ -94,20 +94,14 @@ class _PaymentCard extends StatelessWidget {
                   icon: Icons.numbers_rounded,
                   label: 'فاتورة ${payment.invoiceNumber}',
                 ),
-                _Meta(
-                  icon: Icons.payment_outlined,
-                  label: payment.methodLabel,
-                ),
+                _Meta(icon: Icons.payment_outlined, label: payment.methodLabel),
                 if (payment.date != null)
                   _Meta(
                     icon: Icons.event_outlined,
                     label: Formatters.date(payment.date),
                   ),
                 if (payment.reference != null)
-                  _Meta(
-                    icon: Icons.tag_rounded,
-                    label: payment.reference!,
-                  ),
+                  _Meta(icon: Icons.tag_rounded, label: payment.reference!),
               ],
             ),
           ],
@@ -132,9 +126,8 @@ class _Meta extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF475569),
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: const Color(0xFF475569)),
         ),
       ],
     );

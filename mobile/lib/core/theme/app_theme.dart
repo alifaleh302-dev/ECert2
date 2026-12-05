@@ -130,9 +130,7 @@ class AppTheme {
           fontWeight: FontWeight.w600,
         ),
         side: BorderSide.none,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(30),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
       ),
       dividerTheme: const DividerThemeData(
         color: Color(0xFFE6EAF2),

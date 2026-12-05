@@ -123,9 +123,8 @@ class _Meta extends StatelessWidget {
         const SizedBox(width: 3),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: const Color(0xFF64748B),
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: const Color(0xFF64748B)),
         ),
       ],
     );

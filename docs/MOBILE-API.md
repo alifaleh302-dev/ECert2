@@ -47,8 +47,9 @@
 | `POST /api/portal/auth/refresh` | تدوير رمز التجديد وإصدار access token |
 | `POST /api/portal/auth/logout` | إلغاء رموز التجديد |
 
-جميع هذه المسارات تقبل `accessToken` أو الكوكي، لكن العميل الجوال يستخدم
-`Authorization` فقط.
+مسارات الدخول عامة ولا تحتاج رمزاً (ما عدا `logout` الذي يُستحسن أن يحمل رمز
+التجديد). مسارات البوابة المحمية في القسم التالي تقبل الكوكي أو Bearer،
+والعميل الجوال يستخدم `Authorization` فقط.
 
 ### 1.3 مسارات البوابة المحمية
 
@@ -70,7 +71,7 @@
 | `GET /api/v1/public/courses/{id}` | تفاصيل دورة ودفعاتها |
 | `GET /api/v1/public/posts?type=&search=&page=1&pageSize=20` | الأخبار والمقالات |
 | `GET /api/v1/public/posts/{slug}` | مقال واحد |
-| `GET /api/v1/public/certificates/{publicId}` | التحقق العام من شهادة |
+| `GET /api/v1/public/certificates/{publicId}?sig=...` | التحقق العام من شهادة برابط موقّع |
 
 ### 2.1 استجابة الصفحة الرئيسية
 
@@ -192,6 +193,9 @@
 
 ### 2.4 التحقق من شهادة
 
+الرقم العام وحده لا يكفي: يجب أن يُرسل معه توقيع `sig` الموجود في رابط QR،
+وإلا يعيد الخادم `400`. هذا يحافظ على نفس ضمانات التحقق في الويب.
+
 ```json
 {
   "valid": true,
@@ -203,6 +207,21 @@
   "verificationUrl": "https://.../Verify/..."
 }
 ```
+
+### 2.5 ترقيم الصفحات
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 20,
+  "totalCount": 42,
+  "totalPages": 3
+}
+```
+
+- `pageSize` يُقيّد بين 1 و100.
+- `totalPages` مشتق من `totalCount` وليس مخزّناً.
 
 ## 3. الأخطاء
 

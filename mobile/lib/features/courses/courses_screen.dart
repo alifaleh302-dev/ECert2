@@ -87,9 +87,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () {
                           _searchController.clear();
-                          ref
-                              .read(courseFilterProvider.notifier)
-                              .setSearch('');
+                          ref.read(courseFilterProvider.notifier).setSearch('');
                         },
                       ),
               ),
@@ -228,9 +226,8 @@ class _ListFooter extends ConsumerWidget {
         child: Center(
           child: Text(
             'تم عرض جميع الدورات',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: const Color(0xFF94A3B8),
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: const Color(0xFF94A3B8)),
           ),
         ),
       );

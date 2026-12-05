@@ -38,8 +38,11 @@ class Paged<T> {
 
     final page = asInt(map['page'] ?? map['currentPage'], 1);
     final pageSize = asInt(map['pageSize'] ?? map['perPage'], 20);
-    final total = asIntOrNull(map['total'] ?? map['totalCount'] ?? map['totalItems']);
-    final explicitHasMore = map['hasMore'] ?? map['hasNextPage'] ?? map['hasNext'];
+    final total = asIntOrNull(
+      map['total'] ?? map['totalCount'] ?? map['totalItems'],
+    );
+    final explicitHasMore =
+        map['hasMore'] ?? map['hasNextPage'] ?? map['hasNext'];
     final hasMore = explicitHasMore is bool
         ? explicitHasMore
         : total != null

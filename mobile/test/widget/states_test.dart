@@ -101,9 +101,7 @@ void main() {
           AsyncStateView<List<String>>(
             value: const AsyncValue.data([]),
             isEmpty: (items) => items.isEmpty,
-            emptyBuilder: (context) => const EmptyView(
-              title: 'لا توجد بيانات',
-            ),
+            emptyBuilder: (context) => const EmptyView(title: 'لا توجد بيانات'),
             builder: (items) => const SizedBox.shrink(),
           ),
         ),

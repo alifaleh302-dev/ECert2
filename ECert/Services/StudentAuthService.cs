@@ -198,13 +198,19 @@ public class StudentAuthService
         return new StudentRefreshResult(true, stored.Student, fresh.Token, fresh.ExpiresAt);
     }
 
-    public async Task RevokeRefreshTokenAsync(string? refreshToken, CancellationToken ct = default)
+    /// <summary>
+    /// Resolves the owner even when the presented refresh token was already rotated, so logout can
+    /// revoke the whole family instead of leaving a newer token alive on another device.
+    /// </summary>
+    public async Task<int?> FindStudentIdByRefreshTokenAsync(
+        string? refreshToken, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(refreshToken)) return;
+        if (string.IsNullOrWhiteSpace(refreshToken)) return null;
         var hash = HashToken(refreshToken);
-        await _db.StudentRefreshTokens
-            .Where(t => t.TokenHash == hash && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTime.Now), ct);
+        return await _db.StudentRefreshTokens.AsNoTracking()
+            .Where(t => t.TokenHash == hash)
+            .Select(t => (int?)t.StudentId)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task RevokeAllRefreshTokensAsync(int studentId, CancellationToken ct = default) =>

@@ -111,9 +111,17 @@ class _CertificateCard extends StatelessWidget {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    '/verify?publicId=${Uri.encodeComponent(publicId)}',
-                  ),
+                  onPressed: () {
+                    final signature = certificate.signature;
+                    final query = <String, String>{
+                      'publicId': publicId,
+                      if (signature != null && signature.isNotEmpty)
+                        'sig': signature,
+                    };
+                    context.push(
+                      Uri(path: '/verify', queryParameters: query).toString(),
+                    );
+                  },
                   icon: const Icon(Icons.verified_outlined),
                   label: const Text('التحقق من الشهادة'),
                 ),

@@ -19,13 +19,18 @@ class _FakeHomeRepository implements HomeRepository {
     final data = HomeData(
       site: const SiteInfo(name: 'مركز ECert', tagline: 'تدريب معتمد'),
       theme: AppThemeColors.fallback,
-      hero: const HomeHero(
-        slides: [HeroSlide(title: 'ابدأ رحلتك التدريبية')],
-      ),
+      hero: const HomeHero(slides: [HeroSlide(title: 'ابدأ رحلتك التدريبية')]),
       stats: const HomeStats(courses: 5, certificates: 10),
-      categories: const [CourseCategory(id: 1, name: 'الحاسوب', courseCount: 2)],
+      categories: const [
+        CourseCategory(id: 1, name: 'الحاسوب', courseCount: 2),
+      ],
       featuredCourses: const [
-        CourseCard(id: 1, title: 'دورة تجريبية', isFree: true, seatsAvailable: 2),
+        CourseCard(
+          id: 1,
+          title: 'دورة تجريبية',
+          isFree: true,
+          seatsAvailable: 2,
+        ),
       ],
     );
     return HomeSnapshot(data: data, raw: const <String, dynamic>{});
@@ -43,12 +48,13 @@ class _FakeHomeRepository implements HomeRepository {
   }) async => const Paged<CourseCard>(items: []);
 
   @override
-  Future<CourseDetail> fetchCourse(int id) async =>
-      throw UnimplementedError();
+  Future<CourseDetail> fetchCourse(int id) async => throw UnimplementedError();
 
   @override
-  Future<CertificateVerification> verifyCertificate(String publicId) async =>
-      throw UnimplementedError();
+  Future<CertificateVerification> verifyCertificate(
+    String publicId, {
+    String? signature,
+  }) async => throw UnimplementedError();
 }
 
 Widget _app() {

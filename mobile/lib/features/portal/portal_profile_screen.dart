@@ -86,7 +86,9 @@ class _ProfileContent extends ConsumerWidget {
                   ),
                 ),
                 PortalStatusChip(
-                  label: profile.emailVerified ? 'البريد موثّق' : 'البريد غير موثّق',
+                  label: profile.emailVerified
+                      ? 'البريد موثّق'
+                      : 'البريد غير موثّق',
                   tone: profile.emailVerified
                       ? PortalTone.success
                       : PortalTone.warning,

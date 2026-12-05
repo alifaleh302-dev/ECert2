@@ -123,11 +123,7 @@ class ApiClient {
     return _requireObject(_unwrap(response.data));
   }
 
-  Future<void> postEmpty(
-    String path, {
-    Object? body,
-    bool auth = false,
-  }) async {
+  Future<void> postEmpty(String path, {Object? body, bool auth = false}) async {
     await _send('POST', path, body: body, auth: auth);
   }
 

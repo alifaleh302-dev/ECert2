@@ -165,11 +165,10 @@ public class StudentPortalAuthApiController : ControllerBase
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] StudentRefreshRequest? request,
         CancellationToken ct)
     {
-        var id = User.StudentId();
+        var id = User.StudentId() ??
+            await _auth.FindStudentIdByRefreshTokenAsync(request?.RefreshToken, ct);
         if (id is not null)
             await _auth.RevokeAllRefreshTokensAsync(id.Value, ct);
-        if (!string.IsNullOrWhiteSpace(request?.RefreshToken))
-            await _auth.RevokeRefreshTokenAsync(request.RefreshToken, ct);
 
         await HttpContext.SignOutAsync(StudentAuth.Scheme);
         return Ok(ApiResponse.Ok("تم تسجيل الخروج."));

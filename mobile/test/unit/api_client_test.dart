@@ -100,10 +100,8 @@ void main() {
     test('surfaces business errors with the server Arabic message', () async {
       final client = _client(
         _FakeAdapter(
-          (options) async => _json({
-            'success': false,
-            'message': 'رقم الهاتف غير صحيح',
-          }),
+          (options) async =>
+              _json({'success': false, 'message': 'رقم الهاتف غير صحيح'}),
         ),
       );
 
@@ -147,10 +145,7 @@ void main() {
 
           authorization.add(options.headers['Authorization'] as String?);
           if (options.headers['Authorization'] == 'Bearer old') {
-            return _json({
-              'success': false,
-              'message': 'انتهت الجلسة',
-            }, 401);
+            return _json({'success': false, 'message': 'انتهت الجلسة'}, 401);
           }
           return _json({
             'success': true,
@@ -277,71 +272,77 @@ void main() {
       expect(expired, 1);
     });
 
-    test('keeps using the current token when proactive refresh is offline', () async {
-      final store = MemoryTokenStore(
-        AuthTokens(
-          accessToken: 'still-valid',
-          refreshToken: 'r1',
-          accessTokenExpiresAt: DateTime.now().add(
-            const Duration(seconds: 10),
+    test(
+      'keeps using the current token when proactive refresh is offline',
+      () async {
+        final store = MemoryTokenStore(
+          AuthTokens(
+            accessToken: 'still-valid',
+            refreshToken: 'r1',
+            accessTokenExpiresAt: DateTime.now().add(
+              const Duration(seconds: 10),
+            ),
           ),
-        ),
-      );
-      String? seenAuthorization;
+        );
+        String? seenAuthorization;
 
-      final client = _client(
-        _FakeAdapter((options) async {
-          if (options.path == '/api/portal/auth/refresh') {
-            throw DioException(
-              requestOptions: options,
-              type: DioExceptionType.connectionError,
-            );
-          }
-          seenAuthorization = options.headers['Authorization'] as String?;
-          return _json({
-            'success': true,
-            'data': {'ok': true},
-          });
-        }),
-        store: store,
-      );
+        final client = _client(
+          _FakeAdapter((options) async {
+            if (options.path == '/api/portal/auth/refresh') {
+              throw DioException(
+                requestOptions: options,
+                type: DioExceptionType.connectionError,
+              );
+            }
+            seenAuthorization = options.headers['Authorization'] as String?;
+            return _json({
+              'success': true,
+              'data': {'ok': true},
+            });
+          }),
+          store: store,
+        );
 
-      final data = await client.getObject('/api/v1/portal/me');
+        final data = await client.getObject('/api/v1/portal/me');
 
-      expect(data['ok'], isTrue);
-      expect(seenAuthorization, 'Bearer still-valid');
-      expect(store.current?.accessToken, 'still-valid');
-      expect(store.current?.refreshToken, 'r1');
-    });
+        expect(data['ok'], isTrue);
+        expect(seenAuthorization, 'Bearer still-valid');
+        expect(store.current?.accessToken, 'still-valid');
+        expect(store.current?.refreshToken, 'r1');
+      },
+    );
 
-    test('keeps tokens when the refresh request fails at transport level', () async {
-      final store = MemoryTokenStore(
-        const AuthTokens(accessToken: 'old', refreshToken: 'r1'),
-      );
+    test(
+      'keeps tokens when the refresh request fails at transport level',
+      () async {
+        final store = MemoryTokenStore(
+          const AuthTokens(accessToken: 'old', refreshToken: 'r1'),
+        );
 
-      final client = _client(
-        _FakeAdapter((options) async {
-          if (options.path == '/api/portal/auth/refresh') {
-            throw DioException(
-              requestOptions: options,
-              type: DioExceptionType.connectionError,
-              message: 'offline',
-            );
-          }
-          return _json({'success': false, 'message': 'expired'}, 401);
-        }),
-        store: store,
-      );
+        final client = _client(
+          _FakeAdapter((options) async {
+            if (options.path == '/api/portal/auth/refresh') {
+              throw DioException(
+                requestOptions: options,
+                type: DioExceptionType.connectionError,
+                message: 'offline',
+              );
+            }
+            return _json({'success': false, 'message': 'expired'}, 401);
+          }),
+          store: store,
+        );
 
-      await expectLater(
-        client.getObject('/api/v1/portal/me'),
-        throwsA(
-          isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', isTrue),
-        ),
-      );
-      expect(store.current?.accessToken, 'old');
-      expect(store.current?.refreshToken, 'r1');
-    });
+        await expectLater(
+          client.getObject('/api/v1/portal/me'),
+          throwsA(
+            isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', isTrue),
+          ),
+        );
+        expect(store.current?.accessToken, 'old');
+        expect(store.current?.refreshToken, 'r1');
+      },
+    );
   });
 
   group('ApiClient errors', () {
@@ -368,9 +369,7 @@ void main() {
 
     test('maps unimplemented endpoints to unavailable', () async {
       final client = _client(
-        _FakeAdapter(
-          (options) async => _json('Not Found', 404),
-        ),
+        _FakeAdapter((options) async => _json('Not Found', 404)),
       );
 
       await expectLater(

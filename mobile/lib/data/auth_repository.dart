@@ -97,12 +97,13 @@ class HttpAuthRepository implements AuthRepository {
   Future<void> logout() async {
     final tokens = await _api.loadTokens();
     try {
+      // Keep the stored refresh token as-is: refreshing first would rotate it and
+      // leave the new token alive on the server after the local session is cleared.
       await _api.postEmpty(
         '/api/portal/auth/logout',
         body: tokens == null
             ? const <String, dynamic>{}
             : <String, dynamic>{'refreshToken': tokens.refreshToken},
-        auth: true,
       );
     } catch (_) {
       // The local session is cleared regardless of the server response.

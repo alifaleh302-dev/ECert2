@@ -86,9 +86,7 @@ class ContactSection extends StatelessWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(link.platform),
-        content: SelectableText(
-          link.url.isEmpty ? 'لا يوجد رابط.' : link.url,
-        ),
+        content: SelectableText(link.url.isEmpty ? 'لا يوجد رابط.' : link.url),
         actions: [
           if (link.url.isNotEmpty)
             TextButton(

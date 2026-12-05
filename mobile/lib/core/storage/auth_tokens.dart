@@ -32,8 +32,7 @@ class AuthTokens {
     return AuthTokens(
       accessToken: accessToken ?? this.accessToken,
       refreshToken: refreshToken ?? this.refreshToken,
-      accessTokenExpiresAt:
-          accessTokenExpiresAt ?? this.accessTokenExpiresAt,
+      accessTokenExpiresAt: accessTokenExpiresAt ?? this.accessTokenExpiresAt,
       refreshTokenExpiresAt:
           refreshTokenExpiresAt ?? this.refreshTokenExpiresAt,
     );

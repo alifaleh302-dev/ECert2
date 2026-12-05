@@ -20,7 +20,10 @@ abstract class HomeRepository {
 
   Future<CourseDetail> fetchCourse(int id);
 
-  Future<CertificateVerification> verifyCertificate(String publicId);
+  Future<CertificateVerification> verifyCertificate(
+    String publicId, {
+    String? signature,
+  });
 }
 
 class HttpHomeRepository implements HomeRepository {
@@ -78,19 +81,26 @@ class HttpHomeRepository implements HomeRepository {
     );
     final nested = asMapOrNull(payload['course']);
     if (nested != null && nested.isNotEmpty) {
-      return CourseDetail.fromJson(<String, dynamic>{
-        ...nested,
-        ...payload,
-      }..remove('course'));
+      return CourseDetail.fromJson(
+        <String, dynamic>{...nested, ...payload}..remove('course'),
+      );
     }
     return CourseDetail.fromJson(payload);
   }
 
   @override
-  Future<CertificateVerification> verifyCertificate(String publicId) async {
+  Future<CertificateVerification> verifyCertificate(
+    String publicId, {
+    String? signature,
+  }) async {
+    final query = <String, dynamic>{};
+    final sig = signature?.trim();
+    if (sig != null && sig.isNotEmpty) query['sig'] = sig;
+
     final payload = await _api.getObject(
       '/api/v1/public/certificates/${Uri.encodeComponent(publicId.trim())}',
       auth: false,
+      query: query.isEmpty ? null : query,
     );
     return CertificateVerification.fromJson(payload);
   }

@@ -52,9 +52,7 @@ class PortalNotificationsScreen extends ConsumerWidget {
                 ),
               for (var i = 0; i < page.notifications.length; i++) ...[
                 if (i > 0) const SizedBox(height: 10),
-                PortalNotificationTile(
-                  notification: page.notifications[i],
-                ),
+                PortalNotificationTile(notification: page.notifications[i]),
               ],
             ],
           ),

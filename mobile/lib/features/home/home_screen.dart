@@ -263,9 +263,7 @@ class _HomeContent extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(post.title),
-        content: SelectableText(
-          post.summary ?? 'لا يوجد ملخص لهذا الخبر.',
-        ),
+        content: SelectableText(post.summary ?? 'لا يوجد ملخص لهذا الخبر.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
