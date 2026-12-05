@@ -9,7 +9,9 @@ import 'auth_controller.dart';
 enum _LoginMode { otp, password }
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.from});
+
+  final String? from;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -28,6 +30,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
   bool _obscure = true;
   String? _error;
+
+  String get _target {
+    final from = widget.from;
+    if (from != null &&
+        from.startsWith('/') &&
+        !from.startsWith('//') &&
+        !from.startsWith('/login')) {
+      return from;
+    }
+    return '/portal';
+  }
 
   @override
   void dispose() {
@@ -100,7 +113,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() => _error = 'لم يكتمل تسجيل الدخول. أعد المحاولة.');
         return;
       }
-      context.go('/portal');
+      context.go(_target);
     });
   }
 
@@ -127,7 +140,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() => _error = 'لم يكتمل تسجيل الدخول. أعد المحاولة.');
         return;
       }
-      context.go('/portal');
+      context.go(_target);
     });
   }
 
@@ -154,7 +167,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() => _error = 'تعذر إكمال تعيين كلمة المرور. أعد المحاولة.');
         return;
       }
-      context.go('/portal');
+      context.go(_target);
     });
   }
 

@@ -6,6 +6,7 @@ import '../features/auth/auth_controller.dart';
 import '../features/auth/login_screen.dart';
 import '../features/courses/course_detail_screen.dart';
 import '../features/courses/courses_screen.dart';
+import '../features/enrollment/enrollment_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/portal/portal_certificates_screen.dart';
 import '../features/portal/portal_courses_screen.dart';
@@ -32,12 +33,21 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       final location = state.matchedLocation;
       final isPortal = location == '/portal' || location.startsWith('/portal/');
+      final isEnrollment =
+          location.startsWith('/courses/') && location.endsWith('/apply');
 
-      if (isPortal && !auth.isAuthenticated) {
+      if ((isPortal || isEnrollment) && !auth.isAuthenticated) {
         final from = Uri.encodeComponent(state.uri.toString());
         return '/login?from=$from';
       }
       if (location == '/login' && auth.isAuthenticated) {
+        final from = state.uri.queryParameters['from'];
+        if (from != null &&
+            from.startsWith('/') &&
+            !from.startsWith('//') &&
+            !from.startsWith('/login')) {
+          return from;
+        }
         return '/portal';
       }
       return null;
@@ -118,7 +128,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/courses/:id/apply',
+        builder: (context, state) => EnrollmentScreen(
+          courseId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) =>
+            LoginScreen(from: state.uri.queryParameters['from']),
+      ),
       GoRoute(
         path: '/verify',
         builder: (context, state) => VerifyScreen(

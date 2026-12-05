@@ -37,7 +37,7 @@ public class StudentPortalRegistrationService
         var course = await _db.Courses.AsNoTracking()
             .Include(c => c.Fees)
             .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
-        if (course is null) return null;
+        if (course is null || !course.IsPubliclyVisible) return null;
 
         var student = await LoadStudentAsync(studentId, tracking: false, ct);
         if (student is null) return null;
@@ -108,7 +108,8 @@ public class StudentPortalRegistrationService
         var course = await _db.Courses
             .Include(c => c.Fees)
             .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
-        if (course is null) return new PortalRegistrationPreparation { NotFound = true };
+        if (course is null || !course.IsPubliclyVisible)
+            return new PortalRegistrationPreparation { NotFound = true };
 
         var student = await LoadStudentAsync(studentId, tracking: true, ct);
         if (student is null) return new PortalRegistrationPreparation { NotFound = true };

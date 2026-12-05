@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ECert.Models;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -140,6 +141,71 @@ public class MobileApiTests
     }
 
     [Fact]
+    public async Task Student_registration_requires_bearer_and_rejects_duplicate_applications()
+    {
+        var (courseId, batchId) = await CreateOpenCourseAsync();
+        var phone = NewPhone();
+        await Factory.SeedPortalStudentAsync(phone, courseId: courseId);
+
+        var anonymous = NewMobileClient();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.GetAsync($"/api/portal/registration/{courseId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anonymous.PostAsJsonAsync("/api/portal/applications", new
+            {
+                courseId,
+                batchId,
+                gender = "Male",
+                acceptTerms = true
+            })).StatusCode);
+
+        var login = await NewMobileClient().PostAsJsonAsync("/api/portal/auth/login", new
+        {
+            identifier = phone,
+            password = TestAppFactory.PortalPassword
+        });
+        using var loginDoc = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        var accessToken = loginDoc.RootElement.GetProperty("data").GetProperty("accessToken").GetString()!;
+
+        var client = NewMobileClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        var form = await client.GetAsync($"/api/portal/registration/{courseId}");
+        Assert.Equal(HttpStatusCode.OK, form.StatusCode);
+        using var formDoc = JsonDocument.Parse(await form.Content.ReadAsStringAsync());
+        var formData = formDoc.RootElement.GetProperty("data");
+        Assert.Equal(courseId, formData.GetProperty("courseId").GetInt32());
+        Assert.True(formData.GetProperty("needsGender").GetBoolean());
+        Assert.Contains(
+            formData.GetProperty("batches").EnumerateArray(),
+            item => item.GetProperty("batchId").GetInt32() == batchId);
+
+        var apply = await client.PostAsJsonAsync("/api/portal/applications", new
+        {
+            courseId,
+            batchId,
+            gender = "Male",
+            acceptTerms = true
+        });
+        Assert.Equal(HttpStatusCode.OK, apply.StatusCode);
+        using var applyDoc = JsonDocument.Parse(await apply.Content.ReadAsStringAsync());
+        Assert.True(applyDoc.RootElement.GetProperty("success").GetBoolean());
+        var receipt = applyDoc.RootElement.GetProperty("data");
+        Assert.True(receipt.GetProperty("applicationId").GetInt32() > 0);
+        Assert.False(string.IsNullOrWhiteSpace(receipt.GetProperty("applicationNumber").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(receipt.GetProperty("batchCode").GetString()));
+
+        var duplicate = await client.PostAsJsonAsync("/api/portal/applications", new
+        {
+            courseId,
+            batchId,
+            gender = "Male",
+            acceptTerms = true
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+    }
+
+    [Fact]
     public async Task Public_home_is_anonymous_and_returns_the_contract_fields()
     {
         var response = await Factory.CreateClient().GetAsync("/api/v1/public/home");
@@ -257,6 +323,45 @@ public class MobileApiTests
         Assert.Equal(certificate.Status, data.GetProperty("status").GetString());
         Assert.False(string.IsNullOrWhiteSpace(data.GetProperty("verificationUrl").GetString()));
     }
+
+    private Task<(int CourseId, int BatchId)> CreateOpenCourseAsync() =>
+        Factory.WithDbAsync(async db =>
+        {
+            var suffix = Guid.NewGuid().ToString("N")[..8];
+            var categoryId = await db.Categories.Select(c => c.CategoryId).FirstAsync();
+            var instructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync();
+
+            var course = new Course
+            {
+                CourseName = $"دورة موبايل {suffix}",
+                CourseNameArabic = $"دورة موبايل {suffix}",
+                CourseNameEnglish = $"Mobile Course {suffix}",
+                CategoryId = categoryId,
+                InstructorId = instructorId,
+                Price = 500m,
+                Status = CourseStatuses.OpenForRegistration,
+                CreatedAt = DateTime.Now
+            };
+            db.Courses.Add(course);
+            await db.SaveChangesAsync();
+
+            var batch = new CourseBatch
+            {
+                CourseId = course.CourseId,
+                BatchCode = $"MB-{suffix}",
+                Name = "دفعة الموبايل",
+                StartDate = DateTime.Today.AddDays(10),
+                EndDate = DateTime.Today.AddDays(40),
+                Capacity = 20,
+                Status = BatchStatuses.Open,
+                DeliveryMode = DeliveryModes.InPerson,
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+
+            return (course.CourseId, batch.BatchId);
+        });
 
     private HttpClient NewMobileClient()
     {

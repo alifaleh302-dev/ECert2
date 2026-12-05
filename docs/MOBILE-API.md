@@ -59,6 +59,89 @@
 `invoices`, `applications`, `notifications`, `news`, `events`,
 `recommendations`, `offline-snapshot`, ومسارات تغيير البريد.
 
+### 1.4 التسجيل في دورة من التطبيق
+
+التسجيل متاح **للطالب المسجّل فقط** (Bearer)، وليس للزائر. الهوية تُقرأ من
+جلسة الطالب ولا تُقبل من جسم الطلب؛ الحقول الناقصة فقط هي التي يملأها التطبيق.
+
+`GET /api/portal/registration/{courseId}`
+
+يعيد نموذج التسجيل مع الدفعات المفتوحة وأعلام الحقول الناقصة:
+
+```json
+{
+  "success": true,
+  "data": {
+    "courseId": 12,
+    "courseName": "القيادة الإدارية",
+    "basePrice": 1080,
+    "certificateFee": { "name": "رسوم الشهادة", "amount": 100 },
+    "batches": [
+      {
+        "batchId": 7,
+        "batchCode": "WEB-2026-01",
+        "name": "الدفعة الأولى",
+        "startDate": "2026-12-20T00:00:00Z",
+        "seatsRemaining": 14,
+        "waitlistOnly": false,
+        "price": 1080
+      }
+    ],
+    "studentNumber": "STU-100",
+    "phone": "+967700000000",
+    "email": "student@example.com",
+    "emailVerified": true,
+    "needsArabicName": false,
+    "needsEnglishName": false,
+    "needsGender": true,
+    "needsAcademicCompletion": false,
+    "universities": [],
+    "colleges": [],
+    "specializations": [],
+    "levels": [],
+    "totalWithCertificate": 1180
+  }
+}
+```
+
+`POST /api/portal/applications`
+
+```json
+{
+  "courseId": 12,
+  "batchId": 7,
+  "wantsCertificate": true,
+  "heardFrom": "فيسبوك",
+  "acceptTerms": true,
+  "gender": "Male"
+}
+```
+
+- أرسل فقط الحقول التي أشار إليها النموذج بـ`needs*` (الاسم/الجنس/البيانات
+  الأكاديمية). أي قيمة لهوية موجودة مسبقاً تُتجاهل لصالح القيمة المحفوظة.
+- `acceptTerms` إلزامي.
+- الاستجابة الناجحة:
+
+```json
+{
+  "success": true,
+  "message": "تم إرسال طلب التسجيل.",
+  "data": {
+    "applicationId": 77,
+    "applicationNumber": "APP-77",
+    "courseName": "القيادة الإدارية",
+    "batchCode": "WEB-2026-01",
+    "stage": "Submitted",
+    "stageLabel": "تم الإرسال",
+    "waitlisted": false
+  }
+}
+```
+
+- `400` لخطأ تحقق (رسالة عربية واحدة أو أكثر مفصولة بسطر جديد).
+- `404` إذا كانت الدورة غير موجودة أو غير معلنة للتسجيل.
+- `409` إذا كان للطالب طلب/التحاق نشط في الدورة نفسها.
+
 ## 2. المحتوى العام
 
 كل المسارات التالية `AllowAnonymous` وتعيد غلاف `ApiResponse<T>` نفسه.

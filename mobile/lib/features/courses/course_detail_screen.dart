@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/providers.dart';
@@ -232,13 +233,27 @@ class _DetailContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const FilledButton(
-                onPressed: null,
-                child: Text('التسجيل من التطبيق غير متاح بعد'),
+              Builder(
+                builder: (context) {
+                  final hasOpenBatch = detail.batches.any(
+                    (batch) => batch.isAcceptingApplications,
+                  );
+                  return FilledButton.icon(
+                    onPressed: hasOpenBatch
+                        ? () => context.push('/courses/${detail.card.id}/apply')
+                        : null,
+                    icon: const Icon(Icons.app_registration_outlined),
+                    label: Text(
+                      hasOpenBatch
+                          ? 'التسجيل في الدورة'
+                          : 'لا توجد دفعة مفتوحة للتسجيل',
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 8),
               Text(
-                'التسجيل الإلكتروني من التطبيق سيُفتح عند إضافة واجهة التسجيل العامة.',
+                'التسجيل متاح للطلاب المسجّلين في البوابة. سيتم استخدام بيانات حسابك ولن تحتاج لإدخالها مرة أخرى.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: const Color(0xFF64748B),

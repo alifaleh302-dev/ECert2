@@ -1,6 +1,7 @@
 import '../core/api/api_client.dart';
 import '../core/utils/json_utils.dart';
 import '../models/portal_models.dart';
+import '../models/registration_models.dart';
 
 abstract class PortalRepository {
   Future<PortalProfile> me();
@@ -20,6 +21,10 @@ abstract class PortalRepository {
   Future<List<PortalNotice>> news();
 
   Future<List<PortalApplicationRow>> applications();
+
+  Future<RegistrationForm> registrationForm(int courseId);
+
+  Future<ApplicationReceipt> apply(RegistrationRequest request);
 }
 
 class HttpPortalRepository implements PortalRepository {
@@ -102,6 +107,24 @@ class HttpPortalRepository implements PortalRepository {
     return _parseList(
       await _api.getPayload('/api/portal/applications'),
       PortalApplicationRow.fromJson,
+    );
+  }
+
+  @override
+  Future<RegistrationForm> registrationForm(int courseId) async {
+    return RegistrationForm.fromJson(
+      await _api.getObject('/api/portal/registration/$courseId'),
+    );
+  }
+
+  @override
+  Future<ApplicationReceipt> apply(RegistrationRequest request) async {
+    return ApplicationReceipt.fromJson(
+      await _api.postObject(
+        '/api/portal/applications',
+        body: request.toJson(),
+        auth: true,
+      ),
     );
   }
 }

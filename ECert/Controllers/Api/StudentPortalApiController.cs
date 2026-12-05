@@ -21,6 +21,7 @@ namespace ECert.Controllers.Api;
 public class StudentPortalApiController : ControllerBase
 {
     private readonly StudentPortalService _portal;
+    private readonly StudentPortalRegistrationService _registration;
     private readonly StudentLoginService _login;
     private readonly StudentOtpService _otp;
     private readonly AuditLogService _audit;
@@ -29,6 +30,7 @@ public class StudentPortalApiController : ControllerBase
 
     public StudentPortalApiController(
         StudentPortalService portal,
+        StudentPortalRegistrationService registration,
         StudentLoginService login,
         StudentOtpService otp,
         AuditLogService audit,
@@ -36,6 +38,7 @@ public class StudentPortalApiController : ControllerBase
         IAntiforgery antiforgery)
     {
         _portal = portal;
+        _registration = registration;
         _login = login;
         _otp = otp;
         _audit = audit;
@@ -129,6 +132,84 @@ public class StudentPortalApiController : ControllerBase
         if (id is null) return Unauthorized(ApiResponse.Fail("يجب تسجيل الدخول أولاً"));
 
         return Ok(ApiResponse<IReadOnlyList<PortalApplicationRow>>.Ok(await _portal.GetApplicationsAsync(id.Value, ct)));
+    }
+
+    [HttpGet("registration/{courseId:int}")]
+    public async Task<IActionResult> RegistrationForm(int courseId, CancellationToken ct)
+    {
+        var id = User.StudentId();
+        if (id is null) return Unauthorized(ApiResponse.Fail("يجب تسجيل الدخول أولاً"));
+
+        var model = await _registration.BuildFormAsync(id.Value, courseId, ct: ct);
+        if (model is null) return NotFound(ApiResponse.Fail("الدورة غير موجودة أو غير متاحة للتسجيل."));
+
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        return Ok(ApiResponse<PortalRegistrationFormDto>.Ok(MapRegistrationForm(model)));
+    }
+
+    [HttpPost("applications")]
+    [ValidateAntiforgeryHeader]
+    [EnableRateLimiting("portal-registration")]
+    public async Task<IActionResult> Apply(
+        [FromBody] PortalRegistrationApiRequest request, CancellationToken ct)
+    {
+        var id = User.StudentId();
+        if (id is null) return Unauthorized(ApiResponse.Fail("يجب تسجيل الدخول أولاً"));
+        if (request.CourseId <= 0)
+            return BadRequest(ApiResponse.Fail("الدورة غير صحيحة."));
+
+        var input = new PortalRegistrationSubmitModel
+        {
+            CourseId = request.CourseId,
+            BatchId = request.BatchId,
+            WantsCertificate = request.WantsCertificate,
+            HeardFrom = request.HeardFrom,
+            AcceptTerms = request.AcceptTerms,
+            FullNameArabic = request.FullNameArabic,
+            FullNameEnglish = request.FullNameEnglish,
+            Gender = request.Gender,
+            UniversityId = request.UniversityId,
+            CollegeId = request.CollegeId,
+            AcademicSpecializationId = request.AcademicSpecializationId,
+            AcademicLevel = request.AcademicLevel
+        };
+
+        var preparation = await _registration.PrepareAsync(id.Value, request.CourseId, input, ct);
+        if (preparation.NotFound)
+            return NotFound(ApiResponse.Fail("الدورة غير موجودة أو غير متاحة للتسجيل."));
+
+        if (preparation.Errors.Count > 0)
+        {
+            var message = string.Join("\n", preparation.Errors
+                .Select(error => error.Message)
+                .Distinct(StringComparer.Ordinal));
+            return BadRequest(ApiResponse.Fail(message));
+        }
+
+        try
+        {
+            var application = await _registration.CommitAsync(preparation, id.Value, ct);
+            var receipt = await _registration.GetSuccessAsync(id.Value, application.ApplicationId, ct);
+            if (receipt is null)
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    ApiResponse.Fail("تم حفظ الطلب لكن تعذر تحميل إيصاله."));
+
+            Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+            return Ok(ApiResponse<PortalApplicationReceiptDto>.Ok(
+                new PortalApplicationReceiptDto(
+                    receipt.ApplicationId,
+                    receipt.ApplicationNumber,
+                    receipt.CourseName,
+                    receipt.BatchCode,
+                    receipt.Stage,
+                    receipt.StageLabel,
+                    receipt.Waitlisted),
+                "تم إرسال طلب التسجيل."));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ApiResponse.Fail(ex.Message));
+        }
     }
 
     [HttpGet("notifications")]
@@ -267,4 +348,67 @@ public class StudentPortalApiController : ControllerBase
 
         return Ok(ApiResponse.Ok("تم تأكيد البريد الإلكتروني"));
     }
+
+    private static PortalRegistrationFormDto MapRegistrationForm(PortalRegistrationViewModel model) =>
+        new()
+        {
+            CourseId = model.CourseId,
+            CourseName = model.CourseName,
+            CourseNameEnglish = model.CourseNameEnglish,
+            RequiresAcademicDetails = model.RequiresAcademicDetails,
+            BasePrice = model.BasePrice,
+            CertificateFee = model.CertificateFee is null
+                ? null
+                : new PortalRegistrationFeeDto(
+                    model.CertificateFee.Name,
+                    model.CertificateFee.Amount,
+                    model.CertificateFee.Description),
+            Batches = model.Batches.Select(batch => new PortalRegistrationBatchDto(
+                batch.BatchId,
+                batch.BatchCode,
+                batch.Name,
+                batch.StartDate,
+                batch.EndDate,
+                batch.SeatsRemaining,
+                batch.WaitlistOnly,
+                batch.Price)).ToList(),
+            SelectedBatchId = model.SelectedBatchId,
+            WaitlistOnly = model.WaitlistOnly,
+            WantsCertificate = model.WantsCertificate,
+            HeardFrom = model.HeardFrom,
+            AcceptTerms = model.AcceptTerms,
+            StudentNumber = model.StudentNumber,
+            FullNameArabic = model.FullNameArabic,
+            FullNameEnglish = model.FullNameEnglish,
+            Gender = model.Gender,
+            Phone = model.Phone,
+            Email = model.Email,
+            EmailVerified = model.EmailVerified,
+            UniversityName = model.UniversityName,
+            CollegeName = model.CollegeName,
+            SpecializationName = model.SpecializationName,
+            AcademicLevel = model.AcademicLevel,
+            NeedsArabicName = model.NeedsArabicName,
+            NeedsEnglishName = model.NeedsEnglishName,
+            NeedsGender = model.NeedsGender,
+            NeedsAcademicCompletion = model.NeedsAcademicCompletion,
+            NeedsUniversitySelection = model.NeedsUniversitySelection,
+            NeedsCollegeSelection = model.NeedsCollegeSelection,
+            NeedsSpecializationSelection = model.NeedsSpecializationSelection,
+            NeedsLevelSelection = model.NeedsLevelSelection,
+            UniversityId = model.UniversityId,
+            CollegeId = model.CollegeId,
+            AcademicSpecializationId = model.AcademicSpecializationId,
+            Universities = model.Universities.Select(MapAcademicOption).ToList(),
+            Colleges = model.Colleges.Select(MapAcademicOption).ToList(),
+            Specializations = model.Specializations.Select(MapAcademicOption).ToList(),
+            Levels = model.Levels.Select(MapAcademicOption).ToList(),
+            GenderLabel = model.GenderLabel,
+            EmailStateLabel = model.EmailStateLabel,
+            CertificateAmount = model.CertificateAmount,
+            TotalWithCertificate = model.TotalWithCertificate
+        };
+
+    private static PortalAcademicOptionDto MapAcademicOption(AcademicOption option) =>
+        new(option.Id, option.Name, option.ParentId);
 }

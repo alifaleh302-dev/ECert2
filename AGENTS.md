@@ -358,6 +358,7 @@ dotnet test ECert.slnx
 - **أصول البوابة:** Bootstrap RTL والخط `IBM Plex Sans Arabic` مستضافان محلياً (`/lib/bootstrap`, `/fonts`) لتظهر البوابة بنفس الشكل دون إنترنت ودون CDN.
 - **الجلسة:** كوكي الطالب 30 يوماً مع `SlidingExpiration`؛ `/portal/login` يعيد التوجيه للبوابة إذا كانت الجلسة صالحة، وعند فشل الشبكة يعرض الصفحة الرئيسية المخزنة إن وُجدت.
 - **اختبارات الحماية:** `ECert.Tests/StudentPortalOfflineTests.cs` يغطي اللقطة، الفصل بين الإشعارات والأخبار، تعليم كمقروء، صفحات الأحداث، والملف الشخصي.
+- **تسجيل الموبايل:** `ECert.Tests/MobileApiTests.cs` يغطي رفض الزائر، نموذج التسجيل، إنشاء الطلب، ورفض التكرار بـ409.
 
 ## 20. خط أساس الجودة والأداء (الموجة 1)
 
@@ -417,6 +418,10 @@ dotnet test ECert.slnx
 - عنوان API افتراضي `http://10.0.2.2:5000` ويُغيَّر بـ
   `--dart-define=API_BASE_URL=...`. الإنتاج HTTPS فقط.
 - الرموز في `flutter_secure_storage` فقط، وتجديد واحد عند 401 ثم إعادة الطلب.
+- تسجيل الطالب من التطبيق: `GET /api/portal/registration/{courseId}` و
+  `POST /api/portal/applications` (Bearer فقط)، ويعيد استخدام
+  `StudentPortalRegistrationService`؛ الهوية من جلسة `Student` ولا تُقبل من الجسم.
+  شاشة `lib/features/enrollment/` وزرها في تفاصيل الدورة محميان بتوجيه `/login?from=...`.
 - أوامر العمل (من `mobile/`): `flutter pub get`, `flutter analyze`, `flutter test`.
   لا يوجد Android SDK في بيئة التطوير هذه، فلا تُدّعِ بناء APK.
 - نقاط الدخول: `lib/main.dart`, `lib/app.dart`, `lib/routing/app_router.dart`,
