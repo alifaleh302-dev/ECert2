@@ -10,6 +10,16 @@ namespace ECert.Services;
 public static class StudentAuth
 {
     public const string Scheme = "StudentPortal";
+
+    /// <summary>
+    /// Stateless bearer scheme used by the mobile client. Kept separate from the portal cookie so a
+    /// request may present either credential without weakening the other.
+    /// </summary>
+    public const string BearerScheme = "StudentBearer";
+
+    /// <summary>Comma-separated list accepted by <c>[Authorize(AuthenticationSchemes = ...)]</c>.</summary>
+    public const string ApiSchemes = Scheme + "," + BearerScheme;
+
     public const string CookieName = "ecert_student";
     public const string LoginPath = "/portal/login";
 

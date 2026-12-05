@@ -15,6 +15,12 @@ public sealed class ValidateAntiforgeryHeaderAttribute : Attribute, IAsyncAuthor
 {
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
+        // A bearer token is an explicit credential a browser never attaches automatically, so the
+        // cross-site request this check defends against does not apply to the mobile client.
+        if (context.HttpContext.Request.Headers.Authorization.ToString()
+            .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return;
+
         var antiforgery = context.HttpContext.RequestServices.GetRequiredService<IAntiforgery>();
         try
         {

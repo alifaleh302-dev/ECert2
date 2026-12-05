@@ -207,6 +207,7 @@ builder.Services.AddScoped<NumberSequenceService>();
 builder.Services.AddScoped<StudentEnrollmentStatusService>();
 builder.Services.AddScoped<StudentMergeService>();
 builder.Services.AddScoped<BatchCapacityService>();
+builder.Services.AddScoped<PublicCatalogService>();
 builder.Services.AddScoped<BatchReportService>();
 builder.Services.AddScoped<ApplicationsQueryService>();
 builder.Services.AddScoped<ApplicationsImportService>();
@@ -229,6 +230,7 @@ builder.Services.AddScoped<ContentNotificationSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<StudentAuthService>();
+builder.Services.AddScoped<StudentAccessTokenService>();
 builder.Services.AddScoped<StudentLoginService>();
 builder.Services.AddScoped<StudentSecurityNotificationService>();
 builder.Services.AddScoped<StudentProfileService>();
@@ -375,7 +377,8 @@ builder.Services.AddAuthentication().AddCookie(StudentAuth.Scheme, options =>
             return Task.CompletedTask;
         }
     };
-});
+})
+.AddScheme<AuthenticationSchemeOptions, StudentBearerAuthenticationHandler>(StudentAuth.BearerScheme, _ => { });
 
 builder.Services.AddAuthorization();
 
@@ -435,6 +438,15 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("public-catalog", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 240,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
