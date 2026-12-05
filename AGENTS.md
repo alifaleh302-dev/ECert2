@@ -297,6 +297,22 @@ dotnet test ECert.slnx
 - لا تضف `HasQueryFilter` عاماً على `Student` أو `Registration` دون مراجعة كل الاستعلامات والاختبارات.
 - المعاملات المالية يجب أن تمر عبر خدمات الدفاتر الحالية، لا عبر تحديث حقول الرصيد مباشرة.
 
+### 15.1 حدود ترقية التبعيات
+
+- ابق على **EF Core 9 / Pomelo 9**. لا تقبل `Microsoft.EntityFrameworkCore.Design` أو
+  `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` 10.x قبل توفر Pomelo متوافق مع EF Core 10؛
+  الخلط يسبب `NU1608` و`CS1705` وفشل تهيئة قاعدة الاختبار.
+- ابق على **.NET 10 LTS**. لا ترفع صورة Docker وحدها إلى `sdk/aspnet:11.0`؛ ترقية .NET 11 تحتاج
+  تغيير TFM وSDK وruntime وCI و`global.json` معاً.
+- SkiaSharp 2.88.9 يعتمد HarfBuzzSharp 2.8.2.x. لا ترفع
+  `HarfBuzzSharp.NativeAssets.Linux` إلى 15.x منفصلاً عن SkiaSharp؛ عدم التطابق يظهر وقت التشغيل
+  في تشكيل النصوص العربية لبطاقات المشاركة.
+- `MySqlConnector` 3.0.0 متوافق مع Pomelo 9 واجتاز 564 اختباراً؛ ترقياته الرئيسية القادمة تحتاج
+  مراجعة ملاحظات الإصدار واختبارات MySQL كاملة.
+- ترقيات إجراءات GitHub (`checkout`، `setup-dotnet`، `upload-artifact`، `codeql-action`،
+  `dependency-review-action`) آمنة عندما يمر CI؛ أما CodeQL/Dependency Review فمتعطّلان على
+  المستودع الخاص لغياب GHAS.
+
 ## 16. ملفات مهمة
 
 | الملف | لماذا يهم |
