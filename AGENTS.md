@@ -405,3 +405,18 @@ dotnet test ECert.slnx
   الصحة و503 عند فشل قاعدة البيانات، مع `status` و`checks` و`traceId`.
 - **اختبارات الحماية:** `ECert.Tests/ObservabilityTests.cs` يغطي الجاهزية، تمرير/استبدال
   معرّف الارتباط، ووجود `traceId` في `problem+json`.
+
+## 22. تطبيق الجوال (Flutter)
+
+- الكود في `mobile/`، Flutter 3.50 / Dart 3.14، واجهة عربية RTL وMaterial 3.
+- الحزم الأساسية: `flutter_riverpod` 3، `go_router`، `dio`،
+  `flutter_secure_storage`، `shared_preferences`، `cached_network_image`، `intl`.
+- العقد الملزم: `docs/MOBILE-API.md`. لا تعدّل الـ backend لأجل التطبيق،
+  وإذا لم يكن المسار منشوراً تظهر حالة «غير متاح بعد».
+- عنوان API افتراضي `http://10.0.2.2:5000` ويُغيَّر بـ
+  `--dart-define=API_BASE_URL=...`. الإنتاج HTTPS فقط.
+- الرموز في `flutter_secure_storage` فقط، وتجديد واحد عند 401 ثم إعادة الطلب.
+- أوامر العمل (من `mobile/`): `flutter pub get`, `flutter analyze`, `flutter test`.
+  لا يوجد Android SDK في بيئة التطوير هذه، فلا تُدّعِ بناء APK.
+- نقاط الدخول: `lib/main.dart`, `lib/app.dart`, `lib/routing/app_router.dart`,
+  `lib/core/api/api_client.dart`, و`lib/features/*`.
