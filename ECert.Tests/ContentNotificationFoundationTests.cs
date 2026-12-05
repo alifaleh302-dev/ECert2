@@ -217,7 +217,7 @@ public class ContentNotificationFoundationTests
         var portal = scope.ServiceProvider.GetRequiredService<StudentPortalService>();
 
         var notifications = await portal.GetNotificationsAsync(seed.StudentId);
-        var reminder = Assert.Single(notifications.Where(n => n.Type == "PaymentReminder"));
+        var reminder = Assert.Single(notifications, n => n.Type == "PaymentReminder");
         Assert.False(reminder.IsRead);
         Assert.Equal(1, await portal.GetUnreadNotificationCountAsync(seed.StudentId));
 

@@ -54,11 +54,30 @@
 - **EF Core Migrations:** استبدال `EnsureCreated` بخط أساس `InitialCreate` + `Database.MigrateAsync()`.
 - **التخزين المؤقت:** سياسات `OutputCache` للصفحات العامة مع إبطال بالوسم عند تعديل المحتوى.
 
-### الموجة 3
+### الموجة 3 — المنجز
 
-- تفكيك أكبر 5 Controllers إلى خدمات استعلام/أوامر.
-- إزالة التكرار (منتقيات الدفعات/الدورات، `FollowMergeAsync`).
-- تدقيق إتاحة واجهات الإدارة، وتحسين SEO (`sitemap.xml`، `robots.txt`، JSON-LD).
+- **تفكيك الطلبات:** `ApplicationsController` من 1,210 إلى 675 سطراً، مع
+  `ApplicationsQueryService` و`ApplicationsImportService` و`ApplicationsExportService`
+  و`ApplicationsBulkDecisionService`؛ بقيت المسارات والصلاحيات والتحويلات كما هي.
+- **تفكيك بوابة الطالب:** `StudentPortalController` من 930 إلى 554 سطراً، مع
+  `StudentProfileService` و`StudentContactChangeService` و`StudentPasswordChangeService`؛
+  بقيت رموز OTP والتدقيق وإشعارات الأمان ورسائل التحقق كما هي.
+- **تفكيك المحتوى:** `ContentController` من 825 إلى 598 سطراً، مع
+  `ContentWorkflowService` و`ContentCategoryService` و`ContentTaxonomyService`؛ بقيت
+  انتقالات الحالة وسجلات التدقيق والتحويلات كما هي.
+- **SEO:** `sitemap.xml` و`robots.txt` ديناميكيان من المحتوى المنشور، مع JSON-LD لـ
+  `EducationalOrganization` و`Course` و`BreadcrumbList`، وحماية `sameAs` من مخططات غير HTTP(S).
+- **الإتاحة:** رابط تخطي، `<main>` واحد، تسميات حقول البحث، `<caption>`/`scope` للجداول،
+  ومناطق `aria-live` لأخطاء النماذج في صفحات الإدارة والعامة التي شملها التدقيق.
+- **الاختبارات:** 534/534 ناجح (506 خط أساس + 28 اختباراً جديداً).
+
+### الموجة 3 — المتبقي
+
+- تفكيك `CoursesManageController` و`CertificatesController` (باقي أكبر خمسة).
+- توحيد `FollowMergeAsync` بين `StudentPortalService` و`StudentDirectoryService`،
+  وتوحيد منتقيات الدفعات/الدورات المكررة.
+- استكمال الموجة 2: EF Core Migrations و`OutputCache` للصفحات العامة (يحتاج الأول
+  خط أساس للقواعد القائمة، ويحتاج الثاني معالجة nonce حتى لا تُخزّن صفحات المصادقة).
 
 ## 4. قرارات معمارية
 
@@ -86,3 +105,4 @@
 | 2026-12-04 | اعتماد الأولويات: أمان، أداء، معمارية. |
 | 2026-12-04 | إطلاق وكلاء الموجة 1: CI، SEC، PERF (ثم TEST). |
 | 2026-12-04 | الموجة 2: تسلسل أرقام موحّد، فهارس ترقيم، CSP بـnonce، ورصد/جاهزية. المجموعة الكاملة 506/506. |
+| 2026-12-05 | الموجة 3: تفكيك الطلبات/البوابة/المحتوى، SEO ديناميكي، وإتاحة. المجموعة الكاملة 534/534، وفحص التنسيق أخضر. |

@@ -1,4 +1,4 @@
-﻿using ECert.Models;
+using ECert.Models;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 

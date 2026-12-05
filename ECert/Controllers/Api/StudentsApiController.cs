@@ -30,8 +30,12 @@ public class StudentsApiController : ControllerBase
             .Include(r => r.Course)
             .Select(r => new
             {
-                r.RegistrationId, r.FullName, r.Phone, r.Email,
-                courseName = r.Course!.CourseName, r.AcceptedDate
+                r.RegistrationId,
+                r.FullName,
+                r.Phone,
+                r.Email,
+                courseName = r.Course!.CourseName,
+                r.AcceptedDate
             }).ToListAsync();
         return Ok(ApiResponse<object>.Ok(students));
     }

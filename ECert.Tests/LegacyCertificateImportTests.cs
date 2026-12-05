@@ -269,9 +269,18 @@ public class LegacyCertificateImportTests
             {
                 ElementType = "barcode",
                 FieldKey = "certificate_number",
-                X = 100, Y = 640, Width = 320, Height = 70,
-                FontSize = 14, FontFamily = "Tajawal", FontColor = "#172033",
-                FontWeight = "600", TextAlign = "center", IsVisible = true, SortOrder = 99, ZIndex = 99
+                X = 100,
+                Y = 640,
+                Width = 320,
+                Height = 70,
+                FontSize = 14,
+                FontFamily = "Tajawal",
+                FontColor = "#172033",
+                FontWeight = "600",
+                TextAlign = "center",
+                IsVisible = true,
+                SortOrder = 99,
+                ZIndex = 99
             });
             db.CertificateDesigns.Add(design);
             await db.SaveChangesAsync();
