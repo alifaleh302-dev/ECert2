@@ -156,6 +156,8 @@ builder.Services.AddScoped<CourseFeeSchemaMigrationService>();
 builder.Services.AddScoped<CertificateDesignService>();
 builder.Services.AddScoped<CertificateRenderService>();
 builder.Services.AddScoped<CertificatePdfService>();
+builder.Services.AddScoped<CertificateQueryService>();
+builder.Services.AddScoped<CertificateExportService>();
 builder.Services.AddScoped<LegacyCertificateImportService>();
 builder.Services.AddScoped<CertificateDesignSchemaMigrationService>();
 builder.Services.AddScoped<CertificatePartnerSlotRepairService>();
