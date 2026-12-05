@@ -117,14 +117,18 @@ public sealed class ExcelImport : IDisposable
 
     /// <summary>Validates the extension and size of an uploaded file, returning an error message when unusable.</summary>
     public static string? ValidateUpload(IFormFile? file)
+        => file is null ? ValidateUpload(null, 0) : ValidateUpload(file.FileName, file.Length);
+
+    /// <summary>Request-independent overload for services that receive an upload's name and size.</summary>
+    public static string? ValidateUpload(string? fileName, long length)
     {
-        if (file is null || file.Length == 0)
+        if (string.IsNullOrEmpty(fileName) || length == 0)
             return "اختر ملف XLSX صالحاً.";
 
-        if (!string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetExtension(fileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
             return "يسمح فقط بملفات XLSX.";
 
-        if (file.Length > MaxFileBytes)
+        if (length > MaxFileBytes)
             return $"حجم الملف يتجاوز الحد المسموح ({MaxFileBytes / 1_000_000} ميجابايت).";
 
         return null;
