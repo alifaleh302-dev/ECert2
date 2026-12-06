@@ -16,6 +16,13 @@
     var registrationStatus = ViewBag.RegistrationStatus as string;
     var canAdjustFees = canManageFees && Model.RegistrationId > 0 &&
         registrationStatus is EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted;
+    var canViewExemptions = ViewBag.CanViewExemptions as bool? ?? false;
+    var canRequestExemption = ViewBag.CanRequestExemption as bool? ?? false;
+    var canApproveExemption = ViewBag.CanApproveExemption as bool? ?? false;
+    var canViewExemptionCap = ViewBag.CanViewExemptionCap as bool? ?? false;
+    var exemptionPending = ViewBag.ExemptionPending as ExemptionRequest;
+    var exemptionUsage = ViewBag.ExemptionUsage as ExemptionCapUsage;
+    var remainingExemptable = Math.Max(0m, Model.OriginalAmount - Model.ExemptionAmount);
 }
 
 <div class="page-header">
@@ -221,12 +228,16 @@
     </section>
 </div>
 
-@if (canAdjustFees)
-{
-    <div class="a-grid-2 mt-3">
+<div class="a-grid-2 mt-3">
+    @if (canViewExemptions)
+    {
         <section class="a-card">
             <div class="a-card__header">
                 <h2 class="a-card__title"><i class="bi bi-shield-check" aria-hidden="true"></i> الإعفاء المالي</h2>
+                @if (exemptionPending != null)
+                {
+                    <span class="a-badge a-badge--warning">طلب معلّق</span>
+                }
             </div>
             <div class="a-card__body">
                 <div class="a-form__grid mb-3">
@@ -239,37 +250,115 @@
                         <strong class="text-success">@Model.ExemptionAmount.ToString("N2") @Currency.Symbol</strong>
                     </div>
                     <div class="a-field mb-0">
-                        <span class="a-field__label">المستحق</span>
-                        <strong>@Model.TotalAmount.ToString("N2") @Currency.Symbol</strong>
+                        <span class="a-field__label">المتبقي القابل للإعفاء</span>
+                        <strong>@remainingExemptable.ToString("N2") @Currency.Symbol</strong>
                     </div>
                 </div>
+
                 @if (!string.IsNullOrWhiteSpace(Model.ExemptionReason))
                 {
                     <p class="a-hint mb-3">السبب: @Model.ExemptionReason</p>
                 }
-                <form asp-action="ApplyExemption" method="post" class="a-form__grid align-items-end"
-                      data-confirm="سيتم تحديث المبلغ المستحق في الفاتورة. هل تريد المتابعة؟">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="RegistrationId" value="@Model.RegistrationId" />
-                    <div class="a-field mb-0">
-                        <label class="a-field__label" for="ExemptionAmount">مبلغ الإعفاء</label>
-                        <input class="form-control form-control-sm" id="ExemptionAmount" name="ExemptionAmount" type="number"
-                               min="0" max="@Model.OriginalAmount" step="0.01"
-                               value="@Model.ExemptionAmount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" required />
-                        <span class="a-hint">لإعفاء كامل أدخل @Model.OriginalAmount.ToString("N2") @Currency.Symbol.</span>
+
+                @if (exemptionUsage != null)
+                {
+                    @if (!exemptionUsage.IsConfigured)
+                    {
+                        <div class="alert alert-warning py-2 small">
+                            سقف الإعفاء لهذه الدفعة غير محدد أو صفر. لا تُقبل طلبات إعفاء جديدة حتى يعيّن مسؤول الإعفاءات سقفاً موجباً.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="a-form__grid mb-3">
+                            <div class="a-field mb-0">
+                                <span class="a-field__label">سقف الدفعة</span>
+                                <strong>@exemptionUsage.Cap!.Value.ToString("N2") @Currency.Symbol</strong>
+                            </div>
+                            <div class="a-field mb-0">
+                                <span class="a-field__label">المعتمد</span>
+                                <strong>@exemptionUsage.Used.ToString("N2") @Currency.Symbol</strong>
+                            </div>
+                            <div class="a-field mb-0">
+                                <span class="a-field__label">المحجوز لطلبات معلّقة</span>
+                                <strong>@exemptionUsage.Reserved.ToString("N2") @Currency.Symbol</strong>
+                            </div>
+                            <div class="a-field mb-0">
+                                <span class="a-field__label">المتاح</span>
+                                <strong class="@((exemptionUsage.Available ?? 0) <= 0 ? "text-danger" : "text-success")">
+                                    @((exemptionUsage.Available ?? 0).ToString("N2")) @Currency.Symbol
+                                </strong>
+                            </div>
+                        </div>
+                    }
+                }
+
+                @if (exemptionPending != null)
+                {
+                    <div class="alert alert-warning py-2 small mb-3">
+                        <div class="d-flex flex-wrap justify-content-between gap-2">
+                            <strong>طلب إعفاء بانتظار الاعتماد</strong>
+                            <strong>@exemptionPending.Amount.ToString("N2") @Currency.Symbol</strong>
+                        </div>
+                        <div class="mt-1">مقدّم الطلب: @exemptionPending.RequestedBy — @exemptionPending.RequestedAt.ToString("yyyy/MM/dd HH:mm")</div>
+                        <div>السبب: @exemptionPending.Reason</div>
+                        @if (canViewExemptions)
+                        {
+                            <a class="fw-semibold" asp-controller="Exemptions" asp-action="Details" asp-route-id="@exemptionPending.ExemptionRequestId">
+                                @(canApproveExemption ? "مراجعة الطلب واتخاذ القرار" : "عرض الطلب")
+                            </a>
+                        }
                     </div>
-                    <div class="a-field mb-0">
-                        <label class="a-field__label" for="Reason">سبب الإعفاء</label>
-                        <input class="form-control form-control-sm" id="Reason" name="Reason" maxlength="500"
-                               value="@Model.ExemptionReason" placeholder="مثال: منحة أو حالة اجتماعية" />
-                    </div>
-                    <div class="a-field mb-0">
-                        <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-check2-circle"></i> حفظ الإعفاء</button>
-                    </div>
-                </form>
+                }
+                else if (canRequestExemption)
+                {
+                    @if (exemptionUsage != null && !exemptionUsage.IsConfigured)
+                    {
+                        <p class="a-hint mb-0">لا يمكن إرسال طلب حتى يُعيَّن سقف إعفاء موجب للدفعة.</p>
+                    }
+                    else if (exemptionUsage != null && (exemptionUsage.Available ?? 0) <= 0)
+                    {
+                        <p class="a-hint mb-0">لا يوجد مبلغ متاح في سقف الدفعة حالياً.</p>
+                    }
+                    else if (remainingExemptable <= 0)
+                    {
+                        <p class="a-hint mb-0">الفاتورة معفاة بالكامل بالفعل.</p>
+                    }
+                    else
+                    {
+                        <form asp-action="RequestExemption" method="post" class="a-form__grid align-items-end">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="InvoiceId" value="@Model.InvoiceId" />
+                            <input type="hidden" name="RegistrationId" value="@Model.RegistrationId" />
+                            <div class="a-field mb-0">
+                                <label class="a-field__label" for="ExemptionAmount">مبلغ الإعفاء المطلوب</label>
+                                <input class="form-control form-control-sm" id="ExemptionAmount" name="ExemptionAmount" type="number"
+                                       min="0.01" max="@remainingExemptable.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" step="0.01"
+                                       required />
+                                <span class="a-hint">الحد الأقصى @remainingExemptable.ToString("N2") @Currency.Symbol.</span>
+                            </div>
+                            <div class="a-field mb-0">
+                                <label class="a-field__label" for="Reason">سبب الإعفاء</label>
+                                <input class="form-control form-control-sm" id="Reason" name="Reason" maxlength="500"
+                                       placeholder="مثال: منحة أو حالة اجتماعية" required />
+                            </div>
+                            <div class="a-field mb-0">
+                                <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-send"></i> إرسال طلب الإعفاء</button>
+                            </div>
+                        </form>
+                        <p class="a-hint mt-2 mb-0">إرسال الطلب لا يغيّر الفاتورة؛ يُطبَّق الإعفاء بعد اعتماد مسؤول آخر.</p>
+                    }
+                }
+                else
+                {
+                    <p class="a-hint mb-0">لديك صلاحية عرض فقط؛ إرسال طلب الإعفاء يتطلب صلاحية «طلب إعفاء مالي».</p>
+                }
             </div>
         </section>
+    }
 
+    @if (canAdjustFees)
+    {
         <section class="a-card">
             <div class="a-card__header">
                 <h2 class="a-card__title"><i class="bi bi-wallet2" aria-hidden="true"></i> رسوم الشهادة</h2>
@@ -314,5 +403,5 @@
                 }
             </div>
         </section>
-    </div>
-}
+    }
+</div>

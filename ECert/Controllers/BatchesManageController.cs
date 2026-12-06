@@ -21,10 +21,11 @@ public class BatchesManageController : Controller
     private readonly AuditLogService _audit;
     private readonly CourseCommandService _courses;
     private readonly NumberSequenceService _numbers;
+    private readonly ExemptionService _exemptions;
 
     public BatchesManageController(ECertDbContext db, BatchCapacityService capacity,
         EnrollmentWorkflowService workflow, AuditLogService audit, CourseCommandService courses,
-        NumberSequenceService numbers)
+        NumberSequenceService numbers, ExemptionService exemptions)
     {
         _db = db;
         _capacity = capacity;
@@ -32,13 +33,19 @@ public class BatchesManageController : Controller
         _audit = audit;
         _courses = courses;
         _numbers = numbers;
+        _exemptions = exemptions;
     }
 
     private bool HasPermission(string permission) =>
         User.HasClaim(c => c.Type == "Permission" && c.Value == permission);
 
-    private bool CanView => User.HasAnyPermission(AdminPermissions.ManageBatches, AdminPermissions.ViewBatches);
+    private bool CanView => User.HasAnyPermission(AdminPermissions.ManageBatches,
+        AdminPermissions.ViewBatches, AdminPermissions.ManageExemptionControl,
+        AdminPermissions.ViewExemptions, AdminPermissions.ApproveExemptions);
     private bool CanManage => HasPermission(AdminPermissions.ManageBatches);
+    private bool CanManageExemptionControl => HasPermission(AdminPermissions.ManageExemptionControl);
+    private bool CanViewExemptionCap => User.HasAnyPermission(AdminPermissions.ViewExemptions,
+        AdminPermissions.ApproveExemptions, AdminPermissions.ManageExemptionControl);
 
     public async Task<IActionResult> Index(
         int? courseId, string? status, string? search,
@@ -103,6 +110,11 @@ public class BatchesManageController : Controller
         batch.WaitlistedCount = batch.Applications.Count(a => a.Stage == ApplicationStages.Waitlisted);
 
         ViewBag.CanManage = CanManage;
+        ViewBag.CanManageExemptionControl = CanManageExemptionControl;
+        ViewBag.CanViewExemptionCap = CanViewExemptionCap;
+        ViewBag.ExemptionUsage = CanViewExemptionCap
+            ? await _exemptions.GetUsageAsync(batch.BatchId)
+            : null;
         ViewBag.CloseReadiness = await _workflow.GetCloseReadinessAsync(id);
         ViewBag.SiblingBatches = await _db.CourseBatches
             .Where(b => b.CourseId == batch.CourseId && b.BatchId != batch.BatchId &&
@@ -120,6 +132,7 @@ public class BatchesManageController : Controller
 
         ViewBag.Courses = await CoursesForPickerAsync();
         ViewBag.Instructors = await InstructorsForPickerAsync();
+        ViewBag.CanManageExemptionControl = CanManageExemptionControl;
         return View(new CourseBatch
         {
             CourseId = courseId ?? 0,
@@ -154,10 +167,29 @@ public class BatchesManageController : Controller
         {
             ViewBag.Courses = await CoursesForPickerAsync();
             ViewBag.Instructors = await InstructorsForPickerAsync();
+            ViewBag.CanManageExemptionControl = CanManageExemptionControl;
             return View(batch);
         }
 
         batch.CreatedAt = DateTime.Now;
+        if (CanManageExemptionControl)
+        {
+            batch.ExemptionCapAmount = batch.ExemptionCapAmount is > 0
+                ? Math.Round(batch.ExemptionCapAmount.Value, 2, MidpointRounding.AwayFromZero)
+                : null;
+            batch.ExemptionCapUpdatedBy = batch.ExemptionCapAmount.HasValue
+                ? User.Identity?.Name ?? "System"
+                : null;
+            batch.ExemptionCapUpdatedAt = batch.ExemptionCapAmount.HasValue ? DateTime.Now : null;
+        }
+        else
+        {
+            // Never trust a posted cap value from a user who may not control it.
+            batch.ExemptionCapAmount = null;
+            batch.ExemptionCapUpdatedBy = null;
+            batch.ExemptionCapUpdatedAt = null;
+        }
+
         _db.CourseBatches.Add(batch);
         await _db.SaveChangesAsync();
 
@@ -170,12 +202,18 @@ public class BatchesManageController : Controller
             ModelState.AddModelError(nameof(batch.CertificateFeeAmount), feeError);
             ViewBag.Courses = await CoursesForPickerAsync();
             ViewBag.Instructors = await InstructorsForPickerAsync();
+            ViewBag.CanManageExemptionControl = CanManageExemptionControl;
             return View(batch);
         }
         await _db.SaveChangesAsync();
 
         await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "CourseBatch", batch.BatchId, null,
             $"{course.CourseNameArabic} / {batch.BatchCode}");
+        if (batch.ExemptionCapAmount is decimal createdCap)
+        {
+            await _audit.LogAsync(User.Identity?.Name ?? "", "UpdateExemptionCap", "CourseBatch", batch.BatchId,
+                null, $"{createdCap:N2}; Created with batch");
+        }
 
         TempData["Success"] = "تمت إضافة الدفعة بنجاح.";
         return RedirectToAction(nameof(Details), new { id = batch.BatchId });
@@ -205,6 +243,7 @@ public class BatchesManageController : Controller
 
         ViewBag.Courses = await CoursesForPickerAsync();
         ViewBag.Instructors = await InstructorsForPickerAsync();
+        await SetBatchExemptionViewBagAsync(batch.BatchId);
         return View(batch);
     }
 
@@ -239,6 +278,7 @@ public class BatchesManageController : Controller
         {
             ViewBag.Courses = await CoursesForPickerAsync();
             ViewBag.Instructors = await InstructorsForPickerAsync();
+            await SetBatchExemptionViewBagAsync(id);
             return View(form);
         }
 
@@ -248,6 +288,7 @@ public class BatchesManageController : Controller
             ModelState.AddModelError(nameof(form.Capacity),
                 $"السعة لا يمكن أن تقل عن عدد المقاعد المشغولة ({occupied}).");
             ViewBag.Courses = await CoursesForPickerAsync();
+            await SetBatchExemptionViewBagAsync(id);
             return View(form);
         }
 
@@ -276,6 +317,7 @@ public class BatchesManageController : Controller
             ModelState.AddModelError(nameof(form.CertificateFeeAmount), feeError);
             ViewBag.Courses = await CoursesForPickerAsync();
             ViewBag.Instructors = await InstructorsForPickerAsync();
+            await SetBatchExemptionViewBagAsync(id);
             return View(form);
         }
         await _db.SaveChangesAsync();
@@ -299,6 +341,27 @@ public class BatchesManageController : Controller
             ? $"تم تحديث الدفعة وترقية {promoted} من قائمة الانتظار."
             : "تم تحديث الدفعة.";
         return RedirectToAction(nameof(Details), new { id = batch.BatchId });
+    }
+
+    /// <summary>
+    /// Changes the whole-batch exemption ceiling. The service locks the batch row, checks
+    /// used+reserved and records the old/new values. Lowering below the committed amount needs an
+    /// explicit SuperAdmin confirmation.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetExemptionCap(int id, decimal? exemptionCapAmount, bool confirmBelowUsage)
+    {
+        if (!CanManageExemptionControl) return Forbid();
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "قيمة سقف الإعفاء غير صالحة.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var result = await _exemptions.SetCapAsync(User, id, exemptionCapAmount, confirmBelowUsage);
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     [HttpPost]
@@ -472,6 +535,14 @@ public class BatchesManageController : Controller
             SeatHoldHours = source.SeatHoldHours,
             PaymentPolicy = source.PaymentPolicy,
             Status = BatchStatuses.Draft,
+            // The ceiling is copied only for a user who is allowed to control it.
+            ExemptionCapAmount = CanManageExemptionControl ? source.ExemptionCapAmount : null,
+            ExemptionCapUpdatedBy = CanManageExemptionControl && source.ExemptionCapAmount.HasValue
+                ? User.Identity?.Name ?? "System"
+                : null,
+            ExemptionCapUpdatedAt = CanManageExemptionControl && source.ExemptionCapAmount.HasValue
+                ? DateTime.Now
+                : null,
             CreatedAt = DateTime.Now
         };
 
@@ -512,8 +583,22 @@ public class BatchesManageController : Controller
         await _db.SaveChangesAsync();
 
         await _audit.LogAsync(User.Identity?.Name ?? "", "Duplicate", "CourseBatch", copy.BatchId, id.ToString(), copy.BatchCode);
+        if (copy.ExemptionCapAmount is decimal copiedCap)
+        {
+            await _audit.LogAsync(User.Identity?.Name ?? "", "UpdateExemptionCap", "CourseBatch", copy.BatchId,
+                null, $"{copiedCap:N2}; Copied from batch {id}");
+        }
         TempData["Success"] = "تم إنشاء نسخة جديدة من الدفعة كمسودة.";
         return RedirectToAction(nameof(Edit), new { id = copy.BatchId });
+    }
+
+    private async Task SetBatchExemptionViewBagAsync(int batchId)
+    {
+        ViewBag.CanManageExemptionControl = CanManageExemptionControl;
+        ViewBag.CanViewExemptionCap = CanViewExemptionCap;
+        ViewBag.ExemptionUsage = CanViewExemptionCap
+            ? await _exemptions.GetUsageAsync(batchId)
+            : null;
     }
 
     private bool ValidateBatch(CourseBatch batch)

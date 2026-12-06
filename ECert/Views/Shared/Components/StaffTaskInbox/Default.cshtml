@@ -1,0 +1,55 @@
+@model ECert.Models.ViewModels.StaffTaskInboxViewModel
+@{
+    var unread = Model.UnreadCount;
+}
+
+<div class="dropdown">
+    <button type="button" class="admin-iconbtn position-relative" data-bs-toggle="dropdown"
+            aria-expanded="false" aria-label="مهامي@(unread > 0 ? $" ({unread} غير مقروءة)" : "")"
+            title="مهامي">
+        <i class="bi bi-bell" aria-hidden="true"></i>
+        @if (unread > 0)
+        {
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                  style="font-size:.6rem">
+                @(unread > 99 ? "99+" : unread.ToString())
+            </span>
+        }
+    </button>
+    <div class="dropdown-menu dropdown-menu-end shadow" style="min-width:20rem;max-width:24rem">
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+            <strong>مهامي</strong>
+            @if (unread > 0)
+            {
+                <span class="badge bg-danger rounded-pill">@unread جديد</span>
+            }
+        </div>
+        @if (Model.Latest.Count == 0)
+        {
+            <div class="px-3 py-4 text-center text-muted small">لا توجد مهام مفتوحة.</div>
+        }
+        else
+        {
+            foreach (var task in Model.Latest)
+            {
+                <a class="dropdown-item py-2" asp-controller="StaffTasks" asp-action="Open" asp-route-id="@task.StaffTaskId">
+                    <span class="d-flex align-items-start gap-2">
+                        <i class="bi @(task.Status == ECert.Models.StaffTaskStatuses.Unread ? "bi-dot text-danger" : "bi-check2 text-muted")"
+                           aria-hidden="true"></i>
+                        <span class="flex-grow-1">
+                            <span class="d-block fw-semibold small">@task.Title</span>
+                            @if (!string.IsNullOrWhiteSpace(task.Body))
+                            {
+                                <span class="d-block text-muted" style="font-size:.78rem">@task.Body</span>
+                            }
+                            <span class="d-block text-muted" style="font-size:.72rem">@task.CreatedAt.ToString("yyyy/MM/dd HH:mm")</span>
+                        </span>
+                    </span>
+                </a>
+            }
+        }
+        <div class="border-top px-3 py-2 text-center">
+            <a asp-controller="StaffTasks" asp-action="Index" class="small">عرض كل المهام</a>
+        </div>
+    </div>
+</div>
