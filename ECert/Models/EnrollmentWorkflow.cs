@@ -11,6 +11,9 @@ public static class ApplicationStages
     public const string Submitted = "Submitted";
     public const string UnderReview = "UnderReview";
     public const string Waitlisted = "Waitlisted";
+
+    /// <summary>Staff asked the guest to correct submitted data; the guest edit link is re-enabled.</summary>
+    public const string CorrectionRequested = "CorrectionRequested";
     public const string Approved = "Approved";
     public const string Enrolled = "Enrolled";
     public const string Rejected = "Rejected";
@@ -29,6 +32,7 @@ public static class ApplicationStages
         Submitted => "مُقدَّم",
         UnderReview => "قيد المراجعة",
         Waitlisted => "قائمة الانتظار",
+        CorrectionRequested => "بحاجة إلى تصحيح البيانات",
         Approved => "مقبول — بانتظار الدفع",
         Enrolled => "مُسجَّل",
         Rejected => "مرفوض",
@@ -36,6 +40,29 @@ public static class ApplicationStages
         Expired => "منتهي",
         Cancelled => "ملغى",
         _ => stage ?? "—"
+    };
+}
+
+/// <summary>
+/// Whether an application has been tied to a student identity. Guest applications stay
+/// <see cref="Unresolved"/> until staff explicitly link or create the student; the public form never
+/// creates or links a student on its own.
+/// </summary>
+public static class ApplicationIdentityStatuses
+{
+    public const string Unresolved = "Unresolved";
+    public const string Linked = "Linked";
+    public const string Created = "Created";
+
+    public static bool IsResolved(string? status) =>
+        status is Linked or Created;
+
+    public static string Label(string? status) => status switch
+    {
+        Unresolved => "هوية غير محلولة",
+        Linked => "مرتبطة بطالب موجود",
+        Created => "أُنشئ لها طالب",
+        _ => status ?? "—"
     };
 }
 

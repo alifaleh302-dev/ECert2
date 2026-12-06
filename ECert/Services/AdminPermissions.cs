@@ -145,6 +145,7 @@ public static class AdminPermissions
             // stay here so roles that only manage enrollments keep access to the post-admission
             // actions that now live on the application details page.
             ["Applications"] = new[] { ManageApplications, ViewApplications, ManageRegistrations, ViewRegistrations },
+            ["IdentityReview"] = new[] { ManageApplications, ViewApplications, ManageStudents, ViewStudents },
             ["BatchesManage"] = new[] { ManageBatches, ViewBatches },
             ["BatchReports"] = new[] { ManageBatches, ViewBatches },
             ["Students"] = new[] { ManageStudents, ViewStudents },
@@ -197,6 +198,7 @@ public static class AdminPermissions
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Applications"] = "طلبات الالتحاق",
+            ["IdentityReview"] = "مراجعة هوية الطلبات",
             ["BatchesManage"] = "الدفعات",
             ["BatchReports"] = "تقارير الدفعات",
             ["Students"] = "الطلاب",

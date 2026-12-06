@@ -64,7 +64,7 @@ public class TraineeManagementTests
         Assert.Equal(chain.Level, application.SubmittedAcademicLevel);
         Assert.Null(application.EnrollmentId);
 
-        var student = await LoadStudentAsync(application.StudentId);
+        var student = await LoadStudentAsync(application.StudentId!.Value);
         Assert.Equal(name, student.FullNameArabic);
         Assert.Equal(chain.UniversityName, student.UniversityNameSnapshot);
     }

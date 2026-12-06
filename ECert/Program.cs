@@ -229,6 +229,7 @@ builder.Services.AddScoped<ApplicationsExportService>();
 builder.Services.AddScoped<ApplicationsBulkDecisionService>();
 builder.Services.AddScoped<EnrollmentWorkflowService>();
 builder.Services.AddScoped<EnrollmentSchemaMigrationService>();
+builder.Services.AddScoped<GuestApplicationSchemaMigrationService>();
 builder.Services.AddScoped<NumberSequenceSchemaMigrationService>();
 builder.Services.AddHostedService<SeatHoldSweeperService>();
 
@@ -246,6 +247,10 @@ builder.Services.AddScoped<IPushNotificationSender, FirebasePushNotificationSend
 builder.Services.AddScoped<ContentNotificationSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
+builder.Services.AddScoped<GuestApplicationOtpService>();
+builder.Services.AddScoped<GuestApplicationAccessTokenService>();
+builder.Services.AddScoped<GuestApplicationService>();
+builder.Services.AddScoped<ApplicationIdentityService>();
 builder.Services.AddScoped<StudentAuthService>();
 builder.Services.AddScoped<StudentAccountService>();
 builder.Services.AddScoped<StudentAccessTokenService>();
@@ -478,6 +483,15 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    options.AddPolicy("guest-application-otp", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 8,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
 
 builder.Services.AddResponseCompression(options =>
@@ -593,9 +607,14 @@ using (var scope = app.Services.CreateScope())
         var whatsAppSettingsMigration = scope.ServiceProvider.GetRequiredService<WhatsAppSettingsSchemaMigrationService>();
         await whatsAppSettingsMigration.EnsureAsync();
         // Students, batches, applications and enrollment columns. Runs after the course and
-        // registration migrations because it reads their tables to backfill.
+        // registration migrations because it reads their tables to backfill. The guest identity
+        // columns must exist first: that service loads Application rows, which now select them.
+        var guestApplicationMigration = scope.ServiceProvider.GetRequiredService<GuestApplicationSchemaMigrationService>();
+        await guestApplicationMigration.EnsureAsync();
         var enrollmentSchemaMigration = scope.ServiceProvider.GetRequiredService<EnrollmentSchemaMigrationService>();
         await enrollmentSchemaMigration.EnsureAsync();
+        // A legacy database may have created Applications inside the enrollment migration.
+        await guestApplicationMigration.EnsureAsync();
         // Batches now exist, so move pricing, optional fees and instructors onto them and attach
         // the batch foreign keys the early table creation could not add yet.
         var batchPricingMigration = scope.ServiceProvider.GetRequiredService<BatchPricingSchemaMigrationService>();
@@ -1079,6 +1098,18 @@ static async Task BaselineMigrationsAsync(ECertDbContext db, ILogger logger)
     var insert = history.GetInsertScript(new HistoryRow(initialMigration, ProductInfo.GetVersion()));
     await db.Database.ExecuteSqlRawAsync(
         insert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
+
+    // The idempotent guest-application schema service already created this migration's shape on
+    // legacy databases. Record it so MigrateAsync does not try to add the columns a second time.
+    var guestMigration = db.Database.GetMigrations()
+        .FirstOrDefault(m => m.EndsWith("_GuestApplicationIdentity", StringComparison.Ordinal));
+    if (guestMigration is not null && await TableExistsAsync(db, "ApplicationPhoneVerifications"))
+    {
+        var guestInsert = history.GetInsertScript(new HistoryRow(guestMigration, ProductInfo.GetVersion()));
+        await db.Database.ExecuteSqlRawAsync(
+            guestInsert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
+    }
+
     logger.LogInformation("Baselined EF Core migrations at {Migration}.", initialMigration);
     await db.Database.MigrateAsync();
 }

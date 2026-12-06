@@ -10,6 +10,17 @@ public sealed record StudentMergeResult(
     int MovedEnrollments,
     int MovedApplications);
 
+public sealed record StudentMergePreview(
+    int DuplicateStudentId,
+    int KeeperStudentId,
+    int Enrollments,
+    int Applications,
+    int OpenApplications,
+    IReadOnlyList<string> Blockers)
+{
+    public bool CanMerge => Blockers.Count == 0;
+}
+
 /// <summary>
 /// Merges a duplicate student identity into the one that should survive. Enrollments and
 /// applications move to the keeper, missing profile fields are filled from the duplicate, and the
@@ -24,6 +35,48 @@ public class StudentMergeService
     {
         _db = db;
         _audit = audit;
+    }
+
+    /// <summary>
+    /// Describes what a merge would move and whether it is safe, without changing anything. The
+    /// merge itself repeats every check, so a stale preview can never authorize an unsafe merge.
+    /// </summary>
+    public async Task<StudentMergePreview> PreviewAsync(int duplicateId, int keeperId,
+        CancellationToken ct = default)
+    {
+        var duplicate = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == duplicateId, ct);
+        var keeper = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == keeperId, ct);
+
+        var blockers = new List<string>();
+        if (duplicate is null) blockers.Add("الطالب المكرر غير موجود.");
+        if (keeper is null) blockers.Add("الطالب الأساسي غير موجود.");
+        if (duplicateId == keeperId) blockers.Add("اختر طالباً مختلفاً للدمج.");
+
+        var enrollments = await _db.Registrations.CountAsync(r => r.StudentId == duplicateId, ct);
+        var applications = await _db.Applications.CountAsync(a => a.StudentId == duplicateId, ct);
+        var openApplications = await _db.Applications.CountAsync(a => a.StudentId == duplicateId &&
+            (a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview ||
+             a.Stage == ApplicationStages.Waitlisted || a.Stage == ApplicationStages.Approved ||
+             a.Stage == ApplicationStages.Enrolled || a.Stage == ApplicationStages.CorrectionRequested), ct);
+
+        if (duplicate is not null && (duplicate.Status == StudentStatuses.Merged || duplicate.MergedIntoStudentId != null))
+            blockers.Add("هذا الطالب مدموج بالفعل.");
+        if (keeper is not null && (keeper.Status == StudentStatuses.Merged || keeper.MergedIntoStudentId != null))
+            blockers.Add("لا يمكن الدمج في هوية مدموجة.");
+
+        if (blockers.Count == 0)
+        {
+            try
+            {
+                await EnsureNoConflictsAsync(duplicateId, keeperId, ct);
+            }
+            catch (InvalidOperationException ex)
+            {
+                blockers.Add(ex.Message);
+            }
+        }
+
+        return new StudentMergePreview(duplicateId, keeperId, enrollments, applications, openApplications, blockers);
     }
 
     public async Task<StudentMergeResult> MergeAsync(int duplicateId, int keeperId, string by,
@@ -114,7 +167,8 @@ public class StudentMergeService
                          a.Stage == ApplicationStages.UnderReview ||
                          a.Stage == ApplicationStages.Waitlisted ||
                          a.Stage == ApplicationStages.Approved ||
-                         a.Stage == ApplicationStages.Enrolled))
+                         a.Stage == ApplicationStages.Enrolled ||
+                         a.Stage == ApplicationStages.CorrectionRequested))
             .Select(a => a.BatchId)
             .ToListAsync(ct);
 
@@ -124,7 +178,8 @@ public class StudentMergeService
                          a.Stage == ApplicationStages.UnderReview ||
                          a.Stage == ApplicationStages.Waitlisted ||
                          a.Stage == ApplicationStages.Approved ||
-                         a.Stage == ApplicationStages.Enrolled))
+                         a.Stage == ApplicationStages.Enrolled ||
+                         a.Stage == ApplicationStages.CorrectionRequested))
             .Select(a => a.BatchId)
             .ToListAsync(ct);
 

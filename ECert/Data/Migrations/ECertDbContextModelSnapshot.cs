@@ -211,6 +211,22 @@ namespace ECert.Data.Migrations
                     b.Property<int?>("EnrollmentId")
                         .HasColumnType("int");
 
+                    b.Property<string>("IdentityResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("IdentityResolvedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("IdentityResolvedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("IdentityStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
@@ -231,7 +247,7 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
 
-                    b.Property<int>("StudentId")
+                    b.Property<int?>("StudentId")
                         .HasColumnType("int");
 
                     b.Property<string>("SubmittedAcademicLevel")
@@ -244,6 +260,9 @@ namespace ECert.Data.Migrations
                     b.Property<string>("SubmittedCollegeName")
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)");
+
+                    b.Property<DateTime?>("SubmittedDataUpdatedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("SubmittedEmail")
                         .HasMaxLength(150)
@@ -291,7 +310,13 @@ namespace ECert.Data.Migrations
 
                     b.HasIndex("StudentId");
 
+                    b.HasIndex("SubmittedEmail");
+
+                    b.HasIndex("SubmittedPhone");
+
                     b.HasIndex("BatchId", "Stage");
+
+                    b.HasIndex("IdentityStatus", "SubmittedAt");
 
                     b.ToTable("Applications");
                 });
@@ -343,6 +368,67 @@ namespace ECert.Data.Migrations
                     b.HasIndex("CourseFeeId");
 
                     b.ToTable("ApplicationFees");
+                });
+
+            modelBuilder.Entity("ECert.Models.ApplicationPhoneVerification", b =>
+                {
+                    b.Property<int>("ApplicationPhoneVerificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ApplicationPhoneVerificationId"));
+
+                    b.Property<int?>("ApplicationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("ClientAddress")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<DateTime?>("ConsumedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("ApplicationPhoneVerificationId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("ApplicationId", "Purpose");
+
+                    b.HasIndex("Destination", "Purpose", "CreatedAt");
+
+                    b.ToTable("ApplicationPhoneVerifications");
                 });
 
             modelBuilder.Entity("ECert.Models.AuditLog", b =>
@@ -461,6 +547,13 @@ namespace ECert.Data.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("CertificateId"));
 
+                    b.Property<string>("BatchCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<int?>("BatchId")
+                        .HasColumnType("int");
+
                     b.Property<string>("CertificateNumber")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -541,6 +634,8 @@ namespace ECert.Data.Migrations
                         .HasColumnType("varchar(24)");
 
                     b.HasKey("CertificateId");
+
+                    b.HasIndex("BatchId");
 
                     b.HasIndex("CertificateNumber")
                         .IsUnique();
@@ -1027,9 +1122,6 @@ namespace ECert.Data.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("CourseId"));
 
-                    b.Property<int>("BookedSeats")
-                        .HasColumnType("int");
-
                     b.Property<int>("CategoryId")
                         .HasColumnType("int");
 
@@ -1057,13 +1149,7 @@ namespace ECert.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<string>("DiscountType")
-                        .HasColumnType("longtext");
-
-                    b.Property<decimal>("DiscountValue")
-                        .HasColumnType("decimal(65,30)");
-
-                    b.Property<DateTime?>("EndDate")
+                    b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("FullDescription")
@@ -1072,14 +1158,11 @@ namespace ECert.Data.Migrations
                     b.Property<string>("ImageUrl")
                         .HasColumnType("longtext");
 
-                    b.Property<int>("InstructorId")
-                        .HasColumnType("int");
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<bool>("IsFeatured")
                         .HasColumnType("tinyint(1)");
-
-                    b.Property<string>("Location")
-                        .HasColumnType("longtext");
 
                     b.Property<string>("Objectives")
                         .HasColumnType("longtext");
@@ -1092,33 +1175,22 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 
-                    b.Property<decimal>("Price")
-                        .HasColumnType("decimal(65,30)");
-
                     b.Property<bool>("RequiresAcademicDetails")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("ShortDescription")
                         .HasColumnType("longtext");
 
-                    b.Property<DateTime?>("StartDate")
-                        .HasColumnType("datetime(6)");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
-
-                    b.Property<int>("TotalSeats")
-                        .HasColumnType("int");
 
                     b.HasKey("CourseId");
 
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("CertificateDesignId");
-
-                    b.HasIndex("InstructorId");
 
                     b.ToTable("Courses");
                 });
@@ -1139,6 +1211,13 @@ namespace ECert.Data.Migrations
                     b.Property<int>("Capacity")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CompletedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
                     b.Property<int>("CourseId")
                         .HasColumnType("int");
 
@@ -1149,6 +1228,13 @@ namespace ECert.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
+
+                    b.Property<string>("DiscountType")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasColumnType("decimal(65,30)");
 
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("datetime(6)");
@@ -1166,14 +1252,8 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
-                    b.Property<decimal?>("PriceOverride")
+                    b.Property<decimal>("Price")
                         .HasColumnType("decimal(65,30)");
-
-                    b.Property<DateTime?>("RegistrationOpenFrom")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<DateTime?>("RegistrationOpenTo")
-                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("Schedule")
                         .HasMaxLength(200)
@@ -1211,7 +1291,7 @@ namespace ECert.Data.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(65,30)");
 
-                    b.Property<int>("CourseId")
+                    b.Property<int>("BatchId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1242,7 +1322,7 @@ namespace ECert.Data.Migrations
 
                     b.HasKey("CourseFeeId");
 
-                    b.HasIndex("CourseId", "SortOrder");
+                    b.HasIndex("BatchId", "SortOrder");
 
                     b.ToTable("CourseFees");
                 });
@@ -1255,7 +1335,7 @@ namespace ECert.Data.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("CourseInstructorId"));
 
-                    b.Property<int>("CourseId")
+                    b.Property<int>("BatchId")
                         .HasColumnType("int");
 
                     b.Property<int>("InstructorId")
@@ -1268,7 +1348,7 @@ namespace ECert.Data.Migrations
 
                     b.HasIndex("InstructorId");
 
-                    b.HasIndex("CourseId", "InstructorId")
+                    b.HasIndex("BatchId", "InstructorId")
                         .IsUnique();
 
                     b.ToTable("CourseInstructors");
@@ -1584,6 +1664,51 @@ namespace ECert.Data.Migrations
                     b.HasIndex("Timestamp");
 
                     b.ToTable("FinancialAuditEntries");
+                });
+
+            modelBuilder.Entity("ECert.Models.GuestApplicationAccessToken", b =>
+                {
+                    b.Property<int>("GuestApplicationAccessTokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("GuestApplicationAccessTokenId"));
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("UseCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("GuestApplicationAccessTokenId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("ApplicationId", "RevokedAt");
+
+                    b.ToTable("GuestApplicationAccessTokens");
                 });
 
             modelBuilder.Entity("ECert.Models.HeroAnimatedText", b =>
@@ -2345,6 +2470,14 @@ namespace ECert.Data.Migrations
 
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CompletedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("CompletionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
 
                     b.Property<int>("CourseId")
                         .HasColumnType("int");
@@ -3382,8 +3515,7 @@ namespace ECert.Data.Migrations
                     b.HasOne("ECert.Models.Student", "Student")
                         .WithMany("Applications")
                         .HasForeignKey("StudentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Batch");
 
@@ -3412,6 +3544,16 @@ namespace ECert.Data.Migrations
                     b.Navigation("CourseFee");
                 });
 
+            modelBuilder.Entity("ECert.Models.ApplicationPhoneVerification", b =>
+                {
+                    b.HasOne("ECert.Models.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("ECert.Models.CashboxTransfer", b =>
                 {
                     b.HasOne("ECert.Models.Course", "Course")
@@ -3423,11 +3565,18 @@ namespace ECert.Data.Migrations
 
             modelBuilder.Entity("ECert.Models.Certificate", b =>
                 {
+                    b.HasOne("ECert.Models.CourseBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ECert.Models.Registration", "Registration")
                         .WithOne("Certificate")
                         .HasForeignKey("ECert.Models.Certificate", "RegistrationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Batch");
 
                     b.Navigation("Registration");
                 });
@@ -3501,17 +3650,9 @@ namespace ECert.Data.Migrations
                         .HasForeignKey("CertificateDesignId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("ECert.Models.Instructor", "Instructor")
-                        .WithMany("Courses")
-                        .HasForeignKey("InstructorId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.Navigation("Category");
 
                     b.Navigation("CertificateDesign");
-
-                    b.Navigation("Instructor");
                 });
 
             modelBuilder.Entity("ECert.Models.CourseBatch", b =>
@@ -3527,20 +3668,20 @@ namespace ECert.Data.Migrations
 
             modelBuilder.Entity("ECert.Models.CourseFee", b =>
                 {
-                    b.HasOne("ECert.Models.Course", "Course")
+                    b.HasOne("ECert.Models.CourseBatch", "Batch")
                         .WithMany("Fees")
-                        .HasForeignKey("CourseId")
+                        .HasForeignKey("BatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Course");
+                    b.Navigation("Batch");
                 });
 
             modelBuilder.Entity("ECert.Models.CourseInstructor", b =>
                 {
-                    b.HasOne("ECert.Models.Course", "Course")
+                    b.HasOne("ECert.Models.CourseBatch", "Batch")
                         .WithMany("CourseInstructors")
-                        .HasForeignKey("CourseId")
+                        .HasForeignKey("BatchId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -3550,7 +3691,7 @@ namespace ECert.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Course");
+                    b.Navigation("Batch");
 
                     b.Navigation("Instructor");
                 });
@@ -3608,6 +3749,17 @@ namespace ECert.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Expense");
+                });
+
+            modelBuilder.Entity("ECert.Models.GuestApplicationAccessToken", b =>
+                {
+                    b.HasOne("ECert.Models.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
                 });
 
             modelBuilder.Entity("ECert.Models.InAppNotification", b =>
@@ -3956,10 +4108,6 @@ namespace ECert.Data.Migrations
                 {
                     b.Navigation("Batches");
 
-                    b.Navigation("CourseInstructors");
-
-                    b.Navigation("Fees");
-
                     b.Navigation("Partners");
 
                     b.Navigation("Registrations");
@@ -3969,7 +4117,11 @@ namespace ECert.Data.Migrations
                 {
                     b.Navigation("Applications");
 
+                    b.Navigation("CourseInstructors");
+
                     b.Navigation("Enrollments");
+
+                    b.Navigation("Fees");
                 });
 
             modelBuilder.Entity("ECert.Models.Expense", b =>
@@ -3985,8 +4137,6 @@ namespace ECert.Data.Migrations
             modelBuilder.Entity("ECert.Models.Instructor", b =>
                 {
                     b.Navigation("CourseInstructors");
-
-                    b.Navigation("Courses");
                 });
 
             modelBuilder.Entity("ECert.Models.Invoice", b =>

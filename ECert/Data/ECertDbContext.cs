@@ -29,6 +29,8 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
     public DbSet<CourseBatch> CourseBatches => Set<CourseBatch>();
     public DbSet<Application> Applications => Set<Application>();
+    public DbSet<ApplicationPhoneVerification> ApplicationPhoneVerifications => Set<ApplicationPhoneVerification>();
+    public DbSet<GuestApplicationAccessToken> GuestApplicationAccessTokens => Set<GuestApplicationAccessToken>();
     public DbSet<ApplicationFee> ApplicationFees => Set<ApplicationFee>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
@@ -370,6 +372,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
             .HasOne(a => a.Student)
             .WithMany(s => s.Applications)
             .HasForeignKey(a => a.StudentId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Application>()
@@ -393,6 +396,31 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Application>().HasIndex(a => a.ApplicationNumber).IsUnique();
         modelBuilder.Entity<Application>().HasIndex(a => new { a.BatchId, a.Stage });
         modelBuilder.Entity<Application>().HasIndex(a => a.StudentId);
+        modelBuilder.Entity<Application>().HasIndex(a => new { a.IdentityStatus, a.SubmittedAt });
+        modelBuilder.Entity<Application>().HasIndex(a => a.SubmittedPhone);
+        modelBuilder.Entity<Application>().HasIndex(a => a.SubmittedEmail);
+
+        modelBuilder.Entity<ApplicationPhoneVerification>()
+            .HasOne(v => v.Application)
+            .WithMany()
+            .HasForeignKey(v => v.ApplicationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ApplicationPhoneVerification>()
+            .HasIndex(v => new { v.ApplicationId, v.Purpose });
+        modelBuilder.Entity<ApplicationPhoneVerification>()
+            .HasIndex(v => new { v.Destination, v.Purpose, v.CreatedAt });
+        modelBuilder.Entity<ApplicationPhoneVerification>()
+            .HasIndex(v => v.ExpiresAt);
+
+        modelBuilder.Entity<GuestApplicationAccessToken>()
+            .HasOne(t => t.Application)
+            .WithMany()
+            .HasForeignKey(t => t.ApplicationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<GuestApplicationAccessToken>().HasIndex(t => t.TokenHash).IsUnique();
+        modelBuilder.Entity<GuestApplicationAccessToken>().HasIndex(t => new { t.ApplicationId, t.RevokedAt });
 
         modelBuilder.Entity<ApplicationFee>()
             .HasOne(f => f.Application)
