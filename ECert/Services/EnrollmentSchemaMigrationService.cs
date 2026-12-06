@@ -36,6 +36,7 @@ public sealed class EnrollmentSchemaMigrationService
         await EnsureTablesAsync();
         await EnsureApplicationColumnsAsync();
         await EnsureRegistrationColumnsAsync();
+        await EnsureBatchColumnsAsync();
         await EnsureStudentPasswordColumnsAsync();
         // The backfills below allocate document numbers; the counter table must exist first.
         await _numberSchema.EnsureAsync();
@@ -182,6 +183,8 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
         await EnsureColumnAsync("Registrations", "StudentId", "INT NULL");
         await EnsureColumnAsync("Registrations", "BatchId", "INT NULL");
         await EnsureColumnAsync("Registrations", "CompletedAt", "DATETIME(6) NULL");
+        await EnsureColumnAsync("Registrations", "CompletedBy", "VARCHAR(150) NULL");
+        await EnsureColumnAsync("Registrations", "CompletionNote", "VARCHAR(500) NULL");
         await EnsureColumnAsync("Registrations", "WithdrawnAt", "DATETIME(6) NULL");
         await EnsureColumnAsync("Registrations", "WithdrawalReason", "VARCHAR(500) NULL");
 
@@ -189,50 +192,50 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
         await EnsureIndexAsync("Registrations", "IX_Registrations_BatchId_Status", "`BatchId`, `Status`");
     }
 
+    private async Task EnsureBatchColumnsAsync()
+    {
+        await EnsureColumnAsync("CourseBatches", "CompletedAt", "DATETIME(6) NULL");
+        await EnsureColumnAsync("CourseBatches", "CompletedBy", "VARCHAR(150) NULL");
+    }
+
     /// <summary>One batch per course so existing offerings keep their dates, room and seats.</summary>
     private async Task BackfillBatchesAsync()
     {
-        var courses = await _db.Courses
-            .Where(c => !c.Batches.Any())
-            .Select(c => new
-            {
-                c.CourseId,
-                c.CourseNameArabic,
-                c.StartDate,
-                c.EndDate,
-                c.Location,
-                c.TotalSeats,
-                c.Status,
-                c.CreatedAt
-            })
-            .ToListAsync();
+        if (!await TableExistsAsync("Courses") || !await TableExistsAsync("CourseBatches"))
+            return;
 
-        if (courses.Count == 0) return;
+        // Read legacy course columns through SQL because the EF model no longer maps them.
+        var startExpr = await ColumnExistsAsync("Courses", "StartDate") ? "c.`StartDate`" : "NULL";
+        var endExpr = await ColumnExistsAsync("Courses", "EndDate") ? "c.`EndDate`" : "NULL";
+        var locationExpr = await ColumnExistsAsync("Courses", "Location") ? "c.`Location`" : "NULL";
+        var capacityExpr = await ColumnExistsAsync("Courses", "TotalSeats") ? "GREATEST(0, c.`TotalSeats`)" : "0";
 
-        var now = DateTime.Now;
-        var year = now.Year;
-
-        foreach (var course in courses)
-        {
-            _db.CourseBatches.Add(new CourseBatch
-            {
-                CourseId = course.CourseId,
-                BatchCode = $"B-{year}-{course.CourseId:D4}",
-                Name = course.CourseNameArabic ?? "الدفعة الحالية",
-                StartDate = course.StartDate,
-                EndDate = course.EndDate,
-                Location = course.Location,
-                DeliveryMode = string.IsNullOrWhiteSpace(course.Location) || course.Location.Contains("أونلاين", StringComparison.Ordinal)
-                    ? DeliveryModes.Online
-                    : DeliveryModes.InPerson,
-                Capacity = Math.Max(0, course.TotalSeats),
-                Status = MapLegacyBatchStatus(course.Status),
-                RegistrationOpenTo = course.StartDate,
-                CreatedAt = course.CreatedAt == default ? now : course.CreatedAt
-            });
-        }
-
-        await _db.SaveChangesAsync();
+        await _db.Database.ExecuteSqlRawAsync($@"
+INSERT INTO `CourseBatches`
+    (`CourseId`, `BatchCode`, `Name`, `StartDate`, `EndDate`, `Location`, `DeliveryMode`,
+     `Capacity`, `Status`, `SeatHoldHours`, `PaymentPolicy`, `CreatedAt`)
+SELECT c.`CourseId`,
+       CONCAT('B-', YEAR(NOW()), '-', LPAD(c.`CourseId`, 4, '0')),
+       COALESCE(NULLIF(c.`CourseNameArabic`, ''), 'الدفعة الحالية'),
+       {startExpr}, {endExpr}, {locationExpr},
+       CASE
+           WHEN {locationExpr} IS NULL OR {locationExpr} = '' THEN 'InPerson'
+           WHEN {locationExpr} LIKE '%أونلاين%' THEN 'Online'
+           ELSE 'InPerson'
+       END,
+       {capacityExpr},
+       CASE c.`Status`
+           WHEN 'OpenForRegistration' THEN 'Open'
+           WHEN 'Published' THEN 'Published'
+           WHEN 'InProgress' THEN 'InProgress'
+           WHEN 'Completed' THEN 'Completed'
+           WHEN 'Archived' THEN 'Completed'
+           ELSE 'Draft'
+       END,
+       72, 'AnyPayment',
+       COALESCE(c.`CreatedAt`, NOW())
+FROM `Courses` c
+WHERE NOT EXISTS (SELECT 1 FROM `CourseBatches` b WHERE b.`CourseId` = c.`CourseId`);");
     }
 
     /// <summary>One student per distinct phone; every registration is pointed at that identity.</summary>

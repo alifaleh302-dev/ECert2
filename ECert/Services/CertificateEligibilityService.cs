@@ -9,11 +9,12 @@ public enum CertificateEligibilityCode
     Eligible,
     AlreadyIssued,
     RegistrationNotAccepted,
-    CourseNotCompleted,
+    BatchNotCompleted,
     CertificateFeeNotSelected,
     InvoiceMissing,
     InvoiceCancelled,
-    CertificateFeeUnpaid
+    CertificateFeeUnpaid,
+    PendingRefund
 }
 
 public sealed record CertificateEligibilityResult(CertificateEligibilityCode Code, string? Message)
@@ -25,21 +26,21 @@ public sealed record CertificateEligibilityResult(CertificateEligibilityCode Cod
     public static CertificateEligibilityResult Blocked(CertificateEligibilityCode code) => code switch
     {
         CertificateEligibilityCode.AlreadyIssued => new(code, "صدرت الشهادة مسبقاً."),
-        CertificateEligibilityCode.RegistrationNotAccepted => new(code, "التسجيل غير مقبول."),
-        CertificateEligibilityCode.CourseNotCompleted => new(code, "الدورة لم تُكتمل بعد."),
+        CertificateEligibilityCode.RegistrationNotAccepted => new(code, "التسجيل غير مكتمل."),
+        CertificateEligibilityCode.BatchNotCompleted => new(code, "الدفعة لم تُغلق بعد."),
         CertificateEligibilityCode.CertificateFeeNotSelected => new(code, "لم تُفعّل رسوم الشهادة لهذا المتدرب."),
         CertificateEligibilityCode.InvoiceMissing => new(code, "لا توجد فاتورة لهذا التسجيل."),
         CertificateEligibilityCode.InvoiceCancelled => new(code, "فاتورة التسجيل ملغاة."),
         CertificateEligibilityCode.CertificateFeeUnpaid => new(code, "الفاتورة غير مسددة بالكامل."),
+        CertificateEligibilityCode.PendingRefund => new(code, "يوجد طلب استرداد معلّق لهذا التسجيل."),
         _ => EligibleResult
     };
 }
 
 /// <summary>
-/// The single gate for certificate issuance. The registration must be accepted or completed
-/// (completed is the state set when the batch is closed), the course completed, and its invoice
-/// fully settled. When the course defines a certificate fee, the invoice must also contain the
-/// fee line (the applicant opted in or a collector activated it).
+/// The single gate for certificate issuance. The enrollment must be completed, its batch must be
+/// closed, no refund may be pending, and the invoice must be fully settled. When the course defines
+/// a certificate fee, the invoice must also contain the fee line.
 /// </summary>
 public class CertificateEligibilityService
 {
@@ -51,6 +52,8 @@ public class CertificateEligibilityService
     {
         if (registration.Course == null)
             registration.Course = await _db.Courses.FirstOrDefaultAsync(c => c.CourseId == registration.CourseId);
+        if (registration.Batch == null && registration.BatchId.HasValue)
+            registration.Batch = await _db.CourseBatches.FirstOrDefaultAsync(b => b.BatchId == registration.BatchId.Value);
 
         var hasCertificateFee = await _db.CourseFees.AnyAsync(f =>
             f.CourseId == registration.CourseId &&
@@ -62,23 +65,29 @@ public class CertificateEligibilityService
                 .Include(i => i.Items)
                 .FirstOrDefaultAsync(i => i.RegistrationId == registration.RegistrationId);
 
-        return Evaluate(registration, hasCertificateFee);
+        var hasPendingRefund = await _db.Refunds.AnyAsync(r =>
+            r.RegistrationId == registration.RegistrationId &&
+            r.Status == RefundStatus.PendingApproval);
+
+        return Evaluate(registration, hasCertificateFee, hasPendingRefund);
     }
 
     /// <summary>In-memory evaluation for callers that already loaded Course and Invoice.Items.</summary>
-    public CertificateEligibilityResult Evaluate(Registration registration, bool courseHasCertificateFee)
+    public CertificateEligibilityResult Evaluate(Registration registration, bool courseHasCertificateFee,
+        bool hasPendingRefund = false)
     {
         if (registration.CertificateIssued)
             return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.AlreadyIssued);
 
-        var isActiveRegistration =
-            string.Equals(registration.Status, EnrollmentStatuses.Accepted, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(registration.Status, EnrollmentStatuses.Completed, StringComparison.OrdinalIgnoreCase);
-        if (!isActiveRegistration)
+        if (!string.Equals(registration.Status, EnrollmentStatuses.Completed, StringComparison.OrdinalIgnoreCase))
             return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.RegistrationNotAccepted);
 
-        if (registration.Course == null || !string.Equals(registration.Course.Status, "Completed", StringComparison.OrdinalIgnoreCase))
-            return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.CourseNotCompleted);
+        if (registration.Batch == null ||
+            !string.Equals(registration.Batch.Status, BatchStatuses.Completed, StringComparison.OrdinalIgnoreCase))
+            return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.BatchNotCompleted);
+
+        if (hasPendingRefund)
+            return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.PendingRefund);
 
         var invoice = registration.Invoice;
         if (invoice == null)

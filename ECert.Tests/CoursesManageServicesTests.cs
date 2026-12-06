@@ -101,13 +101,13 @@ public class CoursesManageServicesTests
     }
 
     [Fact]
-    public async Task Command_service_rejects_an_invalid_status_transition_without_saving()
+    public async Task Command_service_rejects_an_unknown_status_without_saving()
     {
         var courseId = await Factory.CreateCourseAsync(UniqueName("دورة حالة خدمة"));
         await Factory.WithDbAsync(async db =>
         {
             var course = await db.Courses.SingleAsync(c => c.CourseId == courseId);
-            course.Status = CourseStatuses.Completed;
+            course.Status = CourseStatuses.Published;
             await db.SaveChangesAsync();
             return true;
         });
@@ -127,7 +127,7 @@ public class CoursesManageServicesTests
             InstructorId = instructorId,
             SelectedInstructorIds = new List<int> { instructorId },
             Price = 500m,
-            Status = CourseStatuses.Draft
+            Status = "Archived"
         };
 
         commands.Normalize(form);
@@ -140,7 +140,7 @@ public class CoursesManageServicesTests
 
         var persisted = await Factory.WithDbAsync(db =>
             db.Courses.Where(c => c.CourseId == courseId).Select(c => c.Status).SingleAsync());
-        Assert.Equal(CourseStatuses.Completed, persisted);
+        Assert.Equal(CourseStatuses.Published, persisted);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public class CoursesManageServicesTests
                 ["InstructorId"] = instructorId.ToString(),
                 ["SelectedInstructorIds"] = instructorId.ToString(),
                 ["Price"] = "750",
-                ["Status"] = CourseStatuses.OpenForRegistration
+                ["Status"] = "Published"
             });
 
         response.EnsureSuccessStatusCode();

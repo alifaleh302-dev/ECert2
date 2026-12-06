@@ -49,7 +49,7 @@
                         <th scope="col">المدربون</th>
                         <th scope="col">السعر</th>
                         <th scope="col">الحالة</th>
-                        <th scope="col">التاريخ</th>
+                        <th scope="col">أقرب دفعة</th>
                         <th scope="col"><span class="visually-hidden">إجراءات</span></th>
                     </tr>
                 </thead>
@@ -75,21 +75,9 @@
                                         case "Published":
                                             @:<span class="a-badge a-badge--info">منشورة</span>
                                             break;
-                                        case "OpenForRegistration":
-                                            @:<span class="a-badge a-badge--success">مفتوحة للتسجيل</span>
-                                            break;
-                                        case "InProgress":
-                                            @:<span class="a-badge a-badge--brand">جارية</span>
-                                            break;
-                                        case "Completed":
-                                            @:<span class="a-badge a-badge--neutral">مكتملة</span>
-                                            break;
-                                        case "Archived":
-                                            @:<span class="a-badge a-badge--warning">مؤرشفة</span>
-                                            break;
                                     }
                                 </td>
-                                <td>@(course.StartDate?.ToString("yyyy-MM-dd") ?? "-")</td>
+                                <td>@(course.NextBatchStartDate?.ToString("yyyy-MM-dd") ?? "-")</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
                                         <a asp-action="Edit" asp-route-id="@course.CourseId" class="btn btn-outline-primary" title="تعديل" aria-label="تعديل الدورة @course.CourseName"><i class="bi bi-pencil" aria-hidden="true"></i></a>
@@ -99,10 +87,7 @@
                                         <ul class="dropdown-menu">
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Draft" /><button class="dropdown-item">مسودة</button></form></li>
                                             <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Published" /><button class="dropdown-item">نشر</button></form></li>
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="OpenForRegistration" /><button class="dropdown-item" title="حالة قديمة لا تفتح التسجيل؛ استخدم الدفعات">مفتوحة (حالة قديمة)</button></form></li>
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="InProgress" /><button class="dropdown-item">جارية</button></form></li>
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Completed" /><button class="dropdown-item">مكتملة</button></form></li>
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Archived" /><button class="dropdown-item">أرشفة</button></form></li>
+                                            <li><a class="dropdown-item" asp-controller="BatchesManage" asp-action="Index" asp-route-courseId="@course.CourseId">إدارة الدفعات</a></li>
                                         </ul>
                                     </div>
                                 </td>

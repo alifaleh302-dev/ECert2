@@ -368,8 +368,6 @@ public class EnrollmentWorkflowTests
                 PriceOverride = priceOverride,
                 SeatHoldHours = holdHours,
                 PaymentPolicy = policy,
-                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-                RegistrationOpenTo = DateTime.Today.AddDays(30),
                 StartDate = DateTime.Today.AddDays(40),
                 CreatedAt = DateTime.Now
             };

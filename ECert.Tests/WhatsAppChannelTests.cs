@@ -1,5 +1,6 @@
 using System.Net;
 using ECert.Data;
+using ECert.Models;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -269,6 +270,26 @@ public class WhatsAppChannelTests
             $"UPDATE Invoices SET PaidAmount=TotalAmount, Status='Paid' WHERE InvoiceId={invoiceId}");
         var registrationId = Convert.ToInt32(await _fixture.Factory.ScalarAsync(
             $"SELECT RegistrationId FROM Invoices WHERE InvoiceId={invoiceId}"));
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Status = BatchStatuses.Completed,
+                Capacity = 20,
+                StartDate = DateTime.Today.AddDays(-30),
+                EndDate = DateTime.Today.AddDays(-1),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+            var registration = await db.Registrations.SingleAsync(r => r.RegistrationId == registrationId);
+            registration.BatchId = batch.BatchId;
+            registration.Status = EnrollmentStatuses.Completed;
+            await db.SaveChangesAsync();
+            return true;
+        });
 
         try
         {

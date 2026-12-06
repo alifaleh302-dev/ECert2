@@ -36,8 +36,7 @@ public class PublicCoursesController : Controller
         ViewData["CanonicalBaseUrl"] = ResolveBaseUrl();
         ViewBag.Categories = await _db.Categories
             .Where(c => c.IsActive)
-            .Include(c => c.Courses.Where(co => co.Status != CourseStatuses.Draft &&
-                                                co.Status != CourseStatuses.Archived))
+            .Include(c => c.Courses.Where(co => co.Status == CourseStatuses.Published && !co.IsDeleted))
             .ToListAsync();
 
         ViewBag.CurrentCategoryId = categoryId;
@@ -48,7 +47,7 @@ public class PublicCoursesController : Controller
             .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
             .Include(c => c.Category)
             .Include(c => c.Batches)
-            .Where(c => c.Status != CourseStatuses.Draft && c.Status != CourseStatuses.Archived);
+            .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted);
 
         if (categoryId.HasValue)
             query = query.Where(c => c.CategoryId == categoryId.Value);

@@ -1,4 +1,5 @@
 using System.Data;
+using ECert.Models;
 using ECert.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,7 +55,7 @@ WHERE `CourseNameArabic` IS NULL
         {
             if (string.Equals(course.Status, "Full", StringComparison.OrdinalIgnoreCase))
             {
-                course.Status = "OpenForRegistration";
+                course.Status = CourseStatuses.Published;
                 changed = true;
             }
 

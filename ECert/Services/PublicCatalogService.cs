@@ -77,8 +77,7 @@ public class PublicCatalogService
 
         var categories = await _db.Categories.AsNoTracking()
             .Where(c => c.IsActive)
-            .Include(c => c.Courses.Where(co => co.Status == CourseStatuses.Published ||
-                                                co.Status == CourseStatuses.OpenForRegistration))
+            .Include(c => c.Courses.Where(co => co.Status == CourseStatuses.Published && !co.IsDeleted))
             .OrderBy(c => c.CategoryId)
             .ToListAsync(ct);
 
@@ -99,7 +98,7 @@ public class PublicCatalogService
             .ToListAsync(ct);
 
         var statsCourses = await _db.Courses.CountAsync(
-            c => c.Status != CourseStatuses.Archived && c.Status != CourseStatuses.Draft, ct);
+            c => c.Status == CourseStatuses.Published && !c.IsDeleted, ct);
         var statsInstructors = await _db.Instructors.CountAsync(i => i.IsActive, ct);
         var statsTrainees = await _db.Registrations.CountAsync(ct);
         var statsCertificates = await _db.Certificates.CountAsync(ct);
@@ -191,8 +190,7 @@ public class PublicCatalogService
     {
         var categories = await _db.Categories.AsNoTracking()
             .Where(c => c.IsActive)
-            .Include(c => c.Courses.Where(co => co.Status != CourseStatuses.Draft &&
-                                                co.Status != CourseStatuses.Archived))
+            .Include(c => c.Courses.Where(co => co.Status == CourseStatuses.Published && !co.IsDeleted))
             .OrderBy(c => c.CategoryId)
             .ToListAsync(ct);
 
@@ -203,7 +201,7 @@ public class PublicCatalogService
         string? search, int? categoryId, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.Courses.AsNoTracking()
-            .Where(c => c.Status != CourseStatuses.Draft && c.Status != CourseStatuses.Archived)
+            .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .Include(c => c.Category)
             .Include(c => c.Instructor)
             .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
@@ -400,8 +398,7 @@ public class PublicCatalogService
 
     private IQueryable<Course> HomeCoursesQuery() =>
         _db.Courses.AsNoTracking()
-            .Where(c => c.Status == CourseStatuses.Published ||
-                        c.Status == CourseStatuses.OpenForRegistration)
+            .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .Include(c => c.Category)
             .Include(c => c.Instructor)
             .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
@@ -436,7 +433,7 @@ public class PublicCatalogService
         Status = course.Status,
         NextStartDate = FormatDate(course.NextBatchStartDate),
         DurationText = course.DurationText,
-        Location = course.Location,
+        Location = course.NextBatchLocation,
         InstructorNames = course.AssignedInstructors.Select(i => i.FullName).ToList(),
         IsFeatured = course.IsFeatured,
         SeatsAvailable = course.AcceptingBatches.Where(b => b.Capacity > 0).Sum(b => b.RemainingSeats),

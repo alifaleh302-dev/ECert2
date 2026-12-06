@@ -26,6 +26,7 @@ public class CoursesApiController : ControllerBase
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
         var courses = await _db.Courses
+            .Where(c => !c.IsDeleted)
             .Include(c => c.Category).Include(c => c.Instructor)
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new
@@ -35,9 +36,6 @@ public class CoursesApiController : ControllerBase
                 c.ShortDescription,
                 c.Price,
                 c.Status,
-                c.StartDate,
-                c.EndDate,
-                c.Location,
                 categoryName = c.Category!.CategoryName,
                 instructorName = c.InstructorNamesDisplay
             }).ToListAsync();
@@ -46,8 +44,7 @@ public class CoursesApiController : ControllerBase
 
     public record CreateCourseRequest(
         string CourseName, string? ShortDescription, string? FullDescription,
-        int CategoryId, int? InstructorId, List<int>? InstructorIds, DateTime? StartDate, DateTime? EndDate,
-        string? Location, decimal Price, string Status);
+        int CategoryId, int? InstructorId, List<int>? InstructorIds, decimal Price, string Status);
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCourseRequest req)
@@ -69,11 +66,8 @@ public class CoursesApiController : ControllerBase
             FullDescription = req.FullDescription,
             CategoryId = req.CategoryId,
             InstructorId = instructorIds[0],
-            StartDate = req.StartDate,
-            EndDate = req.EndDate,
-            Location = req.Location,
             Price = req.Price,
-            Status = req.Status ?? "Draft",
+            Status = CourseStatuses.NormalizeLegacy(req.Status),
             CreatedAt = DateTime.Now
         };
 
@@ -88,8 +82,7 @@ public class CoursesApiController : ControllerBase
 
     public record UpdateCourseRequest(
         string CourseName, string? ShortDescription, string? FullDescription,
-        int CategoryId, int? InstructorId, List<int>? InstructorIds, DateTime? StartDate, DateTime? EndDate,
-        string? Location, decimal Price, string Status);
+        int CategoryId, int? InstructorId, List<int>? InstructorIds, decimal Price, string Status);
 
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateCourseRequest req)
@@ -98,22 +91,27 @@ public class CoursesApiController : ControllerBase
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
         var course = await _db.Courses.FindAsync(id);
-        if (course == null) return NotFound(ApiResponse.Fail("الدورة غير موجودة"));
+        if (course == null || course.IsDeleted) return NotFound(ApiResponse.Fail("الدورة غير موجودة"));
 
         var instructorIds = ResolveInstructorIds(req.InstructorId, req.InstructorIds);
         if (instructorIds.Count == 0)
             return Ok(ApiResponse.Fail("اختر مدرباً واحداً على الأقل"));
+
+        var status = CourseStatuses.NormalizeLegacy(req.Status);
+        if (!CourseStatuses.CanTransition(course.Status, status))
+            return Ok(ApiResponse.Fail("انتقال حالة الدورة غير مسموح"));
+        if (course.Status == CourseStatuses.Published && status == CourseStatuses.Draft &&
+            await _db.CourseBatches.AnyAsync(b => b.CourseId == id &&
+                (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.InProgress)))
+            return Ok(ApiResponse.Fail("لا يمكن تحويل الدورة إلى مسودة وفيها دفعة مفتوحة أو جارية"));
 
         course.CourseName = req.CourseName;
         course.ShortDescription = req.ShortDescription;
         course.FullDescription = req.FullDescription;
         course.CategoryId = req.CategoryId;
         course.InstructorId = instructorIds[0];
-        course.StartDate = req.StartDate;
-        course.EndDate = req.EndDate;
-        course.Location = req.Location;
         course.Price = req.Price;
-        course.Status = req.Status;
+        course.Status = status;
         await SyncCourseInstructorsAsync(course.CourseId, instructorIds);
         await _db.SaveChangesAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "Course", id, null, req.CourseName);
@@ -166,8 +164,15 @@ public class CoursesApiController : ControllerBase
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
         var course = await _db.Courses.FindAsync(id);
-        if (course == null) return NotFound(ApiResponse.Fail("الدورة غير موجودة"));
-
+        if (course == null || course.IsDeleted) return NotFound(ApiResponse.Fail("الدورة غير موجودة"));
+        if (!CourseStatuses.CanTransition(course.Status, req.Status))
+            return Ok(ApiResponse.Fail("انتقال حالة الدورة غير مسموح"));
+        if (course.Status == CourseStatuses.Published && req.Status == CourseStatuses.Draft)
+        {
+            var liveBatch = await _db.CourseBatches.AnyAsync(b => b.CourseId == id &&
+                (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.InProgress));
+            if (liveBatch) return Ok(ApiResponse.Fail("لا يمكن تحويل الدورة إلى مسودة وفيها دفعة مفتوحة أو جارية"));
+        }
         course.Status = req.Status;
         await _db.SaveChangesAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "Course", id, null, $"Status: {req.Status}");

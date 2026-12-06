@@ -44,7 +44,9 @@ public class RegistrationController : Controller
     [HttpGet]
     public async Task<IActionResult> Register(int courseId, int? batchId)
     {
-        var course = await _db.Courses.Include(c => c.Fees).FirstOrDefaultAsync(c => c.CourseId == courseId);
+        var course = await _db.Courses.Include(c => c.Fees)
+            .FirstOrDefaultAsync(c => c.CourseId == courseId && !c.IsDeleted &&
+                                      c.Status == CourseStatuses.Published);
         if (course == null) return NotFound();
 
         var batch = await ResolveOpenBatchAsync(courseId, batchId);
@@ -72,7 +74,7 @@ public class RegistrationController : Controller
             WaitlistOnly = !hasSeat,
             IncludeAcademicDetails = course.RequiresAcademicDetails
         };
-        PopulateFeeOptions(vm, course);
+        PopulateFeeOptions(vm, course, batch);
 
         // Guests can always register; a signed-in portal student simply gets the form pre-filled.
         var portalStudent = await LoadPortalStudentAsync();
@@ -104,7 +106,9 @@ public class RegistrationController : Controller
     [EnableRateLimiting("public-registration")]
     public async Task<IActionResult> Register(PublicRegistrationViewModel model)
     {
-        var course = await _db.Courses.Include(c => c.Fees).FirstOrDefaultAsync(c => c.CourseId == model.CourseId);
+        var course = await _db.Courses.Include(c => c.Fees)
+            .FirstOrDefaultAsync(c => c.CourseId == model.CourseId && !c.IsDeleted &&
+                                      c.Status == CourseStatuses.Published);
         if (course == null) return NotFound();
 
         var batch = await ResolveOpenBatchAsync(course.CourseId, model.BatchId);
@@ -326,7 +330,10 @@ public class RegistrationController : Controller
         model.CourseNameEnglish = course.CourseNameEnglish;
         model.CourseNameArabic = course.CourseNameArabic;
         model.IncludeAcademicDetails = course.RequiresAcademicDetails || model.IncludeAcademicDetails;
-        PopulateFeeOptions(model, course);
+        var batch = model.BatchId.HasValue
+            ? await _db.CourseBatches.AsNoTracking().FirstOrDefaultAsync(b => b.BatchId == model.BatchId.Value)
+            : null;
+        PopulateFeeOptions(model, course, batch);
         await PopulateAcademicDisplayNamesAsync(model);
         await PopulateRegistrationFormAsync(course);
         ViewBag.IsStudentAuthenticated = await CurrentPortalStudentIdAsync() is not null;
@@ -337,9 +344,9 @@ public class RegistrationController : Controller
     /// Rebuilds the certificate-fee option from the database for display. The submitted amount is
     /// never used: only the opt-in flag is read, and the amount comes from the course definition.
     /// </summary>
-    private static void PopulateFeeOptions(PublicRegistrationViewModel model, Course course)
+    private static void PopulateFeeOptions(PublicRegistrationViewModel model, Course course, CourseBatch? batch)
     {
-        model.BasePrice = course.FinalPrice;
+        model.BasePrice = batch?.PriceOverride ?? course.FinalPrice;
         model.CertificateFee = course.CertificateFee;
     }
 

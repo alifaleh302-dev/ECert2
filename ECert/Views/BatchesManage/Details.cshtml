@@ -8,6 +8,7 @@
 
     bool canManage = ViewBag.CanManage is bool cm && cm;
     var siblings = ViewBag.SiblingBatches as List<CourseBatch> ?? new();
+    var readiness = ViewBag.CloseReadiness as BatchCloseReadiness;
     var enrollments = Model.Enrollments.OrderByDescending(r => r.RegistrationDate).ToList();
     var applications = Model.Applications.OrderByDescending(a => a.SubmittedAt).ToList();
 
@@ -96,6 +97,35 @@
     </div>
 </div>
 
+@if (readiness is not null && Model.Status == BatchStatuses.InProgress)
+{
+    <div class="a-card mb-3">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-clipboard-check" aria-hidden="true"></i> جاهزية إغلاق الدفعة</h2>
+        </div>
+        <div class="a-card__body">
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-md-3"><div class="text-muted small">مكتمل</div><strong>@readiness.CompletedCount</strong></div>
+                <div class="col-6 col-md-3"><div class="text-muted small">مقبول بانتظار الإكمال</div><strong>@readiness.AcceptedCount</strong></div>
+                <div class="col-6 col-md-3"><div class="text-muted small">بانتظار الدفع</div><strong>@readiness.PendingPaymentCount</strong></div>
+                <div class="col-6 col-md-3"><div class="text-muted small">مديونية</div><strong>@readiness.OutstandingBalance.ToString("N0")</strong></div>
+            </div>
+            @foreach (var issue in readiness.BlockingIssues)
+            {
+                <div class="alert alert-danger py-2 mb-2">@issue</div>
+            }
+            @foreach (var warning in readiness.Warnings)
+            {
+                <div class="alert alert-warning py-2 mb-2">@warning</div>
+            }
+            @if (readiness.CanClose)
+            {
+                <div class="alert alert-success py-2 mb-0">كل القيود محسومة. يمكنك إغلاق الدفعة من أزرار الحالة أعلاه.</div>
+            }
+        </div>
+    </div>
+}
+
 <div class="a-card mb-3">
     <div class="a-card__header">
         <h2 class="a-card__title"><i class="bi bi-people" aria-hidden="true"></i> القيود (@enrollments.Count)</h2>
@@ -143,8 +173,23 @@
                                         <span class="text-muted">—</span>
                                     }
                                 </td>
-                                <td class="small">@enrollment.RegistrationDate.ToString("yyyy-MM-dd")</td>
+                                <td class="small">
+                                    @enrollment.RegistrationDate.ToString("yyyy-MM-dd")
+                                    @if (enrollment.CompletedAt.HasValue)
+                                    {
+                                        <div class="text-success small">اكتمل: @enrollment.CompletedAt.Value.ToString("yyyy-MM-dd")</div>
+                                    }
+                                </td>
                                 <td class="text-end">
+                                    @if (canManage && Model.Status == BatchStatuses.InProgress && enrollment.Status == EnrollmentStatuses.Accepted)
+                                    {
+                                        <form asp-action="CompleteEnrollment" asp-route-id="@Model.BatchId" method="post" class="d-inline-flex gap-1 mb-1">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="enrollmentId" value="@enrollment.RegistrationId" />
+                                            <input name="note" class="form-control form-control-sm" style="max-width: 180px" placeholder="ملاحظة الإكمال (اختياري)" />
+                                            <button type="submit" class="btn btn-sm btn-outline-success">إكمال</button>
+                                        </form>
+                                    }
                                     @if (canManage && EnrollmentStatuses.OccupiesSeat(enrollment.Status))
                                     {
                                         var withdrawConfirm = enrollment.CertificateIssued

@@ -43,7 +43,7 @@ public class SeoController : Controller
         };
 
         var courses = await _db.Courses.AsNoTracking()
-            .Where(c => c.Status != CourseStatuses.Draft && c.Status != CourseStatuses.Archived)
+            .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .Select(c => new { c.CourseId, c.CreatedAt })
             .ToListAsync();
 

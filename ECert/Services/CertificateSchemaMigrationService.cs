@@ -28,6 +28,8 @@ public class CertificateSchemaMigrationService
         await EnsureColumnAsync("TraineeNameEnglish", "VARCHAR(150) NULL");
         await EnsureColumnAsync("Source", "VARCHAR(20) NOT NULL DEFAULT 'New'");
         await EnsureColumnAsync("CertificatePrefix", "VARCHAR(12) NULL");
+        await EnsureColumnAsync("BatchId", "INT NULL");
+        await EnsureColumnAsync("BatchCode", "VARCHAR(40) NULL");
 
         // These columns are used by NotificationService after certificate issuance.
         // Older production databases may predate them, causing IssueBulk to fail after
@@ -46,6 +48,7 @@ public class CertificateSchemaMigrationService
         await EnsureUniqueIndexAsync("IX_Certificates_PublicId", "PublicId");
         await EnsureUniqueIndexAsync("IX_Certificates_VerificationCode", "VerificationCode");
         await EnsureIndexAsync("IX_Certificates_Source", "Source");
+        await EnsureIndexAsync("IX_Certificates_BatchId", "BatchId");
     }
 
     private Task RemoveLegacyTemplateSchemaAsync()

@@ -56,17 +56,16 @@ public class CourseBatch
     [Range(0, 999999999)]
     public decimal? PriceOverride { get; set; }
 
-    [Display(Name = "فتح التسجيل من")]
-    [DataType(DataType.Date)]
-    public DateTime? RegistrationOpenFrom { get; set; }
-
-    [Display(Name = "إغلاق التسجيل في")]
-    [DataType(DataType.Date)]
-    public DateTime? RegistrationOpenTo { get; set; }
-
     [StringLength(20)]
     [Display(Name = "حالة الدفعة")]
     public string Status { get; set; } = BatchStatuses.Draft;
+
+    [Display(Name = "تاريخ الإغلاق")]
+    public DateTime? CompletedAt { get; set; }
+
+    [StringLength(150)]
+    [Display(Name = "أغلقها")]
+    public string? CompletedBy { get; set; }
 
     /// <summary>How long an admitted applicant keeps the seat before it is released tothe waitlist.</summary>
     [Display(Name = "مهلة حجز المقعد (ساعات)")]
@@ -103,17 +102,10 @@ public class CourseBatch
     /// catalogue; an administrator must open it before it accepts applications.
     /// </summary>
     [NotMapped]
-    public bool IsAcceptingApplications
-    {
-        get
-        {
-            if (Status != BatchStatuses.Open) return false;
-            var today = DateTime.Today;
-            if (RegistrationOpenFrom.HasValue && today < RegistrationOpenFrom.Value.Date) return false;
-            if (RegistrationOpenTo.HasValue && today > RegistrationOpenTo.Value.Date) return false;
-            return true;
-        }
-    }
+    public bool IsAcceptingApplications => Status == BatchStatuses.Open;
+
+    [NotMapped]
+    public string DurationText => CourseDurationFormatter.Format(StartDate, EndDate);
 
     [NotMapped]
     public string StatusLabel => BatchStatuses.Label(Status);

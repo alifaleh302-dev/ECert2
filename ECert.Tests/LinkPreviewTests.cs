@@ -101,7 +101,7 @@ public class LinkPreviewTests
                 CourseName = "دورة المشاركة",
                 CategoryId = categoryId,
                 InstructorId = instructor.InstructorId,
-                Status = "OpenForRegistration"
+                Status = "Published"
             };
             db.Courses.Add(course);
             await db.SaveChangesAsync();

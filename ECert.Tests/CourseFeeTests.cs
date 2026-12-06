@@ -127,6 +127,7 @@ public class CourseFeeTests
         await SetCourseStatusAsync(courseId, "Completed");
         var registrationId = await CreateAcceptedRegistrationAsync(courseId, wantsCertificate: true);
         var invoice = await EnsureInvoiceAsync(registrationId);
+        await MarkRegistrationCompletedAsync(registrationId);
 
         await _fixture.Factory.AddPaymentAsync(invoice.InvoiceId, 500m);
         var partiallyPaid = await EvaluateAsync(registrationId);
@@ -144,6 +145,7 @@ public class CourseFeeTests
         await SetCourseStatusAsync(courseId, "Completed");
         var registrationId = await CreateAcceptedRegistrationAsync(courseId);
         await EnsureInvoiceAsync(registrationId);
+        await MarkRegistrationCompletedAsync(registrationId);
 
         var result = await EvaluateAsync(registrationId);
 
@@ -157,6 +159,7 @@ public class CourseFeeTests
         await SetCourseStatusAsync(courseId, "Completed");
         var registrationId = await CreateAcceptedRegistrationAsync(courseId);
         await EnsureInvoiceAsync(registrationId);
+        await MarkRegistrationCompletedAsync(registrationId);
 
         var result = await EvaluateAsync(registrationId);
 
@@ -170,6 +173,7 @@ public class CourseFeeTests
         await SetCourseStatusAsync(courseId, "Completed");
         var registrationId = await CreateAcceptedRegistrationAsync(courseId);
         var invoice = await EnsureInvoiceAsync(registrationId);
+        await MarkRegistrationCompletedAsync(registrationId);
 
         var blocked = await EvaluateAsync(registrationId);
         Assert.Equal(CertificateEligibilityCode.CertificateFeeUnpaid, blocked.Code);
@@ -192,7 +196,7 @@ public class CourseFeeTests
             CategoryId = await db.Categories.Select(c => c.CategoryId).FirstAsync(),
             InstructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync(),
             Price = price,
-            Status = "OpenForRegistration",
+            Status = "Published",
             CreatedAt = DateTime.Now
         };
         db.Courses.Add(course);
@@ -315,12 +319,45 @@ public class CourseFeeTests
         return await eligibility.EvaluateAsync(registration);
     }
 
+    private async Task MarkRegistrationCompletedAsync(int registrationId)
+    {
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+        var registration = await db.Registrations.FirstAsync(r => r.RegistrationId == registrationId);
+        registration.Status = EnrollmentStatuses.Completed;
+        registration.BatchId ??= await db.CourseBatches
+            .Where(b => b.CourseId == registration.CourseId && b.Status == BatchStatuses.Completed)
+            .Select(b => (int?)b.BatchId)
+            .FirstAsync();
+        await db.SaveChangesAsync();
+    }
+
     private async Task SetCourseStatusAsync(int courseId, string status)
     {
         using var scope = _fixture.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
         var course = await db.Courses.FirstAsync(c => c.CourseId == courseId);
-        course.Status = status;
+        course.Status = CourseStatuses.Published;
+        if (status == "Completed")
+        {
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Status = BatchStatuses.Completed,
+                Capacity = 20,
+                StartDate = DateTime.Today.AddDays(-30),
+                EndDate = DateTime.Today.AddDays(-1),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+            foreach (var registration in await db.Registrations.Where(r => r.CourseId == courseId).ToListAsync())
+            {
+                registration.BatchId = batch.BatchId;
+                registration.Status = EnrollmentStatuses.Completed;
+            }
+        }
         await db.SaveChangesAsync();
     }
 }

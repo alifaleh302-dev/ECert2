@@ -132,9 +132,10 @@ public class RegistrationInvoiceService
         if (registration.Course == null)
             throw new InvalidOperationException("لا يمكن تطبيق الإعفاء لأن الدورة غير موجودة.");
 
+        var effectivePrice = registration.Batch?.PriceOverride ?? registration.Course.FinalPrice;
         var originalAmount = registration.Invoice?.OriginalAmount > 0
             ? registration.Invoice.OriginalAmount
-            : registration.Course.FinalPrice;
+            : effectivePrice;
         exemptionAmount = Math.Round(exemptionAmount, 2, MidpointRounding.AwayFromZero);
         if (exemptionAmount < 0 || exemptionAmount > originalAmount)
             throw new InvalidOperationException($"مبلغ الإعفاء يجب أن يكون بين 0 و {originalAmount:N2} {await _settings.GetCurrencySymbolAsync()}.");

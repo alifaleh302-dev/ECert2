@@ -61,8 +61,7 @@ public class CourseCommandService
 {
     private static readonly string[] ChangeableStatuses =
     [
-        CourseStatuses.Draft, CourseStatuses.Published, CourseStatuses.OpenForRegistration,
-        CourseStatuses.InProgress, CourseStatuses.Completed, CourseStatuses.Archived
+        CourseStatuses.Draft, CourseStatuses.Published
     ];
 
     private readonly ECertDbContext _db;
@@ -159,6 +158,18 @@ public class CourseCommandService
             return CourseCommandResult.Invalid(course, nameof(Course.Status), message, replaceExisting: true);
         }
 
+        if (existing.Status == CourseStatuses.Published && course.Status == CourseStatuses.Draft)
+        {
+            var liveBatch = await _db.CourseBatches.AnyAsync(b => b.CourseId == existing.CourseId &&
+                (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.InProgress), ct);
+            if (liveBatch)
+            {
+                course.Status = existing.Status;
+                return CourseCommandResult.Invalid(course, nameof(Course.Status),
+                    "لا يمكن تحويل الدورة إلى مسودة وفيها دفعة مفتوحة أو جارية.", replaceExisting: true);
+            }
+        }
+
         existing.CourseName = course.CourseNameArabic ?? string.Empty;
         existing.CourseNameEnglish = course.CourseNameEnglish ?? string.Empty;
         existing.CourseNameArabic = course.CourseNameArabic ?? string.Empty;
@@ -169,9 +180,6 @@ public class CourseCommandService
         existing.CategoryId = course.CategoryId;
         existing.InstructorId = course.InstructorId;
         existing.CertificateDesignId = course.CertificateDesignId;
-        existing.StartDate = course.StartDate;
-        existing.EndDate = course.EndDate;
-        existing.Location = course.Location;
         existing.Price = course.Price;
         existing.DiscountType = course.DiscountType;
         existing.DiscountValue = course.DiscountValue;
@@ -233,6 +241,17 @@ public class CourseCommandService
                 $"لا يمكن الانتقال من «{CourseStatuses.Label(previous)}» إلى «{CourseStatuses.Label(status)}».");
         }
 
+        if (previous == CourseStatuses.Published && status == CourseStatuses.Draft)
+        {
+            var liveBatch = await _db.CourseBatches.AnyAsync(b => b.CourseId == id &&
+                (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.InProgress), ct);
+            if (liveBatch)
+            {
+                return new CourseStatusChangeResult(CourseStatusChangeStatus.InvalidTransition,
+                    "لا يمكن تحويل الدورة إلى مسودة وفيها دفعة مفتوحة أو جارية.");
+            }
+        }
+
         course.Status = status;
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(userName, "Update", "Course", id, previous, $"Status: {status}");
@@ -244,15 +263,12 @@ public class CourseCommandService
         var course = await _db.Courses.FindAsync(new object?[] { id }, ct);
         if (course == null) return false;
 
-        DeleteCourseImage(course.ImageUrl);
-        course.Status = "Archived";
-        course.ImageUrl = null;
+        if (course.IsDeleted) return true;
 
-        var partners = await _db.CoursePartners.Where(p => p.CourseId == id).ToListAsync(ct);
-        DeletePartnerArtwork(partners);
-        _db.CoursePartners.RemoveRange(partners);
+        course.IsDeleted = true;
+        course.DeletedAt = DateTime.Now;
         await _db.SaveChangesAsync(ct);
-        await _audit.LogAsync(userName, "Delete", "Course", id);
+        await _audit.LogAsync(userName, "SoftDelete", "Course", id);
         return true;
     }
 

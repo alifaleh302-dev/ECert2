@@ -206,7 +206,7 @@
                                             <img src="/images/course-placeholder.svg" class="card-img-top course-img" alt="صورة افتراضية لدورة @course.CourseNameEnglish / @course.CourseNameArabic" loading="eager" decoding="async" />
                                         }
                                         <span class="badge course-badge">@course.Category?.CategoryName</span>
-                                        @if (course.Status == "OpenForRegistration")
+                                        @if (course.HasAcceptingBatch)
                                         {
                                             <span class="badge bg-success status-badge"><i class="bi bi-check-circle-fill"></i> متاح للتسجيل</span>
                                         }
@@ -222,9 +222,9 @@
                                         </h6>
                                         <div class="course-meta small text-muted mb-3">
                                             <span><i class="bi bi-person-fill"></i> @course.InstructorNamesDisplay</span>
-                                            <span><i class="bi bi-calendar3"></i> @course.StartDate?.ToString("yyyy/MM/dd")</span>
+                                            <span><i class="bi bi-calendar3"></i> @course.NextBatchStartDate?.ToString("yyyy/MM/dd")</span>
                                             <span><i class="bi bi-hourglass-split"></i> @course.DurationText</span>
-                                            <span><i class="bi bi-geo-alt-fill"></i> @course.Location</span>
+                                            <span><i class="bi bi-geo-alt-fill"></i> @course.NextBatchLocation</span>
                                         </div>
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             @if (course.IsFree)
@@ -247,7 +247,7 @@
                                     <div class="card-footer bg-white border-0 px-4 pb-4 pt-0">
                                         <div class="d-flex gap-2">
                                             <a asp-controller="PublicCourses" asp-action="Details" asp-route-id="@course.CourseId" class="btn btn-outline-primary btn-sm flex-fill rounded-pill">التفاصيل</a>
-                                            @if (course.Status == "OpenForRegistration")
+                                            @if (course.HasAcceptingBatch)
                                             {
                                                 <a asp-controller="Registration" asp-action="Register" asp-route-courseId="@course.CourseId" class="btn btn-primary btn-sm flex-fill rounded-pill">سجّل الآن</a>
                                             }

@@ -249,9 +249,11 @@ public class ReportsViewModel
 public class CertificateIssuePageViewModel
 {
     public int? CourseId { get; set; }
+    public int? BatchId { get; set; }
     public DateTime? RegistrationFrom { get; set; }
     public DateTime? RegistrationTo { get; set; }
     public List<Course> Courses { get; set; } = new();
+    public List<CourseBatch> Batches { get; set; } = new();
     public List<Registration> EligibleRegistrations { get; set; } = new();
 }
 

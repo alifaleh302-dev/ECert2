@@ -428,7 +428,7 @@ public class MobileApiTests
                 CategoryId = categoryId,
                 InstructorId = instructorId,
                 Price = 500m,
-                Status = CourseStatuses.OpenForRegistration,
+                Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
             db.Courses.Add(course);

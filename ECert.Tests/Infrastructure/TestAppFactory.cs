@@ -424,7 +424,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
             CategoryId = await db.Categories.Select(c => c.CategoryId).FirstAsync(),
             InstructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync(),
             Price = 500m,
-            Status = "OpenForRegistration",
+            Status = "Published",
             CreatedAt = DateTime.Now
         };
         db.Courses.Add(course);
@@ -541,7 +541,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
             CategoryId = categoryId,
             InstructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync(),
             Price = 500m,
-            Status = "OpenForRegistration",
+            Status = "Published",
             CreatedAt = DateTime.Now
         };
         db.Courses.Add(course);
@@ -811,7 +811,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
     public async Task<int> FirstOpenCourseIdAsync()
     {
         var courseId = await WithDbAsync(db => db.Courses
-            .Where(c => c.Status == "OpenForRegistration" && !c.RequiresAcademicDetails)
+            .Where(c => c.Status == "Published" && !c.IsDeleted && !c.RequiresAcademicDetails)
             .Select(c => c.CourseId).FirstAsync());
 
         // The seeder creates courses before the enrollment migration runs, so a filtered test run

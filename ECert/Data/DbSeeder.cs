@@ -117,11 +117,59 @@ public static class DbSeeder
         // Seed Courses
         var courses = new List<Course>
         {
-            new() { CourseName = "التمريض المنزلي", CourseNameArabic = "التمريض المنزلي", CourseNameEnglish = "Home Nursing", ShortDescription = "دورة شاملة في أساسيات التمريض والرعاية المنزلية", FullDescription = "دورة تدريبية شاملة تغطي جميع أساسيات التمريض المنزلي包括 رعاية المرضى وكبار السن", Objectives = "إتقان أساسيات التمريض المنزلي\nالتعامل مع الحالات الطارئة\nرعاية كبار السن", CategoryId = categories[0].CategoryId, InstructorId = instructors[0].InstructorId, StartDate = DateTime.Now.AddDays(7), EndDate = DateTime.Now.AddDays(37), Location = "الرياض - حي النخيل", Price = 500, Status = "OpenForRegistration", IsFeatured = true },
-            new() { CourseName = "تطوير تطبيقات الويب", CourseNameArabic = "تطوير تطبيقات الويب", CourseNameEnglish = "Web Application Development", ShortDescription = "تعلم بناء تطبيقات ويب حديثة", FullDescription = "دورة متكاملة في تطوير تطبيقات الويب باستخدام أحدث التقنيات", Objectives = "بناء تطبيقات ويب كاملة\nفهم قواعد البيانات\nالنشر على الإنترنت", CategoryId = categories[1].CategoryId, InstructorId = instructors[1].InstructorId, StartDate = DateTime.Now.AddDays(14), EndDate = DateTime.Now.AddDays(60), Location = "أونلاين", Price = 800, Status = "OpenForRegistration", IsFeatured = true },
-            new() { CourseName = "القيادة الإدارية الفعالة", CourseNameArabic = "القيادة الإدارية الفعالة", CourseNameEnglish = "Effective Administrative Leadership", ShortDescription = "برنامج تطوير المهارات القيادية", FullDescription = "برنامج مكثف لتطوير المهارات القيادية والإدارية", Objectives = "تطوير مهارات القيادة\nإدارة الفرق\nاتخاذ القرارات", CategoryId = categories[2].CategoryId, InstructorId = instructors[2].InstructorId, StartDate = DateTime.Now.AddDays(21), EndDate = DateTime.Now.AddDays(42), Location = "جدة - حي الروضة", Price = 1200, Status = "Published", IsFeatured = false }
+            new() { CourseName = "التمريض المنزلي", CourseNameArabic = "التمريض المنزلي", CourseNameEnglish = "Home Nursing", ShortDescription = "دورة شاملة في أساسيات التمريض والرعاية المنزلية", FullDescription = "دورة تدريبية شاملة تغطي جميع أساسيات التمريض المنزلي包括 رعاية المرضى وكبار السن", Objectives = "إتقان أساسيات التمريض المنزلي\nالتعامل مع الحالات الطارئة\nرعاية كبار السن", CategoryId = categories[0].CategoryId, InstructorId = instructors[0].InstructorId, Price = 500, Status = CourseStatuses.Published, IsFeatured = true },
+            new() { CourseName = "تطوير تطبيقات الويب", CourseNameArabic = "تطوير تطبيقات الويب", CourseNameEnglish = "Web Application Development", ShortDescription = "تعلم بناء تطبيقات ويب حديثة", FullDescription = "دورة متكاملة في تطوير تطبيقات الويب باستخدام أحدث التقنيات", Objectives = "بناء تطبيقات ويب كاملة\nفهم قواعد البيانات\nالنشر على الإنترنت", CategoryId = categories[1].CategoryId, InstructorId = instructors[1].InstructorId, Price = 800, Status = CourseStatuses.Published, IsFeatured = true },
+            new() { CourseName = "القيادة الإدارية الفعالة", CourseNameArabic = "القيادة الإدارية الفعالة", CourseNameEnglish = "Effective Administrative Leadership", ShortDescription = "برنامج تطوير المهارات القيادية", FullDescription = "برنامج مكثف لتطوير المهارات القيادية والإدارية", Objectives = "تطوير مهارات القيادة\nإدارة الفرق\nاتخاذ القرارات", CategoryId = categories[2].CategoryId, InstructorId = instructors[2].InstructorId, Price = 1200, Status = CourseStatuses.Published, IsFeatured = false }
         };
         db.Courses.AddRange(courses);
+        db.SaveChanges();
+
+        db.CourseBatches.AddRange(
+            new CourseBatch
+            {
+                CourseId = courses[0].CourseId,
+                BatchCode = $"B-{DateTime.Today.Year}-001",
+                Name = "الدفعة الأولى",
+                StartDate = DateTime.Today.AddDays(7),
+                EndDate = DateTime.Today.AddDays(37),
+                Location = "الرياض - حي النخيل",
+                DeliveryMode = DeliveryModes.InPerson,
+                Capacity = 20,
+                Status = BatchStatuses.Open,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                CreatedAt = DateTime.Now
+            },
+            new CourseBatch
+            {
+                CourseId = courses[1].CourseId,
+                BatchCode = $"B-{DateTime.Today.Year}-001",
+                Name = "الدفعة الأولى",
+                StartDate = DateTime.Today.AddDays(14),
+                EndDate = DateTime.Today.AddDays(60),
+                Location = "أونلاين",
+                DeliveryMode = DeliveryModes.Online,
+                Capacity = 30,
+                Status = BatchStatuses.Open,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                CreatedAt = DateTime.Now
+            },
+            new CourseBatch
+            {
+                CourseId = courses[2].CourseId,
+                BatchCode = $"B-{DateTime.Today.Year}-001",
+                Name = "الدفعة الأولى",
+                StartDate = DateTime.Today.AddDays(21),
+                EndDate = DateTime.Today.AddDays(42),
+                Location = "جدة - حي الروضة",
+                DeliveryMode = DeliveryModes.InPerson,
+                Capacity = 15,
+                Status = BatchStatuses.Published,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                CreatedAt = DateTime.Now
+            });
         db.SaveChanges();
 
         // Seed Posts

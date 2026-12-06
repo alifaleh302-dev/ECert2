@@ -62,7 +62,7 @@
                 <hr />
                                   <p><i class="bi bi-calendar"></i> <strong>البداية:</strong> @(Model.NextBatchStartDate?.ToString("yyyy-MM-dd") ?? "يحدد لاحقاً")</p>
                 <p><i class="bi bi-hourglass-split"></i> <strong>المدة:</strong> @Model.DurationText</p>
-                <p><i class="bi bi-geo-alt"></i> <strong>المكان:</strong> @Model.Location</p>
+                <p><i class="bi bi-geo-alt"></i> <strong>المكان:</strong> @Model.NextBatchLocation</p>
                 @if (Model.IsFree)
                 {
                     <p class="fs-4 fw-bold text-success"><i class="bi bi-gift"></i> الدورة مجانية</p>

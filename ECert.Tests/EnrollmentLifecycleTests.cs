@@ -136,11 +136,16 @@ public class EnrollmentLifecycleTests
             registration.Status = EnrollmentStatuses.Accepted;
             var application = await db.Applications.SingleAsync(a => a.ApplicationId == approved.ApplicationId);
             application.Stage = ApplicationStages.Enrolled;
+            var batch = await db.CourseBatches.SingleAsync(b => b.BatchId == batchId);
+            batch.Status = BatchStatuses.InProgress;
             await db.SaveChangesAsync();
             return true;
         });
 
-        var completed = await workflow.CompleteBatchAsync(batchId, "test");
+        using var completionScope = _fixture.Factory.Services.CreateScope();
+        var completionWorkflow = completionScope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+        await completionWorkflow.CompleteEnrollmentAsync(approved.EnrollmentId!.Value, "test");
+        var completed = await completionWorkflow.CompleteBatchAsync(batchId, "test");
         Assert.Equal(1, completed);
 
         var batch = await _fixture.Factory.WithDbAsync(db =>
@@ -379,9 +384,8 @@ public class EnrollmentLifecycleTests
                 DeliveryMode = DeliveryModes.InPerson,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
-                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-                RegistrationOpenTo = DateTime.Today.AddDays(30),
                 StartDate = DateTime.Today.AddDays(40),
+                EndDate = DateTime.Today.AddDays(50),
                 CreatedAt = DateTime.Now
             };
             db.CourseBatches.Add(batch);

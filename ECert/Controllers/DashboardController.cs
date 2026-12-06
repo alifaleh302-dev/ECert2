@@ -30,7 +30,7 @@ public class DashboardController : Controller
             PendingRegistrations = await _db.Applications.InScope(User)
                 .CountAsync(a => a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview),
             UnpaidInvoices = await _db.Invoices.InScope(User).CountAsync(i => i.Status != "Paid" && i.Status != "Cancelled"),
-            ActiveCourses = await _db.Courses.InScope(User).CountAsync(c => c.Status == "OpenForRegistration" || c.Status == "InProgress"),
+            ActiveCourses = await _db.Courses.InScope(User).CountAsync(c => c.Status == CourseStatuses.Published && !c.IsDeleted && c.Batches.Any(b => b.Status == BatchStatuses.Open || b.Status == BatchStatuses.InProgress)),
             TotalRevenue = await _db.Payments.InScope(User).Where(p => !p.IsCancelled).SumAsync(p => (decimal?)p.Amount) ?? 0m,
             TotalTrainees = await studentQuery.CountAsync(),
             RecentApplications = await _db.Applications.InScope(User)

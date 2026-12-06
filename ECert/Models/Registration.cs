@@ -82,6 +82,14 @@ public class Registration
     [Display(Name = "تاريخ الإتمام")]
     public DateTime? CompletedAt { get; set; }
 
+    [StringLength(150)]
+    [Display(Name = "أتمّ القيد")]
+    public string? CompletedBy { get; set; }
+
+    [StringLength(500)]
+    [Display(Name = "ملاحظة الإتمام")]
+    public string? CompletionNote { get; set; }
+
     [Display(Name = "تاريخ الانسحاب")]
     public DateTime? WithdrawnAt { get; set; }
 

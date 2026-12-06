@@ -159,8 +159,6 @@ public class PaginationTests
                 DeliveryMode = DeliveryModes.InPerson,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
-                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-                RegistrationOpenTo = DateTime.Today.AddDays(30),
                 StartDate = DateTime.Today.AddDays(40),
                 CreatedAt = DateTime.Now
             };

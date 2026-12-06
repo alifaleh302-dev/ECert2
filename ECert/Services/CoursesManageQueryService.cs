@@ -25,7 +25,7 @@ public class CoursesManageQueryService
     public async Task<List<Course>> GetIndexAsync(string? search, CancellationToken ct = default)
     {
         var query = IncludeCourseInstructors(
-            _db.Courses.Include(c => c.Category).Include(c => c.Registrations)).AsQueryable();
+            _db.Courses.Where(c => !c.IsDeleted).Include(c => c.Category).Include(c => c.Registrations).Include(c => c.Batches)).AsQueryable();
 
         if (!string.IsNullOrEmpty(search))
         {
@@ -57,7 +57,7 @@ public class CoursesManageQueryService
             .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
             .Include(c => c.Partners)
             .Include(c => c.Fees)
-            .FirstOrDefaultAsync(c => c.CourseId == id, ct);
+            .FirstOrDefaultAsync(c => c.CourseId == id && !c.IsDeleted, ct);
         if (course == null) return null;
 
         course.SelectedInstructorIds = course.CourseInstructors

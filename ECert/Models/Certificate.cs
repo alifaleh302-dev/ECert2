@@ -20,6 +20,14 @@ public class Certificate
     public int RegistrationId { get; set; }
     public Registration? Registration { get; set; }
 
+    /// <summary>Snapshot of the intake the certificate belongs to; nullable for legacy rows.</summary>
+    public int? BatchId { get; set; }
+    public CourseBatch? Batch { get; set; }
+
+    [StringLength(40)]
+    [Display(Name = "رمز الدفعة")]
+    public string? BatchCode { get; set; }
+
     [Required]
     [StringLength(150)]
     [Display(Name = "اسم المتدرب")]

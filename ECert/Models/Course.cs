@@ -45,23 +45,6 @@ public class Course
     public int InstructorId { get; set; }
     public Instructor? Instructor { get; set; }
 
-    [Display(Name = "تاريخ البداية")]
-    [DataType(DataType.Date)]
-    public DateTime? StartDate { get; set; }
-
-    [Display(Name = "تاريخ النهاية")]
-    [DataType(DataType.Date)]
-    public DateTime? EndDate { get; set; }
-
-    [Display(Name = "المكان")]
-    public string? Location { get; set; }
-
-    /// <summary>
-    /// Public-facing duration derived from the stored date range; dates remain available to administration.
-    /// </summary>
-    [NotMapped]
-    public string DurationText => CourseDurationFormatter.Format(StartDate, EndDate);
-
     [Display(Name = "السعر")]
     [Range(0, double.MaxValue, ErrorMessage = "السعر يجب أن يكون موجباً")]
     public decimal Price { get; set; }
@@ -72,12 +55,6 @@ public class Course
     [Display(Name = "قيمة الخصم")]
     [Range(0, double.MaxValue, ErrorMessage = "قيمة الخصم يجب أن تكون موجبة")]
     public decimal DiscountValue { get; set; } = 0;
-
-    [Display(Name = "المقاعد الإجمالية")]
-    public int TotalSeats { get; set; }
-
-    [Display(Name = "المقاعد المحجوزة")]
-    public int BookedSeats { get; set; }
 
     public decimal FinalPrice => DiscountType switch
     {
@@ -102,7 +79,13 @@ public class Course
 
     [Display(Name = "حالة الدورة")]
     [StringLength(40)]
-    public string Status { get; set; } = "Draft";
+    public string Status { get; set; } = CourseStatuses.Draft;
+
+    /// <summary>Soft delete keeps history (batches, invoices, certificates) while hiding the course.</summary>
+    public bool IsDeleted { get; set; }
+
+    [Display(Name = "تاريخ الحذف")]
+    public DateTime? DeletedAt { get; set; }
 
     public bool IsFeatured { get; set; } = false;
 
@@ -118,7 +101,7 @@ public class Course
     public ICollection<CourseBatch> Batches { get; set; } = new List<CourseBatch>();
 
     [NotMapped]
-    public bool IsPubliclyVisible => CourseStatuses.IsPubliclyVisible(Status);
+    public bool IsPubliclyVisible => !IsDeleted && CourseStatuses.IsPubliclyVisible(Status);
 
     /// <summary>Batches that are visible in the catalogue and currently accepting applications.</summary>
     [NotMapped]
@@ -134,11 +117,23 @@ public class Course
     [NotMapped]
     public CourseBatch? SingleAcceptingBatch => AcceptingBatches.Count == 1 ? AcceptingBatches[0] : null;
 
-    /// <summary>The date the catalogue should show: the next accepting batch, else the next batch.</summary>
+    /// <summary>The next batch the catalogue can show, preferring one that is accepting applications.</summary>
     [NotMapped]
-    public DateTime? NextBatchStartDate => AcceptingBatches.FirstOrDefault()?.StartDate
-        ?? Batches.Where(b => b.StartDate.HasValue).OrderBy(b => b.StartDate).Select(b => b.StartDate).FirstOrDefault()
-        ?? StartDate;
+    public CourseBatch? NextBatch => AcceptingBatches.FirstOrDefault()
+        ?? Batches.Where(b => b.StartDate.HasValue)
+            .OrderBy(b => b.StartDate)
+            .ThenBy(b => b.BatchId)
+            .FirstOrDefault();
+
+    /// <summary>The date the catalogue should show; null when the course has no scheduled batch.</summary>
+    [NotMapped]
+    public DateTime? NextBatchStartDate => NextBatch?.StartDate;
+
+    [NotMapped]
+    public string DurationText => NextBatch?.DurationText ?? "يحدد لاحقاً";
+
+    [NotMapped]
+    public string? NextBatchLocation => NextBatch?.Location;
 
     /// <summary>Supporting organisations credited on this course's certificates, each with a logo and signature.</summary>
     public ICollection<CoursePartner> Partners { get; set; } = new List<CoursePartner>();

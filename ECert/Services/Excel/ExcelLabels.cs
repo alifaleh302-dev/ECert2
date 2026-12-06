@@ -81,7 +81,12 @@ public static class ExcelLabels
             if (string.Equals(status, text, StringComparison.OrdinalIgnoreCase))
                 return status;
 
-        return text;
+        // Older templates used the six-state catalogue; collapse them on import.
+        return text switch
+        {
+            "OpenForRegistration" or "InProgress" or "Completed" or "Archived" => "Published",
+            _ => text
+        };
     }
 
     public static bool IsKnownCourseStatus(string? status)
@@ -97,6 +102,5 @@ public static class ExcelLabels
         return text;
     }
 
-    private static readonly string[] CourseStatuses =
-        ["Draft", "Published", "OpenForRegistration", "InProgress", "Completed", "Archived"];
+    private static readonly string[] CourseStatuses = ["Draft", "Published"];
 }

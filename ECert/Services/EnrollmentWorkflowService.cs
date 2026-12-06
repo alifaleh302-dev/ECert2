@@ -62,6 +62,10 @@ public class EnrollmentWorkflowService
         var batch = await LoadAndLockBatchAsync(submission.BatchId, ct)
             ?? throw new InvalidOperationException("الدفعة غير موجودة.");
 
+        if (batch.Course is null || batch.Course.IsDeleted ||
+            batch.Course.Status != CourseStatuses.Published)
+            throw new InvalidOperationException("الدورة غير متاحة للتسجيل حالياً.");
+
         if (!submission.BypassRegistrationWindow && !batch.IsAcceptingApplications)
             throw new InvalidOperationException("التسجيل غير متاح لهذه الدفعة حالياً.");
 
@@ -468,44 +472,120 @@ public class EnrollmentWorkflowService
         if (batch.Status == BatchStatuses.Completed)
             return 0;
 
-        if (batch.Status is BatchStatuses.Cancelled or BatchStatuses.Draft)
-            throw new InvalidOperationException("لا يمكن إغلاق دفعة ملغاة أو ما زالت مسودة.");
+        if (batch.Status != BatchStatuses.InProgress)
+            throw new InvalidOperationException("لا يمكن إغلاق الدفعة إلا بعد أن تصبح «جارية».");
 
-        var pendingPayments = await _db.Registrations.CountAsync(r =>
-            r.BatchId == batchId && r.Status == EnrollmentStatuses.PendingPayment, ct);
-        if (pendingPayments > 0)
-            throw new InvalidOperationException(
-                $"توجد {pendingPayments} قيود بانتظار الدفع. سوّها أو ألغها قبل إغلاق الدفعة.");
+        var readiness = await GetCloseReadinessCoreAsync(batchId, ct);
+        if (readiness.BlockingIssues.Count > 0)
+            throw new InvalidOperationException(string.Join(" ", readiness.BlockingIssues));
 
-        var openApplications = await _db.Applications.CountAsync(a =>
+        batch.Status = BatchStatuses.Completed;
+        batch.CompletedAt = DateTime.Now;
+        batch.CompletedBy = by;
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(by, "Complete", "Batch", batchId, null,
+            $"Completed={readiness.CompletedCount}; Debtors={readiness.DebtorCount}; Outstanding={readiness.OutstandingBalance:0.##}");
+        await transaction.CommitAsync(ct);
+        return readiness.CompletedCount;
+    }
+
+    /// <summary>Marks one accepted enrollment as completed; batch close no longer does this implicitly.</summary>
+    public async Task CompleteEnrollmentAsync(int enrollmentId, string by, string? note = null,
+        CancellationToken ct = default)
+    {
+        var enrollment = await _db.Registrations
+            .Include(r => r.Batch)
+            .FirstOrDefaultAsync(r => r.RegistrationId == enrollmentId, ct)
+            ?? throw new InvalidOperationException("القيد غير موجود.");
+
+        if (enrollment.Status == EnrollmentStatuses.Completed)
+            return;
+
+        if (enrollment.Status != EnrollmentStatuses.Accepted)
+            throw new InvalidOperationException("لا يمكن إكمال إلا قيد مقبول.");
+
+        if (enrollment.Batch is null || enrollment.Batch.Status != BatchStatuses.InProgress)
+            throw new InvalidOperationException("لا يمكن إكمال القيد إلا داخل دفعة جارية.");
+
+        enrollment.Status = EnrollmentStatuses.Completed;
+        enrollment.CompletedAt = DateTime.Now;
+        enrollment.CompletedBy = by;
+        enrollment.CompletionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Complete", "Enrollment", enrollmentId, null,
+            $"Batch {enrollment.BatchId}; Note: {enrollment.CompletionNote ?? "-"}");
+    }
+
+    /// <summary>Preflight shown on the batch page before the administrator closes it.</summary>
+    public Task<BatchCloseReadiness> GetCloseReadinessAsync(int batchId, CancellationToken ct = default)
+        => GetCloseReadinessCoreAsync(batchId, ct);
+
+    private async Task<BatchCloseReadiness> GetCloseReadinessCoreAsync(int batchId, CancellationToken ct)
+    {
+        var batch = await _db.CourseBatches.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.BatchId == batchId, ct)
+            ?? throw new InvalidOperationException("الدفعة غير موجودة.");
+
+        var counts = await _db.Registrations.AsNoTracking()
+            .Where(r => r.BatchId == batchId)
+            .GroupBy(r => r.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        int Count(string status) => counts.FirstOrDefault(c => c.Status == status)?.Count ?? 0;
+
+        var openApplications = await _db.Applications.AsNoTracking().CountAsync(a =>
             a.BatchId == batchId &&
             (a.Stage == ApplicationStages.Submitted ||
              a.Stage == ApplicationStages.UnderReview ||
              a.Stage == ApplicationStages.Waitlisted ||
-             (a.Stage == ApplicationStages.Approved &&
-              (a.EnrollmentId == null || a.Enrollment!.Status == EnrollmentStatuses.PendingPayment))), ct);
-        if (openApplications > 0)
-            throw new InvalidOperationException(
-                $"توجد {openApplications} طلبات مفتوحة. أنهِ مراجعتها قبل إغلاق الدفعة.");
+             a.Stage == ApplicationStages.Approved), ct);
 
-        var enrollments = await _db.Registrations
-            .Where(r => r.BatchId == batchId && r.Status == EnrollmentStatuses.Accepted)
+        var pendingRefunds = await _db.Refunds.AsNoTracking().CountAsync(r =>
+            r.RegistrationId != 0 &&
+            _db.Registrations.Any(reg => reg.RegistrationId == r.RegistrationId &&
+                                         reg.BatchId == batchId) &&
+            r.Status == RefundStatus.PendingApproval, ct);
+
+        var invoices = await _db.Invoices.AsNoTracking()
+            .Where(i => i.Registration != null && i.Registration.BatchId == batchId &&
+                        i.Status != "Cancelled")
+            .Select(i => new { i.TotalAmount, i.PaidAmount })
             .ToListAsync(ct);
+        var outstanding = invoices.Sum(i => Math.Max(0, i.TotalAmount - i.PaidAmount));
+        var debtors = invoices.Count(i => i.TotalAmount - i.PaidAmount > 0);
 
-        var now = DateTime.Now;
-        foreach (var enrollment in enrollments)
-        {
-            enrollment.Status = EnrollmentStatuses.Completed;
-            enrollment.CompletedAt = now;
-        }
+        var issues = new List<string>();
+        var pendingPayment = Count(EnrollmentStatuses.PendingPayment);
+        var suspended = Count(EnrollmentStatuses.Suspended);
+        var accepted = Count(EnrollmentStatuses.Accepted);
 
-        batch.Status = BatchStatuses.Completed;
-        await _db.SaveChangesAsync(ct);
+        if (pendingPayment > 0)
+            issues.Add($"توجد {pendingPayment} قيود بانتظار الدفع. سوّها أو ألغها قبل إغلاق الدفعة.");
+        if (suspended > 0)
+            issues.Add($"توجد {suspended} قيود موقوفة. احسم حالتها قبل إغلاق الدفعة.");
+        if (accepted > 0)
+            issues.Add($"توجد {accepted} قيود مقبولة لم تُكمل. سجّل إكمالها أو انسحابها أولاً.");
+        if (openApplications > 0)
+            issues.Add($"توجد {openApplications} طلبات مفتوحة. أنهِ مراجعتها قبل إغلاق الدفعة.");
+        if (pendingRefunds > 0)
+            issues.Add($"توجد {pendingRefunds} طلبات استرداد معلّقة. اعتمدها أو ألغها قبل الإغلاق.");
+        if (!batch.StartDate.HasValue || !batch.EndDate.HasValue)
+            issues.Add("أدخل تاريخ بداية ونهاية الدفعة قبل إغلاقها.");
 
-        await _audit.LogAsync(by, "Complete", "Batch", batchId, null, $"Enrollments completed: {enrollments.Count}");
-        await transaction.CommitAsync(ct);
-        return enrollments.Count;
+        var warnings = new List<string>();
+        if (batch.EndDate.HasValue && batch.EndDate.Value.Date > DateTime.Today)
+            warnings.Add("تاريخ نهاية الدفعة لم يحن بعد؛ الإغلاق المبكر سيُسجّل في التدقيق.");
+        if (debtors > 0)
+            warnings.Add($"توجد مديونية على {debtors} متدربين بإجمالي {outstanding:0.##}. ستُحجب شهاداتهم حتى السداد أو موافقة استثنائية.");
+
+        return new BatchCloseReadiness(
+            accepted, pendingPayment, suspended, Count(EnrollmentStatuses.Completed),
+            openApplications, pendingRefunds, debtors, outstanding,
+            issues, warnings);
     }
+
 
     /// <summary>Cancels a batch that has no live enrollments or open applications.</summary>
     public async Task CancelBatchAsync(int batchId, string by, CancellationToken ct = default)

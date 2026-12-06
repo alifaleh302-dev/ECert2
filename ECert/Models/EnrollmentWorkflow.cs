@@ -94,13 +94,9 @@ public static class CourseStatuses
 {
     public const string Draft = "Draft";
     public const string Published = "Published";
-    public const string OpenForRegistration = "OpenForRegistration";
-    public const string InProgress = "InProgress";
-    public const string Completed = "Completed";
-    public const string Archived = "Archived";
 
     public static bool IsPubliclyVisible(string? status) =>
-        !string.IsNullOrWhiteSpace(status) && status is not (Draft or Archived);
+        string.Equals(status, Published, StringComparison.OrdinalIgnoreCase);
 
     public static bool CanTransition(string? from, string? to)
     {
@@ -109,18 +105,7 @@ public static class CourseStatuses
         return (from, to) switch
         {
             (Draft, Published) => true,
-            (Draft, Archived) => true,
-            (Published, OpenForRegistration) => true,
-            (Published, InProgress) => true,
-            (Published, Completed) => true,
-            (Published, Archived) => true,
-            (OpenForRegistration, Published) => true,
-            (OpenForRegistration, InProgress) => true,
-            (OpenForRegistration, Completed) => true,
-            (OpenForRegistration, Archived) => true,
-            (InProgress, Completed) => true,
-            (InProgress, Archived) => true,
-            (Completed, Archived) => true,
+            (Published, Draft) => true,
             _ => false
         };
     }
@@ -128,11 +113,8 @@ public static class CourseStatuses
     /// <summary>Statuses reachable from <paramref name="status"/> by a valid transition.</summary>
     public static IReadOnlyList<string> NextStatuses(string? status) => status switch
     {
-        Draft => new[] { Published, Archived },
-        Published => new[] { OpenForRegistration, InProgress, Completed, Archived },
-        OpenForRegistration => new[] { Published, InProgress, Completed, Archived },
-        InProgress => new[] { Completed, Archived },
-        Completed => new[] { Archived },
+        Draft => new[] { Published },
+        Published => new[] { Draft },
         _ => Array.Empty<string>()
     };
 
@@ -148,16 +130,34 @@ public static class CourseStatuses
         return result;
     }
 
+    /// <summary>Maps the legacy six-state values to the two-state catalogue lifecycle.</summary>
+    public static string NormalizeLegacy(string? status) => status switch
+    {
+        Published or "OpenForRegistration" or "InProgress" or "Completed" => Published,
+        _ => Draft
+    };
+
     public static string Label(string? status) => status switch
     {
-        Draft => "مسودة",
         Published => "منشورة",
-        OpenForRegistration => "منشورة — كانت مفتوحة للتسجيل",
-        InProgress => "جارية",
-        Completed => "منتهية",
-        Archived => "مؤرشفة",
-        _ => status ?? "—"
+        _ => "مسودة"
     };
+}
+
+/// <summary>Batch close preflight: blocking issues and financial warnings shown before completion.</summary>
+public sealed record BatchCloseReadiness(
+    int AcceptedCount,
+    int PendingPaymentCount,
+    int SuspendedCount,
+    int CompletedCount,
+    int OpenApplicationCount,
+    int PendingRefundCount,
+    int DebtorCount,
+    decimal OutstandingBalance,
+    IReadOnlyList<string> BlockingIssues,
+    IReadOnlyList<string> Warnings)
+{
+    public bool CanClose => BlockingIssues.Count == 0;
 }
 
 public static class BatchStatuses

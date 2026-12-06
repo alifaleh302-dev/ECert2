@@ -28,23 +28,19 @@ public class PublicCoursesConsistencyTests
     {
         Assert.True(CourseStatuses.IsPubliclyVisible(CourseStatuses.Published));
         Assert.False(CourseStatuses.IsPubliclyVisible(CourseStatuses.Draft));
-        Assert.False(CourseStatuses.IsPubliclyVisible(CourseStatuses.Archived));
+        Assert.False(CourseStatuses.IsPubliclyVisible("Archived"));
 
-        Assert.False(CourseStatuses.CanTransition(CourseStatuses.Draft, CourseStatuses.Completed));
+        Assert.False(CourseStatuses.CanTransition(CourseStatuses.Draft, "Archived"));
         Assert.True(CourseStatuses.CanTransition(CourseStatuses.Draft, CourseStatuses.Published));
-        Assert.True(CourseStatuses.CanTransition(CourseStatuses.Published, CourseStatuses.Archived));
+        Assert.False(CourseStatuses.CanTransition(CourseStatuses.Published, "Archived"));
 
         var publishedBatch = new CourseBatch
         {
             Status = BatchStatuses.Published,
-            RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-            RegistrationOpenTo = DateTime.Today.AddDays(30)
         };
         var openBatch = new CourseBatch
         {
             Status = BatchStatuses.Open,
-            RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-            RegistrationOpenTo = DateTime.Today.AddDays(30)
         };
 
         Assert.False(publishedBatch.IsAcceptingApplications);
@@ -163,8 +159,6 @@ public class PublicCoursesConsistencyTests
                 DeliveryMode = DeliveryModes.InPerson,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
-                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-                RegistrationOpenTo = DateTime.Today.AddDays(30),
                 StartDate = DateTime.Today.AddDays(40),
                 CreatedAt = DateTime.Now
             };

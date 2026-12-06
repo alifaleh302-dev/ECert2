@@ -276,8 +276,7 @@ public partial class StudentPortalService
             .Include(c => c.Category)
             .Include(c => c.Batches.Where(b =>
                 b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open))
-            .Where(c => c.Status != CourseStatuses.Draft && c.Status != CourseStatuses.Archived &&
-                        c.Status != CourseStatuses.Completed &&
+            .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted &&
                         !scope.CourseIds.Contains(c.CourseId) &&
                         !scope.ApplicationCourseIds.Contains(c.CourseId))
             .OrderByDescending(c => c.CreatedAt)
@@ -295,7 +294,7 @@ public partial class StudentPortalService
             var categoryIds = scope.CategoryIds;
             ordered = viable
                 .OrderByDescending(c => categoryIds.Contains(c.CategoryId))
-                .ThenByDescending(c => c.Status == CourseStatuses.OpenForRegistration)
+                .ThenByDescending(c => c.HasAcceptingBatch)
                 .ThenBy(c => BestBatchStart(c) ?? DateTime.MaxValue)
                 .ThenBy(c => CourseName(c.CourseNameArabic, c.CourseNameEnglish, c.CourseName),
                     StringComparer.OrdinalIgnoreCase);
@@ -346,19 +345,14 @@ public partial class StudentPortalService
         return scope;
     }
 
-    private static CourseBatch? BestBatch(Course course)
-    {
-        var today = DateTime.Today;
-        return course.Batches
-            .Where(b => (b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open) &&
-                        (!b.RegistrationOpenTo.HasValue || b.RegistrationOpenTo.Value.Date >= today))
+    private static CourseBatch? BestBatch(Course course) =>
+        course.Batches
+            .Where(b => b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .FirstOrDefault();
-    }
 
-    private static DateTime? BestBatchStart(Course course) =>
-        BestBatch(course)?.StartDate ?? course.StartDate;
+    private static DateTime? BestBatchStart(Course course) => BestBatch(course)?.StartDate;
 
     private static PortalRecommendedCourse ToRecommendedCourse(Course course, EnrollmentScope scope)
     {
@@ -370,7 +364,7 @@ public partial class StudentPortalService
             course.Category?.CategoryName,
             course.ShortDescription,
             course.FinalPrice,
-            batch?.StartDate ?? course.StartDate,
+            batch?.StartDate,
             batch?.BatchCode,
             batch?.DeliveryModeLabel,
             RecommendationReason(course, scope),

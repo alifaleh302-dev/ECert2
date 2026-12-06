@@ -490,8 +490,7 @@ public class StudentPortalRegistrationTests
                 InstructorId = instructorId,
                 Price = price,
                 RequiresAcademicDetails = requiresAcademic,
-                Status = CourseStatuses.OpenForRegistration,
-                StartDate = DateTime.Today.AddDays(14),
+                Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
             db.Courses.Add(course);

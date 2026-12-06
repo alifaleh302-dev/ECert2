@@ -420,8 +420,7 @@ public class StudentPortalOfflineTests
                 CategoryId = categoryId,
                 InstructorId = instructorId,
                 Price = 900m,
-                Status = CourseStatuses.OpenForRegistration,
-                StartDate = DateTime.Today.AddDays(30),
+                Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
             db.Courses.Add(course);
@@ -431,7 +430,7 @@ public class StudentPortalOfflineTests
             {
                 CourseId = course.CourseId,
                 BatchCode = $"C-{suffix}",
-                StartDate = course.StartDate,
+                StartDate = DateTime.Today.AddDays(30),
                 Status = BatchStatuses.Published,
                 DeliveryMode = DeliveryModes.InPerson,
                 Capacity = 20
@@ -502,8 +501,7 @@ public class StudentPortalOfflineTests
                 CategoryId = category.CategoryId,
                 InstructorId = instructorId,
                 Price = 500m,
-                Status = CourseStatuses.OpenForRegistration,
-                StartDate = DateTime.Today.AddDays(14),
+                Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
             var courseB = new Course
@@ -514,8 +512,7 @@ public class StudentPortalOfflineTests
                 CategoryId = category.CategoryId,
                 InstructorId = instructorId,
                 Price = 700m,
-                Status = CourseStatuses.OpenForRegistration,
-                StartDate = DateTime.Today.AddDays(21),
+                Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
             db.Courses.AddRange(courseA, courseB);
@@ -527,7 +524,7 @@ public class StudentPortalOfflineTests
                 {
                     CourseId = courseA.CourseId,
                     BatchCode = $"A-{suffix}",
-                    StartDate = courseA.StartDate,
+                    StartDate = DateTime.Today.AddDays(14),
                     Status = BatchStatuses.Published,
                     DeliveryMode = DeliveryModes.InPerson,
                     Capacity = 20
@@ -536,7 +533,7 @@ public class StudentPortalOfflineTests
                 {
                     CourseId = courseB.CourseId,
                     BatchCode = $"B-{suffix}",
-                    StartDate = courseB.StartDate,
+                    StartDate = DateTime.Today.AddDays(21),
                     Status = BatchStatuses.Published,
                     DeliveryMode = DeliveryModes.InPerson,
                     Capacity = 20

@@ -114,6 +114,17 @@ public class EnrollmentLifecycleUiTests
         var client = await SignInAdminAsync();
         var batchPath = $"/BatchesManage/Details/{batchId}";
         var token = await client.FetchTokenAsync(batchPath);
+        var completeResponse = await client.PostFormWithTokenAsync(
+            token,
+            $"/BatchesManage/CompleteEnrollment?id={batchId}",
+            new[]
+            {
+                new KeyValuePair<string, string>("enrollmentId", enrollmentId.ToString()),
+                new KeyValuePair<string, string>("note", "اجتاز المتدرب")
+            });
+        completeResponse.EnsureSuccessStatusCode();
+
+        token = await client.FetchTokenAsync(batchPath);
         var response = await client.PostFormWithTokenAsync(
             token,
             $"/BatchesManage/ChangeStatus?id={batchId}",
@@ -171,9 +182,8 @@ public class EnrollmentLifecycleUiTests
                 DeliveryMode = DeliveryModes.InPerson,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
-                RegistrationOpenFrom = DateTime.Today.AddDays(-1),
-                RegistrationOpenTo = DateTime.Today.AddDays(30),
                 StartDate = DateTime.Today.AddDays(40),
+                EndDate = DateTime.Today.AddDays(50),
                 CreatedAt = DateTime.Now
             };
             db.CourseBatches.Add(batch);

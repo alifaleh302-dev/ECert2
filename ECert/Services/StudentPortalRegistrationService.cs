@@ -277,6 +277,8 @@ public class StudentPortalRegistrationService
     private async Task<List<PortalRegistrationBatchOption>> LoadOpenBatchesAsync(
         Course course, CancellationToken ct)
     {
+        if (!course.IsPubliclyVisible) return new List<PortalRegistrationBatchOption>();
+
         var batches = await _db.CourseBatches.AsNoTracking()
             .Where(b => b.CourseId == course.CourseId && b.Status == BatchStatuses.Open)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
@@ -316,6 +318,8 @@ public class StudentPortalRegistrationService
     private async Task<CourseBatch?> ResolveSelectedBatchAsync(
         Course course, int? batchId, CancellationToken ct)
     {
+        if (!course.IsPubliclyVisible) return null;
+
         var batches = await _db.CourseBatches.AsNoTracking()
             .Where(b => b.CourseId == course.CourseId && b.Status == BatchStatuses.Open)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)

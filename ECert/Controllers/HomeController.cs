@@ -41,13 +41,13 @@ public class HomeController : Controller
         // anonymous projections make their properties inaccessible at runtime.
         ViewBag.Categories = await _db.Categories
             .Where(c => c.IsActive)
-            .Include(c => c.Courses.Where(x => x.Status == "OpenForRegistration" || x.Status == "Published"))
+            .Include(c => c.Courses.Where(x => x.Status == CourseStatuses.Published && !x.IsDeleted))
             .ToListAsync();
 
         // Latest courses
         ViewBag.LatestCourses = await _db.Courses
-            .Include(c => c.Instructor).Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor).Include(c => c.Category)
-            .Where(c => c.Status == "OpenForRegistration" || c.Status == "Published")
+            .Include(c => c.Instructor).Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor).Include(c => c.Category).Include(c => c.Batches)
+            .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .OrderByDescending(c => c.CreatedAt).Take(6).ToListAsync();
 
         // Latest news

@@ -93,20 +93,23 @@ public class CertificatesController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Issue(int? courseId, DateTime? registrationFrom, DateTime? registrationTo)
+    public async Task<IActionResult> Issue(int? courseId, int? batchId,
+        DateTime? registrationFrom, DateTime? registrationTo)
     {
         if (!HasPermission("issue-certificates")) return Forbid();
 
         var read = await _queryService.GetIssueAsync(
-            new CertificateIssueFilter(courseId, registrationFrom, registrationTo),
+            new CertificateIssueFilter(courseId, batchId, registrationFrom, registrationTo),
             User.AllowedCourseIds());
 
         var model = new CertificateIssuePageViewModel
         {
             CourseId = courseId,
+            BatchId = batchId,
             RegistrationFrom = registrationFrom,
             RegistrationTo = registrationTo,
             Courses = read.Courses,
+            Batches = read.Batches,
             EligibleRegistrations = read.EligibleRegistrations
         };
 
@@ -173,6 +176,8 @@ public class CertificatesController : Controller
                 PublicId = await GenerateUniquePublicIdAsync(reservedPublicIds),
                 VerificationCode = await GenerateUniqueVerificationCodeAsync(reservedVerificationCodes),
                 RegistrationId = registration.RegistrationId,
+                BatchId = registration.BatchId,
+                BatchCode = registration.Batch?.BatchCode,
                 TraineeName = registration.FullNameArabic ?? registration.FullName,
                 TraineeNameArabic = registration.FullNameArabic ?? registration.FullName,
                 TraineeNameEnglish = registration.FullNameEnglish ?? registration.FullName,
@@ -206,7 +211,7 @@ public class CertificatesController : Controller
 
         TempData["Success"] = $"تم إصدار {issuedCertificates.Count} شهادة بنجاح بالبادئة {normalizedCertificatePrefix}.";
         if (blockedCount > 0)
-            TempData["Warning"] = $"تم تجاهل {blockedCount} تسجيلاً لعدم تفعيل رسوم الشهادة أو لعدم سداد الفاتورة بالكامل.";
+            TempData["Warning"] = $"تم تجاهل {blockedCount} تسجيلاً لعدم اكتمال الدفعة أو القيد أو لوجود استرداد معلّق أو لعدم سداد الفاتورة بالكامل.";
         return RedirectToAction(nameof(Index));
     }
 

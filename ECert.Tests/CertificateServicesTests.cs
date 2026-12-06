@@ -69,11 +69,11 @@ public class CertificateServicesTests
         await _fixture.Factory.WithDbAsync(async db =>
         {
             var eligibleCourse = await db.Courses.FirstAsync(c => c.CourseId == eligibleCourseId);
-            eligibleCourse.Status = "Completed";
+            eligibleCourse.Status = "Published";
             eligibleCourse.Price = 0m;
 
             var blockedCourse = await db.Courses.FirstAsync(c => c.CourseId == blockedCourseId);
-            blockedCourse.Status = "Completed";
+            blockedCourse.Status = "Published";
             blockedCourse.Price = 500m;
 
             await db.SaveChangesAsync();
@@ -87,13 +87,13 @@ public class CertificateServicesTests
         var query = scope.ServiceProvider.GetRequiredService<CertificateQueryService>();
 
         var eligibleRead = await query.GetIssueAsync(
-            new CertificateIssueFilter(eligibleCourseId, null, null), new[] { eligibleCourseId });
+            new CertificateIssueFilter(eligibleCourseId, null, null, null), new[] { eligibleCourseId });
         Assert.Single(eligibleRead.EligibleRegistrations);
         Assert.Equal(eligible, eligibleRead.EligibleRegistrations[0].RegistrationId);
         Assert.Contains(eligibleRead.Courses, c => c.CourseId == eligibleCourseId);
 
         var blockedRead = await query.GetIssueAsync(
-            new CertificateIssueFilter(blockedCourseId, null, null), new[] { blockedCourseId });
+            new CertificateIssueFilter(blockedCourseId, null, null, null), new[] { blockedCourseId });
         Assert.Empty(blockedRead.EligibleRegistrations);
 
         var candidates = await query.GetIssueCandidatesAsync(new[] { eligible, blocked }, null);
@@ -275,6 +275,19 @@ public class CertificateServicesTests
     private Task<int> SeedRegistrationAsync(int courseId, string fullName)
         => _fixture.Factory.WithDbAsync(async db =>
         {
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Status = BatchStatuses.Completed,
+                Capacity = 20,
+                StartDate = DateTime.Today.AddDays(-30),
+                EndDate = DateTime.Today.AddDays(-1),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+
             var registration = new Registration
             {
                 RequestNumber = "REG-" + Guid.NewGuid().ToString("N")[..10],
@@ -283,7 +296,8 @@ public class CertificateServicesTests
                 FullNameEnglish = fullName,
                 Phone = "+9677" + Guid.NewGuid().ToString("N")[..9],
                 CourseId = courseId,
-                Status = EnrollmentStatuses.Accepted,
+                BatchId = batch.BatchId,
+                Status = EnrollmentStatuses.Completed,
                 RegistrationDate = DateTime.Now
             };
             db.Registrations.Add(registration);

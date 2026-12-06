@@ -26,7 +26,7 @@ public class CourseExportService
 
         using var export = new ExcelExport("الدورات",
             "اسم الدورة (عربي)", "اسم الدورة (إنجليزي)", "الفئة", "المدربون", "السعر",
-            "نوع الخصم", "قيمة الخصم", "تاريخ البداية", "تاريخ النهاية", "المكان", "الحالة",
+            "نوع الخصم", "قيمة الخصم", "الحالة",
             "مميزة", "تتطلب بيانات أكاديمية", "الوصف المختصر", "الوصف الكامل", "الأهداف", "المحتوى");
 
         foreach (var course in courses)
@@ -39,9 +39,6 @@ public class CourseExportService
                 course.Price,
                 course.DiscountType,
                 course.DiscountValue,
-                ExcelLabels.Date(course.StartDate),
-                ExcelLabels.Date(course.EndDate),
-                course.Location,
                 ExcelLabels.CourseStatus(course.Status),
                 ExcelLabels.Boolean(course.IsFeatured),
                 ExcelLabels.Boolean(course.RequiresAcademicDetails),
@@ -53,7 +50,7 @@ public class CourseExportService
 
         export
             .ColumnWidth(1, 40).ColumnWidth(2, 34)
-            .ColumnWidth(14, 34).ColumnWidth(15, 34).ColumnWidth(16, 34).ColumnWidth(17, 40);
+            .ColumnWidth(11, 34).ColumnWidth(12, 34).ColumnWidth(13, 34).ColumnWidth(14, 40);
 
         var (content, fileName) = export.BuildFile("courses");
         return new ExportFile(content, fileName);

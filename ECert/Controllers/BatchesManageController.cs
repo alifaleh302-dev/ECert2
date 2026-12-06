@@ -43,7 +43,7 @@ public class BatchesManageController : Controller
 
         var query = _db.CourseBatches
             .AsNoTracking()
-            .AsQueryable();
+            .Where(b => b.Course == null || !b.Course.IsDeleted);
 
         if (User.AllowedCourseIds() is { } allowed)
             query = query.Where(b => allowed.Contains(b.CourseId));
@@ -98,6 +98,7 @@ public class BatchesManageController : Controller
         batch.WaitlistedCount = batch.Applications.Count(a => a.Stage == ApplicationStages.Waitlisted);
 
         ViewBag.CanManage = CanManage;
+        ViewBag.CloseReadiness = await _workflow.GetCloseReadinessAsync(id);
         ViewBag.SiblingBatches = await _db.CourseBatches
             .Where(b => b.CourseId == batch.CourseId && b.BatchId != batch.BatchId &&
                         b.Status != BatchStatuses.Cancelled && b.Status != BatchStatuses.Completed &&
@@ -121,9 +122,8 @@ public class BatchesManageController : Controller
             Capacity = 0,
             SeatHoldHours = 72,
             PaymentPolicy = PaymentPolicies.AnyPayment,
-            RegistrationOpenFrom = DateTime.Today,
-            RegistrationOpenTo = DateTime.Today.AddDays(30),
-            StartDate = DateTime.Today.AddDays(40)
+            StartDate = DateTime.Today.AddDays(40),
+            EndDate = DateTime.Today.AddDays(47)
         });
     }
 
@@ -180,6 +180,12 @@ public class BatchesManageController : Controller
         if (batch == null) return NotFound();
         if (!User.CanAccessCourse(batch.CourseId)) return Forbid();
 
+        if (batch.Status is BatchStatuses.Completed or BatchStatuses.Cancelled)
+        {
+            TempData["Error"] = "لا يمكن تعديل دفعة منتهية أو ملغاة.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         if (form.CourseId != batch.CourseId && !User.CanAccessCourse(form.CourseId))
             return Forbid();
 
@@ -211,8 +217,6 @@ public class BatchesManageController : Controller
         batch.Location = form.Location;
         batch.Capacity = form.Capacity;
         batch.PriceOverride = form.PriceOverride;
-        batch.RegistrationOpenFrom = form.RegistrationOpenFrom;
-        batch.RegistrationOpenTo = form.RegistrationOpenTo;
         batch.SeatHoldHours = form.SeatHoldHours;
         batch.PaymentPolicy = form.PaymentPolicy;
 
@@ -270,12 +274,29 @@ public class BatchesManageController : Controller
 
         var by = User.Identity?.Name ?? "admin";
 
+        if (status is BatchStatuses.Published or BatchStatuses.Open)
+        {
+            var course = await _db.Courses.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.CourseId == batch.CourseId);
+            if (course is null || course.IsDeleted || course.Status != CourseStatuses.Published)
+            {
+                TempData["Error"] = "انشر الدورة أولاً قبل نشر الدفعة أو فتح التسجيل.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+        }
+
+        if (status == BatchStatuses.Open && (!batch.StartDate.HasValue || !batch.EndDate.HasValue))
+        {
+            TempData["Error"] = "أدخل تاريخ بداية ونهاية الدفعة قبل فتح التسجيل.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         if (status == BatchStatuses.Completed)
         {
             try
             {
-                var completed = await _workflow.CompleteBatchAsync(id, by);
-                TempData["Success"] = $"تم إغلاق الدفعة وإتمام {completed} قيداً.";
+                await _workflow.CompleteBatchAsync(id, by);
+                TempData["Success"] = "تم إغلاق الدفعة بعد اجتياز قائمة التحقق.";
             }
             catch (InvalidOperationException ex)
             {
@@ -316,6 +337,29 @@ public class BatchesManageController : Controller
 
         await _audit.LogAsync(by, "Status", "CourseBatch", batch.BatchId, previous, status);
         TempData["Success"] = $"حالة الدفعة الآن: {BatchStatuses.Label(status)}.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CompleteEnrollment(int id, int enrollmentId, string? note)
+    {
+        if (!CanManage) return Forbid();
+
+        var batch = await _db.CourseBatches.AsNoTracking().FirstOrDefaultAsync(b => b.BatchId == id);
+        if (batch == null) return NotFound();
+        if (!User.CanAccessCourse(batch.CourseId)) return Forbid();
+
+        try
+        {
+            await _workflow.CompleteEnrollmentAsync(enrollmentId, User.Identity?.Name ?? "admin", note);
+            TempData["Success"] = "تم تسجيل إكمال القيد.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["Error"] = ex.Message;
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -390,10 +434,6 @@ public class BatchesManageController : Controller
         if (batch.StartDate.HasValue && batch.EndDate.HasValue && batch.EndDate < batch.StartDate)
             ModelState.AddModelError(nameof(batch.EndDate), "تاريخ النهاية يجب أن يكون بعد البداية.");
 
-        if (batch.RegistrationOpenFrom.HasValue && batch.RegistrationOpenTo.HasValue &&
-            batch.RegistrationOpenTo < batch.RegistrationOpenFrom)
-            ModelState.AddModelError(nameof(batch.RegistrationOpenTo), "نهاية التسجيل يجب أن تكون بعد بدايته.");
-
         if (await _db.CourseBatches.AnyAsync(b =>
                 b.CourseId == batch.CourseId &&
                 b.BatchCode == batch.BatchCode &&
@@ -418,7 +458,7 @@ public class BatchesManageController : Controller
 
     private async Task<List<Course>> CoursesForPickerAsync()
     {
-        var query = _db.Courses.AsQueryable();
+        var query = _db.Courses.Where(c => !c.IsDeleted);
         if (User.AllowedCourseIds() is { } allowed)
             query = query.Where(c => allowed.Contains(c.CourseId));
 

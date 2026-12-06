@@ -22,6 +22,19 @@ public sealed class CourseSchemaMigrationService
         await EnsureColumnAsync("BookedSeats", "INT NOT NULL DEFAULT 0");
         await EnsureColumnAsync("PartnerName", "VARCHAR(150) NULL");
         await EnsureColumnAsync("PartnerLogoUrl", "VARCHAR(400) NULL");
+        await EnsureColumnAsync("IsDeleted", "TINYINT(1) NOT NULL DEFAULT 0");
+        await EnsureColumnAsync("DeletedAt", "DATETIME(6) NULL");
+
+        if (!await TableExistsAsync("Courses")) return;
+
+        // Legacy catalogue states collapse into the two-state lifecycle. Archived rows are
+        // preserved as soft-deleted published entries so history and certificates stay readable.
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE `Courses` SET `IsDeleted` = 1, `DeletedAt` = COALESCE(`DeletedAt`, NOW()) WHERE `Status` = 'Archived';");
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE `Courses` SET `Status` = 'Published' WHERE `Status` IN ('OpenForRegistration', 'InProgress', 'Completed', 'Archived');");
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE `Courses` SET `Status` = 'Draft' WHERE `Status` NOT IN ('Draft', 'Published');");
     }
 
     private async Task EnsureColumnAsync(string columnName, string definitionSql)

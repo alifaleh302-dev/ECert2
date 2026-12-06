@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "إصدار الشهادات";
     ViewData["PageIcon"] = "bi-award";
-    ViewData["PageDesc"] = "إصدار جماعي للشهادات مع فلاتر الدورة وتاريخ التسجيل";
+    ViewData["PageDesc"] = "إصدار جماعي للشهادات حسب الدفعة المكتملة";
     Layout = "_AdminLayout";
 }
 
@@ -15,7 +15,7 @@
 
 <div class="a-note a-note--info mb-4">
     <i class="bi bi-info-circle" aria-hidden="true"></i>
-    <div>ستظهر هنا فقط التسجيلات المقبولة في الدورات المكتملة والتي لم تُصدر لها شهادات بعد، وسُددت فواتيرها بالكامل إن كانت تفرض رسوماً. يمكنك تحديد عدة متدربين وإصدار الشهادات دفعة واحدة.</div>
+    <div>ستظهر هنا فقط القيود المكتملة في الدفعات المكتملة والتي لم تُصدر لها شهادات بعد، ولا يوجد لها استرداد معلّق، وسُددت فواتيرها بالكامل إن كانت تفرض رسوماً. يمكنك تحديد عدة متدربين وإصدار الشهادات دفعة واحدة.</div>
 </div>
 
 <div class="a-card mb-4">
@@ -24,7 +24,7 @@
             <div class="a-toolbar__field a-toolbar__field--grow">
                 <label class="a-field__label" for="issueCourse">الدورة</label>
                 <select id="issueCourse" name="courseId" class="form-select">
-                    <option value="">كل الدورات المكتملة</option>
+                    <option value="">كل الدورات ذات الدفعات المكتملة</option>
                     @foreach (var course in Model.Courses)
                     {
                         if (Model.CourseId == course.CourseId)
@@ -34,6 +34,23 @@
                         else
                         {
                             <option value="@course.CourseId">@course.CourseName</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="a-toolbar__field">
+                <label class="a-field__label" for="issueBatch">الدفعة</label>
+                <select id="issueBatch" name="batchId" class="form-select">
+                    <option value="">كل الدفعات المكتملة</option>
+                    @foreach (var batch in Model.Batches)
+                    {
+                        if (Model.BatchId == batch.BatchId)
+                        {
+                            <option value="@batch.BatchId" selected>@batch.BatchCode — @batch.Name</option>
+                        }
+                        else
+                        {
+                            <option value="@batch.BatchId">@batch.BatchCode — @batch.Name</option>
                         }
                     }
                 </select>
@@ -84,6 +101,7 @@
                                 <th>رقم الطلب</th>
                                 <th>اسم المتدرب</th>
                                 <th>الدورة</th>
+                                <th>الدفعة</th>
                                 <th>تاريخ التسجيل</th>
                                 <th>تاريخ القبول</th>
                             </tr>
@@ -96,6 +114,7 @@
                                     <td><span class="a-code">@reg.RequestNumber</span></td>
                                     <td><strong>@(reg.FullNameArabic ?? reg.FullName)</strong><span class="d-block text-muted small" dir="ltr">@(reg.FullNameEnglish ?? reg.FullName)</span></td>
                                     <td>@reg.Course?.CourseName</td>
+                                    <td>@reg.Batch?.BatchCode</td>
                                     <td>@reg.RegistrationDate.ToString("yyyy-MM-dd")</td>
                                     <td>@(reg.AcceptedDate?.ToString("yyyy-MM-dd") ?? "-")</td>
                                 </tr>

@@ -14,10 +14,7 @@
     var courseStatuses = new (string Value, string Label)[]
     {
         ("Draft", "مسودة"),
-        ("OpenForRegistration", "مفتوحة للتسجيل"),
-        ("InProgress", "جارية"),
-        ("Completed", "مكتملة"),
-        ("Archived", "مؤرشفة")
+        ("Published", "منشورة")
     };
 
     string BarTone(decimal pct) => pct >= 80 ? "success" : pct >= 40 ? "warning" : "danger";

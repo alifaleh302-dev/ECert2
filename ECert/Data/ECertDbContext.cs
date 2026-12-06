@@ -442,6 +442,12 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
             .HasForeignKey<Certificate>(c => c.RegistrationId);
 
         modelBuilder.Entity<Certificate>()
+            .HasOne(c => c.Batch)
+            .WithMany()
+            .HasForeignKey(c => c.BatchId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Certificate>()
             .HasIndex(c => c.CertificateNumber)
             .IsUnique();
 

@@ -14,6 +14,7 @@ public sealed record CertificateIndexFilter(
 /// <summary>Filter inputs for the issue-certificates screen.</summary>
 public sealed record CertificateIssueFilter(
     int? CourseId,
+    int? BatchId,
     DateTime? RegistrationFrom,
     DateTime? RegistrationTo);
 
@@ -25,6 +26,7 @@ public sealed record CertificateIndexReadModel(
 /// <summary>Everything the issue screen renders: completed courses and the eligible registrations.</summary>
 public sealed record CertificateIssueReadModel(
     List<Course> Courses,
+    List<CourseBatch> Batches,
     List<Registration> EligibleRegistrations);
 
 /// <summary>
@@ -76,15 +78,18 @@ public class CertificateQueryService
                 _db.Registrations
                     .AsNoTracking()
                     .Include(r => r.Course)
+                    .Include(r => r.Batch)
                     .Include(r => r.Invoice).ThenInclude(i => i!.Items),
                 allowedCourseIds)
-            .Where(r => (r.Status == EnrollmentStatuses.Accepted || r.Status == EnrollmentStatuses.Completed)
+            .Where(r => r.Status == EnrollmentStatuses.Completed
                         && !r.CertificateIssued
-                        && r.Course != null
-                        && r.Course.Status == "Completed");
+                        && r.Batch != null
+                        && r.Batch.Status == BatchStatuses.Completed);
 
         if (filter.CourseId.HasValue)
             query = query.Where(r => r.CourseId == filter.CourseId.Value);
+        if (filter.BatchId.HasValue)
+            query = query.Where(r => r.BatchId == filter.BatchId.Value);
 
         if (filter.RegistrationFrom.HasValue)
         {
@@ -106,11 +111,22 @@ public class CertificateQueryService
         var eligible = await FilterEligibleForIssueAsync(registrations, ct);
 
         var courses = await InScope(_db.Courses.AsNoTracking(), allowedCourseIds)
-            .Where(c => c.Status == "Completed")
+            .Where(c => c.Batches.Any(b => b.Status == BatchStatuses.Completed))
             .OrderBy(c => c.CourseNameArabic)
             .ToListAsync(ct);
 
-        return new CertificateIssueReadModel(courses, eligible);
+        var batchesQuery = _db.CourseBatches.AsNoTracking()
+            .Where(b => b.Status == BatchStatuses.Completed);
+        if (allowedCourseIds is { Count: > 0 })
+            batchesQuery = batchesQuery.Where(b => allowedCourseIds.Contains(b.CourseId));
+        if (filter.CourseId.HasValue)
+            batchesQuery = batchesQuery.Where(b => b.CourseId == filter.CourseId.Value);
+        var batches = await batchesQuery
+            .OrderByDescending(b => b.StartDate ?? b.CreatedAt)
+            .ThenByDescending(b => b.BatchId)
+            .ToListAsync(ct);
+
+        return new CertificateIssueReadModel(courses, batches, eligible);
     }
 
     /// <summary>
@@ -128,13 +144,14 @@ public class CertificateQueryService
         return await InScope(
                 _db.Registrations
                     .Include(r => r.Course)
+                    .Include(r => r.Batch)
                     .Include(r => r.Invoice).ThenInclude(i => i!.Items),
                 allowedCourseIds)
             .Where(r => ids.Contains(r.RegistrationId)
-                        && (r.Status == EnrollmentStatuses.Accepted || r.Status == EnrollmentStatuses.Completed)
+                        && r.Status == EnrollmentStatuses.Completed
                         && !r.CertificateIssued
-                        && r.Course != null
-                        && r.Course.Status == "Completed")
+                        && r.Batch != null
+                        && r.Batch.Status == BatchStatuses.Completed)
             .OrderBy(r => r.RegistrationId)
             .ToListAsync(ct);
     }
@@ -157,10 +174,21 @@ public class CertificateQueryService
         var feeCourses = await _eligibility.CourseIdsWithCertificateFeeAsync(
             list.Select(r => r.CourseId).Distinct().ToList());
 
+        var registrationIds = list.Select(r => r.RegistrationId).ToList();
+        var pendingRefunds = await _db.Refunds.AsNoTracking()
+            .Where(r => registrationIds.Contains(r.RegistrationId) &&
+                        r.Status == RefundStatus.PendingApproval)
+            .Select(r => r.RegistrationId)
+            .Distinct()
+            .ToListAsync(ct);
+        var pendingRefundSet = pendingRefunds.ToHashSet();
+
         var blockedCount = list.Count(r =>
-            !_eligibility.Evaluate(r, feeCourses.Contains(r.CourseId)).Eligible);
+            !_eligibility.Evaluate(r, feeCourses.Contains(r.CourseId),
+                pendingRefundSet.Contains(r.RegistrationId)).Eligible);
         var eligible = list
-            .Where(r => _eligibility.Evaluate(r, feeCourses.Contains(r.CourseId)).Eligible)
+            .Where(r => _eligibility.Evaluate(r, feeCourses.Contains(r.CourseId),
+                pendingRefundSet.Contains(r.RegistrationId)).Eligible)
             .ToList();
 
         return (eligible, blockedCount);

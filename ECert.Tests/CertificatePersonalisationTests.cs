@@ -399,7 +399,7 @@ public class CertificatePersonalisationTests
                 CourseName = "دورة التخصيص",
                 CategoryId = categoryId,
                 InstructorId = instructor.InstructorId,
-                Status = "OpenForRegistration"
+                Status = "Published"
             };
             configureCourse?.Invoke(course);
             db.Courses.Add(course);

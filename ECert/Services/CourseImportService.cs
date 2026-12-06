@@ -51,20 +51,19 @@ public class CourseImportService
     {
         using var export = new ExcelExport("الدورات",
             "اسم الدورة (عربي)", "اسم الدورة (إنجليزي)", "الفئة", "المدربون", "السعر",
-            "نوع الخصم", "قيمة الخصم", "تاريخ البداية", "تاريخ النهاية", "المكان", "الحالة",
+            "نوع الخصم", "قيمة الخصم", "الحالة",
             "مميزة", "تتطلب بيانات أكاديمية", "الوصف المختصر", "الوصف الكامل", "الأهداف", "المحتوى");
 
         export.WriteSampleRow(
             "مثال: القيادة الإدارية الفعالة", "Effective Administrative Leadership",
             "اسم الفئة كما يظهر في النظام",
             "اسم المدرب كما يظهر في النظام، وبين كل اسم وآخر فاصلة",
-            1200, "Percentage", 10,
-            DateTime.Today.AddDays(7), DateTime.Today.AddDays(14), "الرياض", "مسودة", "لا", "لا",
+            1200, "Percentage", 10, "مسودة", "لا", "لا",
             "وصف مختصر للدورة", "وصف كامل للدورة", "أهداف الدورة", "محتوى الدورة");
 
         export
             .ColumnWidth(1, 34).ColumnWidth(2, 34).ColumnWidth(4, 42)
-            .ColumnWidth(15, 34).ColumnWidth(16, 34).ColumnWidth(17, 34).ColumnWidth(18, 40);
+            .ColumnWidth(11, 34).ColumnWidth(12, 34).ColumnWidth(13, 34).ColumnWidth(14, 40);
 
         var (content, fileName) = export.BuildFile("courses-import-template");
         return new ExportFile(content, fileName);
@@ -123,9 +122,6 @@ public class CourseImportService
                     Price = row.Price,
                     DiscountType = row.DiscountType,
                     DiscountValue = row.DiscountValue,
-                    StartDate = row.StartDate,
-                    EndDate = row.EndDate,
-                    Location = row.Location,
                     Status = row.Status,
                     IsFeatured = row.IsFeatured,
                     RequiresAcademicDetails = row.RequiresAcademicDetails,
@@ -133,8 +129,6 @@ public class CourseImportService
                     FullDescription = row.FullDescription,
                     Objectives = row.Objectives,
                     Content = row.Content,
-                    TotalSeats = 0,
-                    BookedSeats = 0,
                     CreatedAt = DateTime.Now
                 };
                 _db.Courses.Add(course);

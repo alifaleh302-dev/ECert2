@@ -33,7 +33,19 @@ public class AuditGapRegressionTests
         {
             var course = await db.Courses.SingleAsync(c => c.CourseId == courseId);
             course.Price = 0m;
-            course.Status = CourseStatuses.Completed;
+            course.Status = CourseStatuses.Published;
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Status = BatchStatuses.Completed,
+                Capacity = 20,
+                StartDate = DateTime.Today.AddDays(-30),
+                EndDate = DateTime.Today.AddDays(-1),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
 
             var registration = new Registration
             {
@@ -44,6 +56,7 @@ public class AuditGapRegressionTests
                 Gender = "Male",
                 Phone = UniqueFullPhone(),
                 CourseId = courseId,
+                BatchId = batch.BatchId,
                 Status = EnrollmentStatuses.Completed,
                 RegistrationDate = DateTime.Now
             };
@@ -237,7 +250,7 @@ public class AuditGapRegressionTests
         await Factory.WithDbAsync(async db =>
         {
             var course = await db.Courses.SingleAsync(c => c.CourseId == courseId);
-            course.Status = CourseStatuses.Completed;
+            course.Status = CourseStatuses.Published;
             await db.SaveChangesAsync();
             return true;
         });
@@ -255,18 +268,18 @@ public class AuditGapRegressionTests
                 ["InstructorId"] = instructorId.ToString(),
                 ["SelectedInstructorIds"] = instructorId.ToString(),
                 ["Price"] = "500",
-                ["Status"] = CourseStatuses.Draft
+                ["Status"] = "Archived"
             });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("لا يمكن تغيير حالة الدورة", html);
-        Assert.DoesNotContain("<option value=\"Draft\"", html);
+        Assert.Contains("<option value=\"Published\"", html);
 
         var persistedStatus = await Factory.WithDbAsync(db =>
             db.Courses.Where(c => c.CourseId == courseId).Select(c => c.Status).SingleAsync());
-        Assert.Equal(CourseStatuses.Completed, persistedStatus);
-        Assert.DoesNotContain(CourseStatuses.Draft, CourseStatuses.SelectableStatuses(CourseStatuses.Completed));
+        Assert.Equal(CourseStatuses.Published, persistedStatus);
+        Assert.DoesNotContain("Archived", CourseStatuses.SelectableStatuses(CourseStatuses.Published));
     }
 
     [Fact]
