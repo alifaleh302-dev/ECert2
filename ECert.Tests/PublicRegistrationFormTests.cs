@@ -113,12 +113,13 @@ public class PublicRegistrationFormTests
     }
 
     [Fact]
-    public async Task Post_with_an_email_owned_by_another_unverified_student_returns_the_form_not_a_500()
+    public async Task Post_with_an_email_owned_by_another_unverified_student_starts_guest_verification_without_creating_a_student()
     {
         var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
         var email = $"duplicate-{Guid.NewGuid():N}@example.com";
         var existingPhone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
         var newPhone = $"7{Random.Shared.Next(10000000, 99999999)}";
+        var normalizedNewPhone = ECert.Services.PhoneNumbers.Normalize(newPhone)!;
 
         await _fixture.Factory.WithDbAsync(async db =>
         {
@@ -153,10 +154,11 @@ public class PublicRegistrationFormTests
             });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var html = await response.Content.ReadAsStringAsync();
-        Assert.Contains("تعذر استخدام هذا البريد الإلكتروني", System.Net.WebUtility.HtmlDecode(html));
+        var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.True(html.Contains("تأكيد رقم الواتساب"), html);
+        Assert.NotNull(_fixture.Factory.Messages.LastCodeFor(normalizedNewPhone));
         Assert.Null(await _fixture.Factory.WithDbAsync(db =>
-            db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == $"+967{newPhone}")));
+            db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == normalizedNewPhone)));
     }
 
     [Fact]
