@@ -36,6 +36,10 @@ public static class AdminPermissions
     public const string ViewCustody = "view-custody";
     public const string ManageRefunds = "manage-refunds";
     public const string ApproveRefunds = "approve-refunds";
+    public const string ViewExemptions = "view-exemptions";
+    public const string RequestExemptions = "request-exemptions";
+    public const string ApproveExemptions = "approve-exemptions";
+    public const string ManageExemptionControl = "manage-exemption-control";
     public const string ViewReceivables = "view-receivables";
     public const string ViewFinancialAudit = "view-financial-audit";
     public const string ManageExpenses = "manage-expenses";
@@ -102,6 +106,10 @@ public static class AdminPermissions
         new(ManageCashbox, "إدارة الصندوق الرئيسي", "الإدارة المالية"),
         new(ManageRefunds, "استرداد الرسوم", "الإدارة المالية"),
         new(ApproveRefunds, "اعتماد الاستردادات", "الإدارة المالية"),
+        new(ViewExemptions, "مشاهدة طلبات الإعفاء وسقف الدفعة (قراءة فقط)", "الإدارة المالية"),
+        new(RequestExemptions, "طلب إعفاء مالي على فاتورة", "الإدارة المالية"),
+        new(ApproveExemptions, "اعتماد أو رفض طلبات الإعفاء", "الإدارة المالية"),
+        new(ManageExemptionControl, "إدارة سقف الإعفاء للدفعة", "الإدارة المالية"),
         new(ViewReceivables, "تقارير المتأخرات وكشف الحساب", "الإدارة المالية"),
         new(ViewFinancialAudit, "سجل التدقيق المالي", "الإدارة المالية"),
         new(ManageExpenses, "إدارة المصروفات", "الإدارة المالية"),
@@ -145,7 +153,7 @@ public static class AdminPermissions
             // stay here so roles that only manage enrollments keep access to the post-admission
             // actions that now live on the application details page.
             ["Applications"] = new[] { ManageApplications, ViewApplications, ManageRegistrations, ViewRegistrations },
-            ["BatchesManage"] = new[] { ManageBatches, ViewBatches },
+            ["BatchesManage"] = new[] { ManageBatches, ViewBatches, ManageExemptionControl, ViewExemptions, ApproveExemptions },
             ["BatchReports"] = new[] { ManageBatches, ViewBatches },
             ["Students"] = new[] { ManageStudents, ViewStudents },
             ["CoursesManage"] = new[] { ManageCourses, ViewCourses },
@@ -153,7 +161,8 @@ public static class AdminPermissions
             ["Instructors"] = new[] { ManageInstructors, ViewInstructors },
             ["Certificates"] = new[] { IssueCertificates, ViewCertificates },
             ["CertificateDesigns"] = new[] { ManageCertificateDesigns },
-            ["Invoices"] = new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations },
+            ["Invoices"] = new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations, ViewExemptions, RequestExemptions, ApproveExemptions },
+            ["Exemptions"] = new[] { ViewExemptions, RequestExemptions, ApproveExemptions, ManageExemptionControl },
             ["Payments"] = new[] { ManagePayments, ViewPayments },
             ["Custody"] = new[] { ViewCustody, ApproveCustody },
             ["Refunds"] = new[] { ManageRefunds, ApproveRefunds },
@@ -212,6 +221,7 @@ public static class AdminPermissions
             ["Custody"] = "عهدة الموظف والتوريد",
             ["Receivables"] = "المتأخرات",
             ["Refunds"] = "استرداد الرسوم",
+            ["Exemptions"] = "الإعفاءات المالية",
             ["Expenses"] = "المصروفات",
             ["ExpenseCategories"] = "بنود المصروفات",
             ["Cashbox"] = "الصندوق",
@@ -297,6 +307,8 @@ public static class AdminPermissions
             new PermissionRow("عهدة الموظف والتوريد", ViewCustody, null, ApproveCustody),
             new PermissionRow("الصندوق الرئيسي", ViewCashbox, ManageCashbox, null),
             new PermissionRow("استرداد الرسوم", null, ManageRefunds, ApproveRefunds),
+            new PermissionRow("طلبات الإعفاء", ViewExemptions, RequestExemptions, ApproveExemptions),
+            new PermissionRow("سقف الإعفاء للدفعة", null, ManageExemptionControl, null),
             new PermissionRow("المصروفات", ViewExpenses, ManageExpenses, ApproveExpenses),
             new PermissionRow("بنود المصروفات", ViewExpenseCategories, ManageExpenseCategories, null),
             new PermissionRow("المتأخرات وكشف الحساب", ViewReceivables, null, null),

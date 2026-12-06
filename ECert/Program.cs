@@ -166,6 +166,9 @@ builder.Services.AddScoped<RegistrationFeeService>();
 builder.Services.AddScoped<CertificateEligibilityService>();
 builder.Services.AddScoped<InvoiceSchemaMigrationService>();
 builder.Services.AddScoped<FeeExemptionSchemaMigrationService>();
+builder.Services.AddScoped<ExemptionApprovalSchemaMigrationService>();
+builder.Services.AddScoped<ExemptionService>();
+builder.Services.AddScoped<StaffTaskService>();
 builder.Services.AddScoped<CourseFeeSchemaMigrationService>();
 builder.Services.AddScoped<CertificateDesignService>();
 builder.Services.AddScoped<CertificateRenderService>();
@@ -469,6 +472,15 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    options.AddPolicy("exemption-request", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.AddPolicy("public-catalog", context =>
         RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
             new FixedWindowRateLimiterOptions
@@ -596,6 +608,11 @@ using (var scope = app.Services.CreateScope())
         // registration migrations because it reads their tables to backfill.
         var enrollmentSchemaMigration = scope.ServiceProvider.GetRequiredService<EnrollmentSchemaMigrationService>();
         await enrollmentSchemaMigration.EnsureAsync();
+        // The batch cap columns and the exemption/staff-task tables must exist before the seeder
+        // loads a full CourseBatch entity (EF selects every mapped column). The EF migration is
+        // idempotent, so a legacy database that already has the objects is not touched twice.
+        var exemptionSchemaMigration = scope.ServiceProvider.GetRequiredService<ExemptionApprovalSchemaMigrationService>();
+        await exemptionSchemaMigration.EnsureAsync();
         // Batches now exist, so move pricing, optional fees and instructors onto them and attach
         // the batch foreign keys the early table creation could not add yet.
         var batchPricingMigration = scope.ServiceProvider.GetRequiredService<BatchPricingSchemaMigrationService>();

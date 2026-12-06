@@ -68,6 +68,8 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<CustodyEntry> CustodyEntries => Set<CustodyEntry>();
     public DbSet<CustodyHandover> CustodyHandovers => Set<CustodyHandover>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<ExemptionRequest> ExemptionRequests => Set<ExemptionRequest>();
+    public DbSet<StaffTask> StaffTasks => Set<StaffTask>();
     public DbSet<FinancialAuditEntry> FinancialAuditEntries => Set<FinancialAuditEntry>();
     public DbSet<AccountingPeriodLock> AccountingPeriodLocks => Set<AccountingPeriodLock>();
     public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
@@ -499,6 +501,61 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Refund>()
             .HasIndex(r => r.PublicId)
             .IsUnique();
+
+        modelBuilder.Entity<CourseBatch>()
+            .Property(b => b.ExemptionCapAmount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .Property(r => r.Amount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasOne(r => r.Registration)
+            .WithMany()
+            .HasForeignKey(r => r.RegistrationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasOne(r => r.Invoice)
+            .WithMany()
+            .HasForeignKey(r => r.InvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasOne(r => r.Batch)
+            .WithMany()
+            .HasForeignKey(r => r.BatchId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasIndex(r => r.PublicId)
+            .IsUnique();
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasIndex(r => new { r.InvoiceId, r.Status });
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasIndex(r => new { r.BatchId, r.Status });
+
+        modelBuilder.Entity<ExemptionRequest>()
+            .HasIndex(r => r.RequestedByUserId);
+
+        modelBuilder.Entity<StaffTask>()
+            .HasOne(t => t.User)
+            .WithMany()
+            .HasForeignKey(t => t.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<StaffTask>()
+            .HasIndex(t => new { t.UserId, t.DedupeKey })
+            .IsUnique();
+
+        modelBuilder.Entity<StaffTask>()
+            .HasIndex(t => new { t.UserId, t.Status, t.CreatedAt });
+
+        modelBuilder.Entity<StaffTask>()
+            .HasIndex(t => new { t.EntityType, t.EntityId });
 
         modelBuilder.Entity<Payment>()
             .HasIndex(p => p.PublicId)
