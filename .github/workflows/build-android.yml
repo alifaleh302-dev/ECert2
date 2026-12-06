@@ -95,6 +95,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload to Appetize
+        id: appetize
+        if: ${{ inputs.artifact_type == 'apk' || inputs.artifact_type == 'both' }}
+        uses: appetizeio/github-action-appetize@v1.1.0
+        with:
+          apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
+          publicKey: ${{ vars.APPETIZE_PUBLIC_KEY }}
+          appFile: mobile/build/app/outputs/flutter-apk/app-release.apk
+          platform: android
+          note: ECert build ${{ github.run_number }}
+          timeout: '300'
+
+      - name: Add Appetize link
+        if: ${{ inputs.artifact_type == 'apk' || inputs.artifact_type == 'both' }}
+        run: |
+          echo '### Appetize' >> "$GITHUB_STEP_SUMMARY"
+          echo "https://appetize.io/app/${{ steps.appetize.outputs.publicKey }}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build AAB
         if: ${{ inputs.artifact_type == 'aab' || inputs.artifact_type == 'both' }}
         working-directory: mobile

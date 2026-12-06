@@ -18,6 +18,23 @@
    - `ecert-apk-<رقم التشغيل>` لملف APK.
    - `ecert-aab-<رقم التشغيل>` لملف AAB.
 
+## التشغيل في المتصفح عبر Appetize
+
+بعد نجاح بناء APK يرفع المسار الملف تلقائياً إلى Appetize باستخدام
+`APPETIZE_API_TOKEN`. يظهر رابط التشغيل في ملخص التشغيل:
+
+```text
+https://appetize.io/app/<publicKey>
+```
+
+أول تشغيل ينشئ تطبيقاً جديداً. لحفظ نفس التطبيق وتحديثه في المرات القادمة،
+خذ `publicKey` من ناتج خطوة **Upload to Appetize** وأضفه كمتغير مستودع باسم
+`APPETIZE_PUBLIC_KEY` من:
+
+**Settings → Secrets and variables → Actions → Variables**
+
+بدون هذا المتغير سيُنشئ كل بناء تطبيقاً جديداً في Appetize.
+
 ## إعداد Firebase اختياري
 
 لتفعيل إشعارات Push أضف متغيرات المستودع من:
