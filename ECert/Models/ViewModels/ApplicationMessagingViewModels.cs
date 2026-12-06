@@ -21,5 +21,5 @@ public sealed record ApplicationMessageChannelOption(
     bool Available,
     string? Reason);
 
-/// <summary>Prefix keeps the ids unique when the composer is rendered inside several decision forms.</summary>
-public sealed record ApplicationMessageComposerModel(string Prefix, bool WithToggle);
+/// <summary>Prefix keeps the composer ids unique if it is rendered more than once on a page.</summary>
+public sealed record ApplicationMessageComposerModel(string Prefix);
