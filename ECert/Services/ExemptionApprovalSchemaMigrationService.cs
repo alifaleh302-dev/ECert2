@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS `ExemptionRequests` (
     KEY `IX_ExemptionRequests_InvoiceId_Status` (`InvoiceId`, `Status`),
     KEY `IX_ExemptionRequests_BatchId_Status` (`BatchId`, `Status`),
     KEY `IX_ExemptionRequests_RequestedByUserId` (`RequestedByUserId`),
+    KEY `IX_ExemptionRequests_RegistrationId` (`RegistrationId`),
     CONSTRAINT `FK_ExemptionRequests_Registrations_RegistrationId`
         FOREIGN KEY (`RegistrationId`) REFERENCES `Registrations` (`RegistrationId`) ON DELETE RESTRICT,
     CONSTRAINT `FK_ExemptionRequests_Invoices_InvoiceId`
