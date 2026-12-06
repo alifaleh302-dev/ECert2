@@ -1,0 +1,186 @@
+@model ECert.Services.DuplicateReviewModel
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    ViewData["Title"] = "لوحة التكرارات والهويات";
+    ViewData["PageIcon"] = "bi-people";
+    Layout = "_AdminLayout";
+    var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> قائمة الهويات غير المحلولة</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">طلبات غير محلولة</div>
+            <div class="h4 mb-0">@Model.UnresolvedCount</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">معلّقة أكثر من 3 أيام</div>
+            <div class="h4 mb-0">@Model.StaleCount</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-4">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">هويات مدموجة</div>
+            <div class="h4 mb-0">@Model.MergedCount</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="a-card h-100">
+            <div class="a-card__body">
+                <h2 class="h6">تكرار رقم الهاتف</h2>
+                @if (Model.PhoneGroups.Count == 0)
+                {
+                    <p class="text-muted small mb-0">لا توجد أرقام هواتف مكررة بين الطلبات غير المحلولة.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var group in Model.PhoneGroups)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <div>
+                                    <div dir="ltr" class="fw-semibold">@group.Key</div>
+                                    <div class="small text-muted">@group.SampleName — آخر تقديم @group.LatestSubmittedAt?.ToString("yyyy-MM-dd")</div>
+                                </div>
+                                <a asp-action="Index" asp-route-search="@group.Key" class="btn btn-sm btn-outline-primary">
+                                    @group.Count طلبات
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="a-card h-100">
+            <div class="a-card__body">
+                <h2 class="h6">تكرار البريد الإلكتروني</h2>
+                @if (Model.EmailGroups.Count == 0)
+                {
+                    <p class="text-muted small mb-0">لا توجد بريدات مكررة بين الطلبات غير المحلولة.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var group in Model.EmailGroups)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <div>
+                                    <div dir="ltr" class="fw-semibold">@group.Key</div>
+                                    <div class="small text-muted">@group.SampleName — آخر تقديم @group.LatestSubmittedAt?.ToString("yyyy-MM-dd")</div>
+                                </div>
+                                <a asp-action="Index" asp-route-search="@group.Key" class="btn btn-sm btn-outline-primary">
+                                    @group.Count طلبات
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="a-card h-100">
+            <div class="a-card__body">
+                <h2 class="h6">اسم مطابق في نفس الدفعة</h2>
+                @if (Model.NameGroups.Count == 0)
+                {
+                    <p class="text-muted small mb-0">لا توجد أسماء مطابقة في نفس الدفعة.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var group in Model.NameGroups)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <div>
+                                    <div class="fw-semibold">@group.Key</div>
+                                    <div class="small text-muted">آخر تقديم @group.LatestSubmittedAt?.ToString("yyyy-MM-dd")</div>
+                                </div>
+                                <a asp-action="Index" asp-route-search="@group.Key" class="btn btn-sm btn-outline-primary">
+                                    @group.Count طلبات
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="a-card h-100">
+            <div class="a-card__body">
+                <h2 class="h6">آخر الهويات المدموجة</h2>
+                @if (Model.MergedStudents.Count == 0)
+                {
+                    <p class="text-muted small mb-0">لا توجد هويات مدموجة.</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush">
+                        @foreach (var student in Model.MergedStudents)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                                <div>
+                                    <div class="fw-semibold">@student.FullName</div>
+                                    <div class="small text-muted" dir="ltr">@student.StudentNumber — @student.Phone</div>
+                                </div>
+                                @if (student.MergedIntoStudentId is int keeperId)
+                                {
+                                    <a asp-controller="Students" asp-action="Details" asp-route-id="@keeperId"
+                                       class="btn btn-sm btn-outline-secondary">الهوية الأساسية</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="a-card mt-4">
+    <div class="a-card__body">
+        <h2 class="h6">طلبات غير محلولة (الأقدم أولاً)</h2>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>الطلب</th><th>الاسم</th><th>الهاتف</th><th>الدفعة</th><th>التقديم</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var application in Model.Unresolved.Items)
+                {
+                    <tr>
+                        <td dir="ltr">@application.ApplicationNumber</td>
+                        <td>@application.SubmittedFullNameArabic</td>
+                        <td dir="ltr">@application.SubmittedPhone</td>
+                        <td>@application.Batch?.BatchCode</td>
+                        <td>@application.SubmittedAt.ToString("yyyy-MM-dd")</td>
+                        <td><a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-primary">مراجعة</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <partial name="_Pagination" model="@(new PaginationViewModel(Model.Unresolved, "page", "ترقيم الطلبات غير المحلولة"))" />
+    </div>
+</div>
+
+@if (!canManageStudents)
+{
+    <p class="text-muted small mt-3">تحتاج صلاحية إدارة الطلاب لدمج الهويات.</p>
+}

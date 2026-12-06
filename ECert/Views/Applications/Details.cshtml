@@ -17,11 +17,13 @@
     var enrollment = Model.Enrollment;
     var invoice = enrollment?.Invoice;
     var returnUrl = Url.Action("Details", new { id = Model.ApplicationId });
-    var canReview = canManage && Model.Stage == ApplicationStages.Submitted;
-    var canDecide = canManage && Model.Stage is ApplicationStages.Submitted
+    var identityUnresolved = Model.IsIdentityUnresolved;
+    var canReview = canManage && Model.Stage is ApplicationStages.Submitted or ApplicationStages.CorrectionRequested;
+    var canDecide = canManage && !identityUnresolved && Model.Stage is ApplicationStages.Submitted
         or ApplicationStages.UnderReview or ApplicationStages.Waitlisted;
     var canCancel = canManage && Model.Stage is ApplicationStages.Submitted
-        or ApplicationStages.UnderReview or ApplicationStages.Waitlisted or ApplicationStages.Approved;
+        or ApplicationStages.UnderReview or ApplicationStages.Waitlisted or ApplicationStages.Approved
+        or ApplicationStages.CorrectionRequested;
     var canReopen = canManage && Model.Stage is ApplicationStages.Rejected
         or ApplicationStages.Expired or ApplicationStages.Cancelled;
 
@@ -31,6 +33,7 @@
     {
         ApplicationStages.Draft => 0,
         ApplicationStages.Submitted => 1,
+        ApplicationStages.CorrectionRequested => 1,
         ApplicationStages.UnderReview => 2,
         ApplicationStages.Approved or ApplicationStages.Rejected or ApplicationStages.Waitlisted => 3,
         ApplicationStages.Enrolled => 4,
@@ -44,6 +47,7 @@
         ApplicationStages.Approved => "warning",
         ApplicationStages.Waitlisted => "warning",
         ApplicationStages.Submitted => "brand",
+        ApplicationStages.CorrectionRequested => "warning",
         ApplicationStages.UnderReview => "info",
         ApplicationStages.Rejected => "danger",
         ApplicationStages.Cancelled => "danger",
@@ -92,6 +96,11 @@
         @if (student != null)
         {
             <a asp-controller="Students" asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-outline-primary">ملف الطالب</a>
+        }
+        @if (identityUnresolved)
+        {
+            <a asp-controller="IdentityReview" asp-action="Details" asp-route-id="@Model.ApplicationId"
+               class="btn btn-warning"><i class="bi bi-person-badge"></i> مراجعة الهوية</a>
         }
         @if (invoice != null)
         {
@@ -180,6 +189,14 @@
                 <h2 class="a-card__title"><i class="bi bi-person" aria-hidden="true"></i> بيانات المتقدم</h2>
             </div>
             <div class="a-card__body">
+                @if (identityUnresolved)
+                {
+                    <div class="alert alert-warning" role="status">
+                        هوية هذا الطلب غير محلولة بعد. البيانات أدناه كما أدخلها المتقدم، ولا يوجد سجل طالب مرتبط.
+                        استخدم <a asp-controller="IdentityReview" asp-action="Details" asp-route-id="@Model.ApplicationId">مراجعة الهوية</a>
+                        للربط بطالب موجود أو إنشاء طالب جديد.
+                    </div>
+                }
                 @if (student != null)
                 {
                     <div class="row g-3">
@@ -201,6 +218,30 @@
                             <div class="text-muted small">البيانات الأكاديمية</div>
                             <div>@(student.UniversityNameSnapshot ?? "—") / @(student.CollegeNameSnapshot ?? "—")</div>
                             <div class="text-muted small">@(student.SpecializationNameSnapshot) @(student.AcademicLevel)</div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="text-muted small">الاسم بالعربية</div>
+                            <div class="fw-semibold">@(Model.SubmittedFullNameArabic ?? "—")</div>
+                            <div class="text-muted small" dir="ltr">@(Model.SubmittedFullNameEnglish ?? "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">الهاتف / البريد</div>
+                            <div dir="ltr">@(Model.SubmittedPhone ?? "—")</div>
+                            <div class="text-muted small" dir="ltr">@(Model.SubmittedEmail ?? "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">الجنس</div>
+                            <div>@(Model.SubmittedGender == "Male" ? "ذكر" : Model.SubmittedGender == "Female" ? "أنثى" : "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">البيانات الأكاديمية</div>
+                            <div>@(Model.SubmittedUniversityName ?? "—") / @(Model.SubmittedCollegeName ?? "—")</div>
+                            <div class="text-muted small">@(Model.SubmittedSpecializationName) @(Model.SubmittedAcademicLevel)</div>
                         </div>
                     </div>
                 }

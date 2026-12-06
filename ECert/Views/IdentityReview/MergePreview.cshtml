@@ -1,0 +1,56 @@
+@model ECert.Services.StudentMergePreview
+@using ECert.Models.ViewModels
+@{
+    ViewData["Title"] = "معاينة دمج الهويات";
+    ViewData["PageIcon"] = "bi-people";
+    Layout = "_AdminLayout";
+    var duplicateName = ViewBag.DuplicateName as string;
+    var keeperName = ViewBag.KeeperName as string;
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Duplicates" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> لوحة التكرارات</a>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="a-card">
+            <div class="a-card__body">
+                <h2 class="h5">ما الذي سينتقل؟</h2>
+                <dl class="row">
+                    <dt class="col-sm-4">الهوية المكررة</dt><dd class="col-sm-8">@duplicateName</dd>
+                    <dt class="col-sm-4">الهوية الأساسية</dt><dd class="col-sm-8">@keeperName</dd>
+                    <dt class="col-sm-4">القيود التي ستنتقل</dt><dd class="col-sm-8">@Model.Enrollments</dd>
+                    <dt class="col-sm-4">الطلبات التي ستنتقل</dt><dd class="col-sm-8">@Model.Applications</dd>
+                    <dt class="col-sm-4">طلبات مفتوحة</dt><dd class="col-sm-8">@Model.OpenApplications</dd>
+                </dl>
+
+                @if (Model.CanMerge)
+                {
+                    <div class="alert alert-success">الدمج آمن وفق فحوص التعارض الحالية.</div>
+                    <form asp-action="Merge" method="post"
+                          data-csp-confirm="سيتم دمج الهوية المكررة نهائياً في الهوية الأساسية. متابعة؟">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="duplicateId" value="@Model.DuplicateStudentId" />
+                        <input type="hidden" name="keeperId" value="@Model.KeeperStudentId" />
+                        <button type="submit" class="btn btn-danger w-100">تنفيذ الدمج</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="alert alert-danger">
+                        <p class="fw-semibold mb-1">لا يمكن الدمج:</p>
+                        <ul class="mb-0">
+                            @foreach (var blocker in Model.Blockers)
+                            {
+                                <li>@blocker</li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

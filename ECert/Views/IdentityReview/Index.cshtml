@@ -1,0 +1,148 @@
+@model ECert.Services.IdentityReviewQueue
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    ViewData["Title"] = "مراجعة هوية الطلبات";
+    ViewData["PageIcon"] = "bi-person-badge";
+    ViewData["PageDesc"] = "طلبات وصلت دون هوية طالب مؤكدة";
+    Layout = "_AdminLayout";
+    var canManage = ViewBag.CanManage as bool? ?? false;
+    var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Duplicates" class="btn btn-outline-primary">
+            <i class="bi bi-people"></i> لوحة التكرارات
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">هويات غير محلولة</div>
+            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("unresolved")</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">معلّقة أكثر من 3 أيام</div>
+            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("stale")</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">جديدة</div>
+            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("submitted")</div>
+        </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="a-card h-100"><div class="a-card__body">
+            <div class="text-muted small">بانتظار تصحيح العميل</div>
+            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("correction")</div>
+        </div></div>
+    </div>
+</div>
+
+<form method="get" class="a-card mb-3" role="search" aria-label="تصفية طلبات الهوية">
+    <div class="a-card__body">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="search" class="form-label">بحث</label>
+                <input id="search" name="search" value="@ViewBag.Search" class="form-control"
+                       placeholder="رقم الطلب، الاسم، الهاتف، البريد" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="courseId" class="form-label">الدورة</label>
+                <select id="courseId" name="courseId" class="form-select">
+                    <option value="">كل الدورات</option>
+                    @foreach (var course in Model.Courses)
+                    {
+                        <option value="@course.CourseId" selected="@(ViewBag.CourseId as int? == course.CourseId)">
+                            @(course.CourseNameArabic ?? course.CourseName)
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label for="batchId" class="form-label">الدفعة</label>
+                <select id="batchId" name="batchId" class="form-select">
+                    <option value="">كل الدفعات</option>
+                    @foreach (var batch in Model.Batches)
+                    {
+                        <option value="@batch.BatchId" selected="@(ViewBag.BatchId as int? == batch.BatchId)">
+                            @batch.BatchCode
+                        </option>
+                    }
+                </select>
+            </div>
+            <div class="col-12 col-md-2">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="staleOnly" name="staleOnly" value="true"
+                           checked="@(ViewBag.StaleOnly as bool? == true)" />
+                    <label class="form-check-label" for="staleOnly">المعلّقة فقط</label>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">تصفية</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="a-card">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">الطلب</th>
+                    <th scope="col">الاسم المُدخل</th>
+                    <th scope="col">الهاتف / البريد</th>
+                    <th scope="col">الدورة والدفعة</th>
+                    <th scope="col">الحالة</th>
+                    <th scope="col">تاريخ التقديم</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Page.Items.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">لا توجد طلبات هوية غير محلولة مطابقة.</td></tr>
+                }
+                @foreach (var application in Model.Page.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold" dir="ltr">@application.ApplicationNumber</td>
+                        <td>
+                            <div>@(application.SubmittedFullNameArabic ?? "—")</div>
+                            <div class="text-muted small" dir="ltr">@application.SubmittedFullNameEnglish</div>
+                        </td>
+                        <td class="small">
+                            <div dir="ltr">@application.SubmittedPhone</div>
+                            <div class="text-muted" dir="ltr">@application.SubmittedEmail</div>
+                        </td>
+                        <td class="small">
+                            <div>@(application.Course?.CourseNameArabic ?? application.Course?.CourseName)</div>
+                            <div class="text-muted">@application.Batch?.BatchCode</div>
+                        </td>
+                        <td>
+                            <span class="a-badge a-badge--info">@ApplicationStages.Label(application.Stage)</span>
+                        </td>
+                        <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-primary">
+                                مراجعة
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<partial name="_Pagination" model="@(new PaginationViewModel(Model.Page, "page", "ترقيم طلبات الهوية"))" />
+
+@if (!canManage && !canManageStudents)
+{
+    <p class="text-muted small mt-3">لديك صلاحية عرض فقط.</p>
+}

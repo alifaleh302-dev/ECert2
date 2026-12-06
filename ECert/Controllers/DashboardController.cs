@@ -28,7 +28,8 @@ public class DashboardController : Controller
         var vm = new DashboardViewModel
         {
             PendingRegistrations = await _db.Applications.InScope(User)
-                .CountAsync(a => a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview),
+                .CountAsync(a => a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview ||
+                             a.Stage == ApplicationStages.CorrectionRequested),
             UnpaidInvoices = await _db.Invoices.InScope(User).CountAsync(i => i.Status != "Paid" && i.Status != "Cancelled"),
             ActiveCourses = await _db.Courses.InScope(User).CountAsync(c => c.Status == CourseStatuses.Published && !c.IsDeleted && c.Batches.Any(b => b.Status == BatchStatuses.Open || b.Status == BatchStatuses.InProgress)),
             TotalRevenue = await _db.Payments.InScope(User).Where(p => !p.IsCancelled).SumAsync(p => (decimal?)p.Amount) ?? 0m,

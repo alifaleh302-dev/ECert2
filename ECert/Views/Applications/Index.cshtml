@@ -21,6 +21,7 @@
     {
         ("", "الكل"),
         (ApplicationStages.Submitted, "جديدة"),
+        (ApplicationStages.CorrectionRequested, "بحاجة إلى تصحيح"),
         (ApplicationStages.UnderReview, "قيد المراجعة"),
         (ApplicationStages.Waitlisted, "قائمة الانتظار"),
         (ApplicationStages.Approved, "بانتظار الدفع"),
@@ -179,6 +180,7 @@
                                 ApplicationStages.Approved => "warning",
                                 ApplicationStages.Waitlisted => "warning",
                                 ApplicationStages.Submitted => "brand",
+                                ApplicationStages.CorrectionRequested => "warning",
                                 ApplicationStages.UnderReview => "info",
                                 ApplicationStages.Rejected => "danger",
                                 ApplicationStages.Cancelled => "danger",

@@ -98,8 +98,9 @@ public class ApplicationsQueryService
         foreach (var stage in new[]
                  {
                      ApplicationStages.Submitted, ApplicationStages.UnderReview, ApplicationStages.Waitlisted,
-                     ApplicationStages.Approved, ApplicationStages.Enrolled, ApplicationStages.Rejected,
-                     ApplicationStages.Withdrawn, ApplicationStages.Expired, ApplicationStages.Cancelled
+                     ApplicationStages.CorrectionRequested, ApplicationStages.Approved, ApplicationStages.Enrolled,
+                     ApplicationStages.Rejected, ApplicationStages.Withdrawn, ApplicationStages.Expired,
+                     ApplicationStages.Cancelled
                  })
             counts.TryAdd(stage, 0);
 
