@@ -185,6 +185,11 @@ public class ExemptionService
             await transaction.RollbackAsync();
             return new ExemptionActionResult(false, "هذه الفاتورة خارج نطاق دوراتك.");
         }
+        if (batch.BatchId != batchId)
+        {
+            await transaction.RollbackAsync();
+            return new ExemptionActionResult(false, "تغيّرت دفعة القيد أثناء إنشاء الطلب؛ أعد المحاولة.");
+        }
         if (registration.Status is not (EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted))
         {
             await transaction.RollbackAsync();
@@ -332,6 +337,12 @@ public class ExemptionService
             await transaction.RollbackAsync();
             return new ExemptionActionResult(false, "طلب الإعفاء خارج نطاق دوراتك.");
         }
+        if (request.BatchId is int requestBatchId && requestBatchId != batch.BatchId)
+        {
+            await transaction.RollbackAsync();
+            return new ExemptionActionResult(false,
+                "تم نقل القيد إلى دفعة أخرى؛ ألغِ طلب الإعفاء وأعد إنشاءه على الدفعة الجديدة.");
+        }
         if (request.Status != ExemptionRequestStatuses.Pending)
         {
             await transaction.RollbackAsync();
@@ -416,6 +427,7 @@ public class ExemptionService
             referenceNumber: invoice?.InvoiceNumber,
             details: $"اعتماد إعفاء على القيد {registration.RequestNumber} — الطلب #{request.ExemptionRequestId}");
 
+        request.BatchId = batch.BatchId;
         request.Status = ExemptionRequestStatuses.Approved;
         request.ReviewedBy = Actor(user);
         request.ReviewedByUserId = userId;
