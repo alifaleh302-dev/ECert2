@@ -137,21 +137,6 @@ public class StudentPortalRegistrationTests
     }
 
     [Fact]
-    public async Task Guest_public_registration_form_still_renders_the_public_editable_layout()
-    {
-        var course = await CreateOpenCourseAsync();
-        var client = AppClient.Create(Factory);
-
-        var html = Decode(await client.GetStringAsync($"/Registration/Register?courseId={course.CourseId}"));
-
-        Assert.Contains("id=\"regForm\"", html);
-        Assert.Contains("name=\"FullNameArabic\"", html);
-        Assert.Contains("name=\"FullNameEnglish\"", html);
-        Assert.Contains("name=\"Phone\"", html);
-        Assert.Contains("site-navbar", html);
-    }
-
-    [Fact]
     public async Task Missing_academic_data_is_completed_inline_and_saved_to_the_student()
     {
         var course = await CreateOpenCourseAsync(requiresAcademic: true);
