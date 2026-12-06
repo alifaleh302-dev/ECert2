@@ -45,7 +45,8 @@
 
         <div class="col-md-4 a-field">
             <label class="a-label" for="EndDate">تاريخ النهاية</label>
-            <input id="EndDate" name="EndDate" type="date" value="@Model.EndDate?.ToString("yyyy-MM-dd")" class="form-control" />
+            <input id="EndDate" name="EndDate" type="date" min="@Model.StartDate?.ToString("yyyy-MM-dd")" value="@Model.EndDate?.ToString("yyyy-MM-dd")" class="form-control" />
+            <span class="a-hint">يجب أن يكون تاريخ النهاية في نفس يوم البداية أو بعده.</span>
         </div>
 
         <div class="col-md-4 a-field">

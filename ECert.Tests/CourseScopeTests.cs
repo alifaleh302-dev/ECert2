@@ -342,6 +342,49 @@ public class CourseScopeTests
         Assert.DoesNotContain(await _fixture.Factory.InvoiceNumberOfAsync(otherInvoice), html);
     }
 
+
+    [Fact]
+    public async Task Restricted_courses_manager_sees_only_assigned_courses_and_cannot_edit_another()
+    {
+        var allowedName = $"دورة إدارة مسموحة {Guid.NewGuid():N}"[..32];
+        var otherName = $"دورة إدارة أخرى {Guid.NewGuid():N}"[..32];
+        var allowedCourse = await _fixture.Factory.CreateCourseAsync(allowedName);
+        var otherCourse = await _fixture.Factory.CreateCourseAsync(otherName);
+
+        var user = await CreateUserWithRoleAsync(new[] { AdminPermissions.ManageCourses });
+        await _fixture.Factory.AssignCoursesAsync(user.Username, allowedCourse);
+        var client = await SignInAsync(user.Username, user.Password);
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/CoursesManage"));
+        Assert.Contains(allowedName, html);
+        Assert.DoesNotContain(otherName, html);
+
+        var edit = await client.GetAsync($"/CoursesManage/Edit/{otherCourse}");
+        Assert.Equal(HttpStatusCode.NotFound, edit.StatusCode);
+        Assert.True(await client.IsDeniedAsync("/CoursesManage/Create"));
+    }
+
+    [Fact]
+    public async Task Restricted_courses_manager_only_receives_assigned_courses_from_the_api()
+    {
+        var allowedName = $"دورة API مسموحة {Guid.NewGuid():N}"[..32];
+        var otherName = $"دورة API أخرى {Guid.NewGuid():N}"[..32];
+        var allowedCourse = await _fixture.Factory.CreateCourseAsync(allowedName);
+        await _fixture.Factory.CreateCourseAsync(otherName);
+
+        var user = await CreateUserWithRoleAsync(new[] { AdminPermissions.ManageCourses });
+        await _fixture.Factory.AssignCoursesAsync(user.Username, allowedCourse);
+        var client = await SignInAsync(user.Username, user.Password);
+
+        using var doc = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/courses"));
+        var names = doc.RootElement.GetProperty("data").EnumerateArray()
+            .Select(row => row.GetProperty("courseName").GetString())
+            .ToList();
+
+        Assert.Contains(allowedName, names);
+        Assert.DoesNotContain(otherName, names);
+    }
+
     private Task<TestUser> CreateFinanceUserAsync() =>
         CreateUserWithRoleAsync(new[]
         {

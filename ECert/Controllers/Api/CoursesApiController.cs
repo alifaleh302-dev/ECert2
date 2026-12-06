@@ -25,9 +25,11 @@ public class CoursesApiController : ControllerBase
         if (!HasPermission("manage-courses"))
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
-        var courses = await _db.Courses
+        var query = _db.Courses
             .Where(c => !c.IsDeleted)
             .Include(c => c.Category).Include(c => c.Instructor)
+            .InScope(User);
+        var courses = await query
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new
             {
@@ -51,6 +53,8 @@ public class CoursesApiController : ControllerBase
     {
         if (!HasPermission("manage-courses"))
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
+        if (User.IsCourseRestricted())
+            return Ok(ApiResponse.Fail("إنشاء الدورات متاح للمستخدمين غير المقيدين بدورات محددة فقط"));
 
         if (string.IsNullOrWhiteSpace(req.CourseName))
             return Ok(ApiResponse.Fail("اسم الدورة مطلوب"));
@@ -92,6 +96,8 @@ public class CoursesApiController : ControllerBase
 
         var course = await _db.Courses.FindAsync(id);
         if (course == null || course.IsDeleted) return NotFound(ApiResponse.Fail("الدورة غير موجودة"));
+        if (!User.CanAccessCourse(course.CourseId))
+            return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول إلى هذه الدورة"));
 
         var instructorIds = ResolveInstructorIds(req.InstructorId, req.InstructorIds);
         if (instructorIds.Count == 0)
@@ -165,6 +171,8 @@ public class CoursesApiController : ControllerBase
 
         var course = await _db.Courses.FindAsync(id);
         if (course == null || course.IsDeleted) return NotFound(ApiResponse.Fail("الدورة غير موجودة"));
+        if (!User.CanAccessCourse(course.CourseId))
+            return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول إلى هذه الدورة"));
         if (!CourseStatuses.CanTransition(course.Status, req.Status))
             return Ok(ApiResponse.Fail("انتقال حالة الدورة غير مسموح"));
         if (course.Status == CourseStatuses.Published && req.Status == CourseStatuses.Draft)

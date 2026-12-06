@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "إضافة دورة جديدة";
     ViewData["PageIcon"] = "bi-journal-plus";
-    ViewData["PageDesc"] = "أنشئ دورة جديدة وحدّد تفاصيلها المالية والجدولية";
+    ViewData["PageDesc"] = "أنشئ دورة جديدة وحدّد تفاصيلها المالية والتصنيفية. التواريخ والمقاعد تُضاف لاحقاً من دفعات الدورة.";
     Layout = "_AdminLayout";
     var categories = ViewBag.Categories as List<Category> ?? new();
     var instructors = ViewBag.Instructors as List<Instructor> ?? new();

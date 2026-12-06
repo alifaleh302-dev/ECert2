@@ -834,10 +834,10 @@ app.UseRateLimiter();
 
 app.UseAuthentication();
 
-// CSRF defense-in-depth for the student portal's cookie-authenticated JSON writes. Mobile clients
-// that authenticate with a Bearer token, the login/token surface, and endpoints that already
-// validate the antiforgery header are exempt; everything else must prove same-origin via Origin
-// or Referer. Runs after UseRouting so the action's antiforgery attribute is visible as metadata.
+// CSRF defense-in-depth for cookie-authenticated JSON writes. Mobile clients that authenticate
+// with a Bearer token, the login/token surface, and endpoints that already validate the antiforgery
+// header are exempt; everything else must prove same-origin via Origin or Referer. Runs after
+// UseRouting so the action's antiforgery attribute is visible as metadata.
 app.Use(async (context, next) =>
 {
     var request = context.Request;
@@ -845,15 +845,19 @@ app.Use(async (context, next) =>
                   HttpMethods.IsPatch(request.Method) || HttpMethods.IsDelete(request.Method);
 
     if (isWrite &&
-        request.Path.StartsWithSegments("/api/portal") &&
+        request.Path.StartsWithSegments("/api") &&
+        !request.Path.StartsWithSegments("/api/auth") &&
         !request.Path.StartsWithSegments("/api/portal/auth") &&
         !request.Headers.ContainsKey("Authorization") &&
         context.GetEndpoint()?.Metadata.GetMetadata<ValidateAntiforgeryHeaderAttribute>() is null)
     {
         // UseAuthentication only runs the default (staff) scheme; authenticate the portal cookie
         // explicitly so an unmatched /api/portal path is still recognized as a cookie session.
+        var staff = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         var student = await context.AuthenticateAsync(StudentAuth.Scheme);
-        if (student.Succeeded && student.Principal?.StudentId() is not null)
+        var cookieSession = staff.Succeeded ||
+                            (student.Succeeded && student.Principal?.StudentId() is not null);
+        if (cookieSession)
         {
             var source = request.Headers.Origin.FirstOrDefault() ?? request.Headers.Referer.FirstOrDefault();
             if (!IsSameOrigin(request, source))

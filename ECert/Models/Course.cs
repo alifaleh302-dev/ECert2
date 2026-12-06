@@ -120,7 +120,9 @@ public class Course
     /// <summary>The next batch the catalogue can show, preferring one that is accepting applications.</summary>
     [NotMapped]
     public CourseBatch? NextBatch => AcceptingBatches.FirstOrDefault()
-        ?? Batches.Where(b => b.StartDate.HasValue)
+        ?? Batches.Where(b => b.StartDate.HasValue &&
+                              b.Status != BatchStatuses.Cancelled &&
+                              b.Status != BatchStatuses.Completed)
             .OrderBy(b => b.StartDate)
             .ThenBy(b => b.BatchId)
             .FirstOrDefault();

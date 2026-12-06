@@ -27,9 +27,13 @@
                     {
                         <span class="badge bg-success fs-6">التسجيل مفتوح</span>
                     }
+                    else if (Model.NextBatch is not null)
+                    {
+                        <span class="badge bg-secondary fs-6">التسجيل مغلق</span>
+                    }
                     else
                     {
-                        <span class="badge @(Model.Status == "Completed" ? "bg-secondary" : "bg-primary") fs-6">@CourseStatuses.Label(Model.Status)</span>
+                        <span class="badge bg-warning text-dark fs-6">قريباً</span>
                     }
                 </div>
                 <span class="badge bg-info mb-3">@Model.Category?.CategoryName</span>

@@ -26,7 +26,7 @@ public class InvoicesApiController : ControllerBase
         if (!User.CanAccessSection("Invoices"))
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
-        var query = _db.Invoices.AsQueryable();
+        var query = _db.Invoices.InScope(User).AsQueryable();
         if (!string.IsNullOrEmpty(status)) query = query.Where(i => i.Status == status);
 
         var invoices = await query.OrderByDescending(i => i.CreatedAt)
@@ -58,8 +58,11 @@ public class InvoicesApiController : ControllerBase
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
         var invoice = await _db.Invoices.Include(i => i.Payments)
+            .Include(i => i.Registration)
             .FirstOrDefaultAsync(i => i.InvoiceId == id);
         if (invoice == null) return NotFound(ApiResponse.Fail("الفاتورة غير موجودة"));
+        if (!User.CanAccessCourse(invoice.Registration?.CourseId))
+            return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول إلى هذه الفاتورة"));
 
         return Ok(ApiResponse<object>.Ok(new
         {
@@ -103,6 +106,8 @@ public class InvoicesApiController : ControllerBase
         var reg = await _db.Registrations.Include(r => r.Course).Include(r => r.Invoice)
             .FirstOrDefaultAsync(r => r.RegistrationId == req.RegistrationId);
         if (reg == null) return Ok(ApiResponse.Fail("التسجيل غير موجود"));
+        if (!User.CanAccessCourse(reg.CourseId))
+            return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول إلى هذا التسجيل"));
         if (reg.Status != "Accepted") return Ok(ApiResponse.Fail("لا يمكن إنشاء فاتورة إلا لتسجيل مقبول"));
 
         var invoice = await _invoiceService.EnsureForAcceptedAsync(reg, User.Identity?.Name ?? "System");

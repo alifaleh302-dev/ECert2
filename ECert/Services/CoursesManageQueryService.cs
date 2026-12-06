@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using ECert.Data;
 using ECert.Models;
 using Microsoft.EntityFrameworkCore;
@@ -22,10 +23,13 @@ public class CoursesManageQueryService
 
     public CoursesManageQueryService(ECertDbContext db) => _db = db;
 
-    public async Task<List<Course>> GetIndexAsync(string? search, CancellationToken ct = default)
+    public async Task<List<Course>> GetIndexAsync(string? search, ClaimsPrincipal? user = null,
+        CancellationToken ct = default)
     {
         var query = IncludeCourseInstructors(
-            _db.Courses.Where(c => !c.IsDeleted).Include(c => c.Category).Include(c => c.Registrations).Include(c => c.Batches)).AsQueryable();
+            _db.Courses.Where(c => !c.IsDeleted).Include(c => c.Category).Include(c => c.Registrations).Include(c => c.Batches));
+        if (user is not null)
+            query = query.InScope(user);
 
         if (!string.IsNullOrEmpty(search))
         {
@@ -50,14 +54,18 @@ public class CoursesManageQueryService
         return new CourseFormOptions(categories, instructors, certificateDesigns);
     }
 
-    public async Task<CourseEditReadModel?> GetEditAsync(int id, CancellationToken ct = default)
+    public async Task<CourseEditReadModel?> GetEditAsync(int id, ClaimsPrincipal? user = null,
+        CancellationToken ct = default)
     {
-        var course = await _db.Courses
+        IQueryable<Course> query = _db.Courses
             .Include(c => c.Instructor)
             .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
             .Include(c => c.Partners)
             .Include(c => c.Fees)
-            .FirstOrDefaultAsync(c => c.CourseId == id && !c.IsDeleted, ct);
+            .Where(c => c.CourseId == id && !c.IsDeleted);
+        if (user is not null)
+            query = query.InScope(user);
+        var course = await query.FirstOrDefaultAsync(ct);
         if (course == null) return null;
 
         course.SelectedInstructorIds = course.CourseInstructors

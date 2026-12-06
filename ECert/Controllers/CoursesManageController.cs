@@ -68,7 +68,7 @@ public class CoursesManageController : Controller
 
         ViewBag.Search = search;
         ViewBag.CanManage = HasPermission(AdminPermissions.ManageCourses);
-        var courses = await _query.GetIndexAsync(search);
+        var courses = await _query.GetIndexAsync(search, User);
         return View(courses);
     }
 
@@ -76,6 +76,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> Create()
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (User.IsCourseRestricted()) return Forbid();
         await LoadCourseFormOptions();
         return View(new Course());
     }
@@ -84,6 +85,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> Import()
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (User.IsCourseRestricted()) return Forbid();
         return View(new CourseImportPageViewModel());
     }
 
@@ -101,7 +103,7 @@ public class CoursesManageController : Controller
     {
         if (!User.HasAnyPermission(AdminPermissions.ManageCourses, AdminPermissions.ViewCourses)) return Forbid();
 
-        var file = await _export.ExportAsync();
+        var file = await _export.ExportAsync(User);
         return File(file.Content, ExcelExport.ContentType, file.FileName);
     }
 
@@ -111,6 +113,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> Import(IFormFile? file)
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (User.IsCourseRestricted()) return Forbid();
 
         var result = await _import.PreparePreviewAsync(ToUpload(file));
         if (result.ErrorMessage is not null)
@@ -124,6 +127,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> ConfirmImport(string token)
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (User.IsCourseRestricted()) return Forbid();
 
         var preview = _import.TakePreview(token);
         if (preview is null)
@@ -185,7 +189,7 @@ public class CoursesManageController : Controller
     {
         if (!HasPermission("manage-courses")) return Forbid();
 
-        var model = await _query.GetEditAsync(id);
+        var model = await _query.GetEditAsync(id, User);
         if (model == null) return NotFound();
 
         SetCourseFormOptions(model.Options);
@@ -197,6 +201,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> Edit(Course course, IFormFile? image)
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (!User.CanAccessCourse(course.CourseId)) return Forbid();
 
         _commands.Normalize(course);
         AddIssues(await _commands.ValidateInstructorsAsync(course.SelectedInstructorIds));
@@ -227,6 +232,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> ChangeStatus(int id, string status)
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (!User.CanAccessCourse(id)) return Forbid();
 
         var result = await _commands.ChangeStatusAsync(id, status, User.Identity?.Name ?? "");
         switch (result.Status)
@@ -251,6 +257,7 @@ public class CoursesManageController : Controller
     public async Task<IActionResult> Delete(int id)
     {
         if (!HasPermission("manage-courses")) return Forbid();
+        if (!User.CanAccessCourse(id)) return Forbid();
 
         if (!await _commands.DeleteAsync(id, User.Identity?.Name ?? "")) return NotFound();
 

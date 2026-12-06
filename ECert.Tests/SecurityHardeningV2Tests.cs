@@ -187,6 +187,24 @@ public class SecurityHardeningV2Tests
         Assert.NotEqual(HttpStatusCode.Forbidden, withSource.StatusCode);
     }
 
+    [Fact]
+    public async Task Staff_api_write_requires_same_origin_proof()
+    {
+        var client = AppClient.Create(Factory);
+        var landing = await client.LoginAsync("admin", TestAppFactory.AdminPassword);
+        Assert.Equal("/Dashboard", landing);
+
+        var response = await client.PostJsonAsync("/api/courses", new
+        {
+            courseName = "دورة اختبار CSRF",
+            categoryId = 1,
+            price = 100,
+            status = "Draft"
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private HttpClient CreateCookieClient()
     {
         var client = Factory.CreateClient(new WebApplicationFactoryClientOptions

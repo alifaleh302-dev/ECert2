@@ -27,6 +27,7 @@ public class StudentsApiController : ControllerBase
 
         var students = await _db.Registrations
             .Where(r => r.Status == "Accepted")
+            .InScope(User)
             .Include(r => r.Course)
             .Select(r => new
             {
@@ -49,7 +50,9 @@ public class StudentsApiController : ControllerBase
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
         var course = await _db.Courses.FindAsync(req.CourseId);
-        if (course == null) return Ok(ApiResponse.Fail("الدورة غير موجودة"));
+        if (course == null || course.IsDeleted) return Ok(ApiResponse.Fail("الدورة غير موجودة"));
+        if (!User.CanAccessCourse(course.CourseId))
+            return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول إلى هذه الدورة"));
 
         var reg = new Registration
         {
@@ -81,6 +84,8 @@ public class StudentsApiController : ControllerBase
 
         var reg = await _db.Registrations.FindAsync(id);
         if (reg == null) return NotFound(ApiResponse.Fail("الطالب غير موجود"));
+        if (!User.CanAccessCourse(reg.CourseId))
+            return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول إلى هذا التسجيل"));
 
         reg.FullName = req.FullName;
         reg.Phone = req.Phone;

@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "الدفعات";
     ViewData["PageIcon"] = "bi-calendar3-range";
-    ViewData["PageDesc"] = "كل دفعة هي تشغيل مستقل بدورته وتواريخه ومقاعده ونافذة تسجيله";
+    ViewData["PageDesc"] = "كل دفعة هي تشغيل مستقل بدورته وتواريخه ومقاعده وسعره. التسجيل مفتوح فقط عندما تكون حالة الدفعة «التسجيل مفتوح».";
     Layout = "_AdminLayout";
 
     var courses = ViewBag.Courses as List<Course> ?? new();
@@ -79,7 +79,7 @@
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
             <table class="table a-table table-hover align-middle">
-                <caption class="visually-hidden">قائمة الدفعات ومقاعدها ونوافذ تسجيلها</caption>
+                <caption class="visually-hidden">قائمة الدفعات ومقاعدها وحالة التسجيل فيها</caption>
                 <thead>
                     <tr>
                         <th scope="col">الدفعة</th>

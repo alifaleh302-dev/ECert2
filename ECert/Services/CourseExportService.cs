@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using ECert.Data;
 using ECert.Services.Excel;
 using Microsoft.EntityFrameworkCore;
@@ -14,15 +15,17 @@ public class CourseExportService
 
     public CourseExportService(ECertDbContext db) => _db = db;
 
-    public async Task<ExportFile> ExportAsync(CancellationToken ct = default)
+    public async Task<ExportFile> ExportAsync(ClaimsPrincipal? user = null, CancellationToken ct = default)
     {
-        var courses = await _db.Courses
+        var query = _db.Courses
             .AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Instructor)
             .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
-            .OrderByDescending(c => c.CreatedAt)
-            .ToListAsync(ct);
+            .Where(c => !c.IsDeleted);
+        if (user is not null)
+            query = query.InScope(user);
+        var courses = await query.OrderByDescending(c => c.CreatedAt).ToListAsync(ct);
 
         using var export = new ExcelExport("الدورات",
             "اسم الدورة (عربي)", "اسم الدورة (إنجليزي)", "الفئة", "المدربون", "السعر",

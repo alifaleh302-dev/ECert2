@@ -82,10 +82,16 @@
             <div class="d-flex flex-wrap gap-2">
                 @foreach (var item in nextStatuses.Where(s => allowedNext.Contains(s.Status)))
                 {
+                    var closeBlocked = item.Status == BatchStatuses.Completed &&
+                                       readiness is { CanClose: false };
                     <form asp-action="ChangeStatus" asp-route-id="@Model.BatchId" method="post" class="d-inline">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="status" value="@item.Status" />
-                        <button type="submit" class="btn btn-sm @item.Css">@item.Label</button>
+                        <button type="submit" class="btn btn-sm @item.Css"
+                                disabled="@closeBlocked"
+                                title="@(closeBlocked ? "أكمل القيود المعلّقة أولاً" : null)">
+                            @(closeBlocked ? "إغلاق الدفعة (أكمل القيود)" : item.Label)
+                        </button>
                     </form>
                 }
                 @if (!allowedNext.Any())
@@ -96,6 +102,27 @@
         }
     </div>
 </div>
+
+@if (canManage)
+{
+    var guidance = Model.Status switch
+    {
+        BatchStatuses.Draft => "الدفعة مسودة. انشرها أولاً، ثم افتح التسجيل ليتمكن المتدربون من التسجيل.",
+        BatchStatuses.Published => "الدفعة منشورة لكن التسجيل مغلق. افتح التسجيل عندما تكون التواريخ والسعة جاهزة.",
+        BatchStatuses.Open => "التسجيل مفتوح. عند اكتمال العدد أو انتهاء المهلة، ابدأ التشغيل ثم أكمل قيود المتدربين.",
+        BatchStatuses.InProgress => "الدفعة جارية. أكمل قيود المتدربين أولاً؛ زر الإغلاق يُفعّل بعد زوال كل العوائق.",
+        BatchStatuses.Completed => "الدفعة مغلقة. يمكن إصدار الشهادات للمتدربين المستحقين.",
+        BatchStatuses.Cancelled => "الدفعة ملغاة ولا تقبل تسجيلات جديدة.",
+        _ => null
+    };
+    if (guidance is not null)
+    {
+        <div class="alert alert-info d-flex gap-2 align-items-start">
+            <i class="bi bi-lightbulb mt-1" aria-hidden="true"></i>
+            <div>@guidance</div>
+        </div>
+    }
+}
 
 @if (readiness is not null && Model.Status == BatchStatuses.InProgress)
 {
