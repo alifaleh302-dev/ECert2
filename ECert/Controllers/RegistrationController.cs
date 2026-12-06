@@ -192,7 +192,7 @@ public class RegistrationController : Controller
 
         var portalStudentId = await CurrentPortalStudentIdAsync();
         if (portalStudentId is null)
-            return await StartGuestVerificationAsync(model, course, batch, normalizedPhone, academic);
+            return await StartGuestReviewAsync(model, course, batch, normalizedPhone, academic);
 
         // Signed-in portal student: keep the direct submission path. The student already owns the
         // identity, so there is nothing to resolve.
@@ -251,10 +251,10 @@ public class RegistrationController : Controller
     }
 
     /// <summary>
-    /// Anonymous visitor: validate, then send an application-scoped phone code. No student lookup
-    /// happens here, so the response is identical whether or not the phone belongs to an account.
+    /// Anonymous visitor: validate and show the review page. No phone code is requested at this
+    /// stage; the application is stored as unresolved and staff verify identity during review.
     /// </summary>
-    private async Task<IActionResult> StartGuestVerificationAsync(
+    private async Task<IActionResult> StartGuestReviewAsync(
         PublicRegistrationViewModel model, Course course, CourseBatch batch,
         string normalizedPhone, AcademicSelection? academic)
     {
@@ -276,75 +276,12 @@ public class RegistrationController : Controller
             model.WantsCertificate && course.CertificateFee != null,
             model.IncludeAcademicDetails);
 
-        var ticket = await _guestOtp.IssueAsync(
-            normalizedPhone,
-            ApplicationPhoneVerification.PurposeSubmit,
-            null,
-            ClientAddressResolver.Resolve(HttpContext),
-            HttpContext.RequestAborted);
-
-        if (!ticket.Sent)
-        {
-            ModelState.AddModelError(string.Empty, ticket.Error ?? "تعذر إرسال رمز التحقق.");
-            return await ReturnFormAsync(model, course);
-        }
-
-        return View("VerifyPhone", new GuestVerifyViewModel
-        {
-            DraftToken = _guestApplications.ProtectDraft(draft),
-            OtpToken = ticket.Token,
-            MaskedPhone = ticket.MaskedDestination,
-            FullNameArabic = draft.FullNameArabic,
-            CourseName = course.CourseNameArabic ?? course.CourseName,
-            BatchCode = batch.BatchCode
-        });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    [EnableRateLimiting("guest-application-otp")]
-    public async Task<IActionResult> VerifyPhone(string draftToken, string otpToken, string code)
-    {
-        var draft = _guestApplications.UnprotectDraft(draftToken);
-        if (draft is null)
-            return View("ManageUnavailable", new GuestManageUnavailableViewModel
-            {
-                Message = "انتهت صلاحية النموذج. أعد تعبئة طلب التسجيل."
-            });
-
-        var verification = await _guestOtp.VerifyAsync(otpToken, code, HttpContext.RequestAborted);
-        if (!verification.Ok ||
-            verification.Purpose != ApplicationPhoneVerification.PurposeSubmit ||
-            !string.Equals(verification.Destination, draft.Phone, StringComparison.Ordinal))
-        {
-            return View("VerifyPhone", new GuestVerifyViewModel
-            {
-                DraftToken = draftToken,
-                OtpToken = otpToken,
-                MaskedPhone = GuestApplicationOtpService.Mask(draft.Phone),
-                FullNameArabic = draft.FullNameArabic,
-                Error = verification.Error ?? "الرمز غير صحيح أو انتهت صلاحيته."
-            });
-        }
-
-        var batch = await _db.CourseBatches.AsNoTracking()
-            .Include(b => b.Fees)
-            .FirstOrDefaultAsync(b => b.BatchId == draft.BatchId);
-        var course = await _db.Courses.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.CourseId == draft.CourseId);
-        if (batch is null || course is null)
-            return View("ManageUnavailable", new GuestManageUnavailableViewModel
-            {
-                Message = "لم تعد الدورة أو الدفعة متاحة. ابدأ طلباً جديداً."
-            });
-
         var certificateFee = batch.Fees.FirstOrDefault(f =>
             f.IsActive && CourseFeeTypes.IsCertificate(f.FeeType));
 
         return View("Review", new GuestReviewViewModel
         {
-            DraftToken = draftToken,
-            OtpToken = otpToken,
+            DraftToken = _guestApplications.ProtectDraft(draft),
             Draft = draft,
             CourseName = course.CourseNameArabic ?? course.CourseName,
             CourseNameEnglish = course.CourseNameEnglish,
@@ -359,54 +296,18 @@ public class RegistrationController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [EnableRateLimiting("guest-application-otp")]
-    public async Task<IActionResult> ResendGuestOtp(string draftToken)
+    [EnableRateLimiting("guest-application-submit")]
+    public async Task<IActionResult> SubmitGuest(string draftToken)
     {
         var draft = _guestApplications.UnprotectDraft(draftToken);
         if (draft is null)
             return View("ManageUnavailable", new GuestManageUnavailableViewModel
             {
                 Message = "انتهت صلاحية النموذج. أعد تعبئة طلب التسجيل."
-            });
-
-        var ticket = await _guestOtp.IssueAsync(
-            draft.Phone,
-            ApplicationPhoneVerification.PurposeSubmit,
-            null,
-            ClientAddressResolver.Resolve(HttpContext),
-            HttpContext.RequestAborted);
-
-        return View("VerifyPhone", new GuestVerifyViewModel
-        {
-            DraftToken = draftToken,
-            OtpToken = ticket.Token,
-            MaskedPhone = GuestApplicationOtpService.Mask(draft.Phone),
-            FullNameArabic = draft.FullNameArabic,
-            Error = ticket.Sent ? null : ticket.Error
-        });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    [EnableRateLimiting("guest-application-otp")]
-    public async Task<IActionResult> SubmitGuest(string draftToken, string otpToken)
-    {
-        var draft = _guestApplications.UnprotectDraft(draftToken);
-        if (draft is null)
-            return View("ManageUnavailable", new GuestManageUnavailableViewModel
-            {
-                Message = "انتهت صلاحية النموذج. أعد تعبئة طلب التسجيل."
-            });
-
-        var read = _guestOtp.ReadToken(otpToken);
-        if (read is null || read.Value.Purpose != ApplicationPhoneVerification.PurposeSubmit)
-            return View("ManageUnavailable", new GuestManageUnavailableViewModel
-            {
-                Message = "انتهت صلاحية التحقق من رقم الهاتف. ابدأ طلباً جديداً."
             });
 
         var result = await _guestApplications.SubmitAsync(
-            draft, read.Value.VerificationId, ClientAddressResolver.Resolve(HttpContext),
+            draft, verificationId: null, ClientAddressResolver.Resolve(HttpContext),
             HttpContext.RequestAborted);
 
         if (result.Application is null || result.AccessToken is null)

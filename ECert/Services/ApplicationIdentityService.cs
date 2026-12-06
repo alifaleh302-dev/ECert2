@@ -398,8 +398,8 @@ public class ApplicationIdentityService
     }
 
     public async Task<IdentityActionOutcome> LinkToStudentAsync(
-        int applicationId, int studentId, string by, string? note, IReadOnlyCollection<int>? allowedCourseIds,
-        CancellationToken ct = default)
+        int applicationId, int studentId, string by, string? note, bool phoneVerified,
+        IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
     {
         var application = await _db.Applications
             .Include(a => a.Enrollment)
@@ -432,6 +432,21 @@ public class ApplicationIdentityService
                  a.Stage == ApplicationStages.Enrolled || a.Stage == ApplicationStages.CorrectionRequested), ct))
             return new IdentityActionOutcome(false, "الطالب لديه طلب قائم بالفعل في نفس الدفعة.");
 
+        var verification = await FindSubmitVerificationAsync(applicationId, ct);
+        if (verification is null && !phoneVerified)
+            return new IdentityActionOutcome(false,
+                "أكد أنك تحققت من رقم الهاتف مع المتقدم قبل ربط الطلب.");
+
+        var verifiedAt = verification?.VerifiedAt;
+        if (verifiedAt is null)
+        {
+            verifiedAt = DateTime.Now;
+            RecordStaffVerification(application, verifiedAt.Value);
+        }
+
+        if (student.PhoneVerifiedAt is null)
+            student.PhoneVerifiedAt = verifiedAt;
+
         var previous = application.StudentId;
         application.StudentId = studentId;
         application.Student = student;
@@ -441,6 +456,9 @@ public class ApplicationIdentityService
         application.IdentityResolutionNote = TrimNote(note);
         await _db.SaveChangesAsync(ct);
 
+        if (verification is null)
+            await _audit.LogAsync(by, "IdentityPhoneVerify", "Application", application.ApplicationId,
+                null, "Staff confirmed phone ownership before linking");
         await _audit.LogAsync(by, "IdentityLink", "Application", application.ApplicationId,
             previous?.ToString() ?? "unresolved", $"{student.StudentNumber} ({student.FullName})");
         await _access.RevokeForApplicationAsync(application.ApplicationId, "identity resolved", ct);
@@ -449,8 +467,8 @@ public class ApplicationIdentityService
     }
 
     public async Task<IdentityActionOutcome> CreateStudentAsync(
-        int applicationId, string by, string? note, IReadOnlyCollection<int>? allowedCourseIds,
-        CancellationToken ct = default)
+        int applicationId, string by, string? note, bool phoneVerified,
+        IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
     {
         var application = await _db.Applications
             .Include(a => a.Enrollment)
@@ -477,12 +495,17 @@ public class ApplicationIdentityService
             return new IdentityActionOutcome(false,
                 "البريد الإلكتروني مسجل لطالب موجود. راجع الهوية قبل إنشاء سجل جديد.");
 
-        var verification = await _db.ApplicationPhoneVerifications.AsNoTracking()
-            .Where(v => v.ApplicationId == applicationId &&
-                        v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
-                        v.VerifiedAt != null)
-            .OrderByDescending(v => v.VerifiedAt)
-            .FirstOrDefaultAsync(ct);
+        var verification = await FindSubmitVerificationAsync(applicationId, ct);
+        if (verification is null && !phoneVerified)
+            return new IdentityActionOutcome(false,
+                "أكد أنك تحققت من رقم الهاتف مع المتقدم قبل إنشاء حساب الطالب.");
+
+        var verifiedAt = verification?.VerifiedAt;
+        if (verifiedAt is null)
+        {
+            verifiedAt = DateTime.Now;
+            RecordStaffVerification(application, verifiedAt.Value);
+        }
 
         var name = FirstNonEmpty(application.SubmittedFullNameArabic, application.SubmittedFullNameEnglish)
                    ?? "طالب بدون اسم";
@@ -496,7 +519,7 @@ public class ApplicationIdentityService
             Gender = application.SubmittedGender,
             Phone = phone,
             Email = email,
-            PhoneVerifiedAt = verification?.VerifiedAt,
+            PhoneVerifiedAt = verifiedAt,
             UniversityNameSnapshot = application.SubmittedUniversityName,
             CollegeNameSnapshot = application.SubmittedCollegeName,
             SpecializationNameSnapshot = application.SubmittedSpecializationName,
@@ -516,6 +539,9 @@ public class ApplicationIdentityService
         application.IdentityResolutionNote = TrimNote(note);
         await _db.SaveChangesAsync(ct);
 
+        if (verification is null)
+            await _audit.LogAsync(by, "IdentityPhoneVerify", "Application", application.ApplicationId,
+                null, "Staff confirmed phone ownership before creating a student");
         await _audit.LogAsync(by, "IdentityCreateStudent", "Application", application.ApplicationId,
             "unresolved", $"{student.StudentNumber} ({student.FullName})");
         await _audit.LogAsync(by, "Create", "Student", student.StudentId, null,
@@ -524,6 +550,31 @@ public class ApplicationIdentityService
 
         return new IdentityActionOutcome(true, null, StudentId: student.StudentId);
     }
+
+    private void RecordStaffVerification(Application application, DateTime verifiedAt)
+    {
+        _db.ApplicationPhoneVerifications.Add(new ApplicationPhoneVerification
+        {
+            ApplicationId = application.ApplicationId,
+            Purpose = ApplicationPhoneVerification.PurposeSubmit,
+            Channel = ApplicationPhoneVerification.ChannelStaff,
+            Destination = PhoneNumbers.Normalize(application.SubmittedPhone) ?? application.SubmittedPhone,
+            CodeHash = "STAFF-CONFIRMED",
+            ExpiresAt = verifiedAt,
+            ConsumedAt = verifiedAt,
+            VerifiedAt = verifiedAt,
+            CreatedAt = verifiedAt
+        });
+    }
+
+    private Task<ApplicationPhoneVerification?> FindSubmitVerificationAsync(
+        int applicationId, CancellationToken ct) =>
+        _db.ApplicationPhoneVerifications.AsNoTracking()
+            .Where(v => v.ApplicationId == applicationId &&
+                        v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
+                        v.VerifiedAt != null)
+            .OrderByDescending(v => v.VerifiedAt)
+            .FirstOrDefaultAsync(ct)!;
 
     public async Task<IdentityActionOutcome> RequestCorrectionAsync(
         int applicationId, string note, string by, IReadOnlyCollection<int>? allowedCourseIds,

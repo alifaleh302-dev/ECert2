@@ -60,7 +60,7 @@ public class RegistrationPrefillAndSecurityAlertTests
         var normalizedPhone = PhoneNumbers.Normalize(phone)!;
 
         var client = AppClient.Create(Factory);
-        var (draftToken, otpToken) = await GuestRegistrationFlow.StartAsync(client, courseId,
+        var (draftToken, reviewHtml) = await GuestRegistrationFlow.StartWithHtmlAsync(client, courseId,
             new Dictionary<string, string>
             {
                 ["CourseId"] = courseId.ToString(),
@@ -71,19 +71,16 @@ public class RegistrationPrefillAndSecurityAlertTests
                 ["Email"] = email
             });
 
-        // The response is the same OTP step for a known and an unknown phone: no account disclosure.
+        // The review step is the same for a known and an unknown phone: no account disclosure and no code.
         Assert.Null(await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(a => a.SubmittedPhone == normalizedPhone)));
+        Assert.Null(Factory.Messages.LastCodeFor(normalizedPhone));
 
-        var code = Factory.Messages.LastCodeFor(normalizedPhone);
-        Assert.NotNull(code);
-
-        var reviewHtml = System.Net.WebUtility.HtmlDecode(
-            await GuestRegistrationFlow.VerifyAsync(client, courseId, draftToken, otpToken, code!));
+        reviewHtml = System.Net.WebUtility.HtmlDecode(reviewHtml);
         Assert.Contains("راجع طلبك", reviewHtml);
         Assert.DoesNotContain("مالك الحساب", reviewHtml);
 
-        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken, otpToken);
+        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken);
         response.EnsureSuccessStatusCode();
         var responseHtml = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", responseHtml);

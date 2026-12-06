@@ -67,7 +67,7 @@ public class PublicRegistrationFormTests
         var phone = "77" + Random.Shared.Next(1000000, 9999999).ToString("D7");
         var normalizedPhone = ECert.Services.PhoneNumbers.Normalize(phone)!;
 
-        var (draftToken, otpToken) = await GuestRegistrationFlow.StartAsync(client, courseId,
+        var (draftToken, reviewHtml) = await GuestRegistrationFlow.StartWithHtmlAsync(client, courseId,
             new Dictionary<string, string>
             {
                 ["CourseId"] = courseId.ToString(),
@@ -77,18 +77,13 @@ public class PublicRegistrationFormTests
                 ["Phone"] = phone
             });
 
-        // The visitor must verify the phone before anything is persisted.
+        // The review step must not persist anything, and it must not send a phone code.
         Assert.Null(await _fixture.Factory.WithDbAsync(db =>
             db.Applications.AsNoTracking().FirstOrDefaultAsync(a => a.SubmittedPhone == normalizedPhone)));
+        Assert.Null(_fixture.Factory.Messages.LastCodeFor(normalizedPhone));
+        Assert.Contains("راجع طلبك", System.Net.WebUtility.HtmlDecode(reviewHtml));
 
-        var code = _fixture.Factory.Messages.LastCodeFor(normalizedPhone);
-        Assert.NotNull(code);
-
-        var reviewHtml = System.Net.WebUtility.HtmlDecode(
-            await GuestRegistrationFlow.VerifyAsync(client, courseId, draftToken, otpToken, code!));
-        Assert.Contains("راجع طلبك", reviewHtml);
-
-        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken, otpToken);
+        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken);
         response.EnsureSuccessStatusCode();
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", html);
@@ -113,7 +108,7 @@ public class PublicRegistrationFormTests
     }
 
     [Fact]
-    public async Task Post_with_an_email_owned_by_another_unverified_student_starts_guest_verification_without_creating_a_student()
+    public async Task Post_with_an_email_owned_by_another_unverified_student_starts_guest_review_without_creating_a_student()
     {
         var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
         var email = $"duplicate-{Guid.NewGuid():N}@example.com";
@@ -155,8 +150,8 @@ public class PublicRegistrationFormTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.True(html.Contains("تأكيد رقم الواتساب"), html);
-        Assert.NotNull(_fixture.Factory.Messages.LastCodeFor(normalizedNewPhone));
+        Assert.Contains("راجع طلبك", html);
+        Assert.Null(_fixture.Factory.Messages.LastCodeFor(normalizedNewPhone));
         Assert.Null(await _fixture.Factory.WithDbAsync(db =>
             db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == normalizedNewPhone)));
     }

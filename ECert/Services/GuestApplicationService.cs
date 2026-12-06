@@ -48,9 +48,10 @@ public sealed record GuestSubmitResult(Application? Application, string? AccessT
 public sealed record GuestMutationResult(bool Ok, string? Error);
 
 /// <summary>
-/// The guest admission flow. It validates the protected draft, verifies the application-scoped phone
-/// code and creates an application whose identity is explicitly unresolved: no student row is
-/// created or linked and the response never reveals whether an account exists.
+/// The guest admission flow. It validates the protected draft and creates an application whose
+/// identity is explicitly unresolved: no student row is created or linked and the response never
+/// reveals whether an account exists. Phone verification is optional here; staff verify identity
+/// during review, and the manage flow still requires a fresh code before edits or cancellation.
 /// </summary>
 public class GuestApplicationService
 {
@@ -108,12 +109,16 @@ public class GuestApplicationService
     }
 
     public async Task<GuestSubmitResult> SubmitAsync(
-        GuestApplicationDraft draft, int verificationId, string? ip, CancellationToken ct = default)
+        GuestApplicationDraft draft, int? verificationId, string? ip, CancellationToken ct = default)
     {
-        var verification = await _otp.FindVerifiedAsync(
-            verificationId, draft.Phone, ApplicationPhoneVerification.PurposeSubmit, null, ct);
-        if (verification is null)
-            return new GuestSubmitResult(null, null, "انتهت صلاحية التحقق من رقم الهاتف. أعد إرسال الرمز.");
+        ApplicationPhoneVerification? verification = null;
+        if (verificationId.HasValue)
+        {
+            verification = await _otp.FindVerifiedAsync(
+                verificationId.Value, draft.Phone, ApplicationPhoneVerification.PurposeSubmit, null, ct);
+            if (verification is null)
+                return new GuestSubmitResult(null, null, "انتهت صلاحية التحقق من رقم الهاتف. أعد إرسال الرمز.");
+        }
 
         var batch = await _db.CourseBatches
             .Include(b => b.Course)
@@ -161,19 +166,25 @@ public class GuestApplicationService
         _db.Applications.Add(application);
         await _db.SaveChangesAsync(ct);
 
-        verification.ApplicationId = application.ApplicationId;
-        await _db.SaveChangesAsync(ct);
+        if (verification is not null)
+        {
+            verification.ApplicationId = application.ApplicationId;
+            await _db.SaveChangesAsync(ct);
+        }
 
         var rawToken = await _access.IssueAsync(application.ApplicationId, ct);
 
         await _audit.LogAsync("guest", "GuestSubmit", "Application", application.ApplicationId, null,
-            $"Identity unresolved; batch {batch.BatchCode}; phone verified {now:yyyy-MM-dd HH:mm}", ip);
+            $"Identity unresolved; batch {batch.BatchCode}; phone {(verification is null ? "unverified" : "verified")} {now:yyyy-MM-dd HH:mm}", ip);
 
         await transaction.CommitAsync(ct);
 
-        await TryNotifyAsync(application, batch,
-            $"تم استلام طلبك {application.ApplicationNumber} للدفعة {batch.BatchCode}. " +
-            "طلبك قيد المراجعة، وسيتم التحقق من هويتك قبل القبول.", ct);
+        if (verification is not null)
+        {
+            await TryNotifyAsync(application, batch,
+                $"تم استلام طلبك {application.ApplicationNumber} للدفعة {batch.BatchCode}. " +
+                "طلبك قيد المراجعة، وسيتم التحقق من هويتك قبل القبول.", ct);
+        }
 
         return new GuestSubmitResult(application, rawToken, null);
     }

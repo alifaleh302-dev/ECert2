@@ -507,6 +507,15 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    options.AddPolicy("guest-application-submit", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
     options.AddPolicy("guest-application-otp", context =>
         RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
             new FixedWindowRateLimiterOptions

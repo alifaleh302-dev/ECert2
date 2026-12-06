@@ -78,13 +78,22 @@
                 <h3 class="h6 text-muted">التحقق من الهاتف</h3>
                 @if (Model.PhoneVerification is null)
                 {
-                    <p class="text-danger mb-3">لا يوجد سجل تحقق ناجح لهذا الطلب.</p>
+                    <div class="alert alert-warning mb-3">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        هذا الطلب غير موثّق الهاتف. تحقق من الرقم مع المتقدم (اتصال أو واتساب) قبل ربط الطلب أو إنشاء حساب الطالب.
+                    </div>
                 }
                 else
                 {
                     <dl class="row mb-3">
                         <dt class="col-sm-4">الحالة</dt>
                         <dd class="col-sm-8 text-success">موثّق</dd>
+                        <dt class="col-sm-4">الطريقة</dt>
+                        <dd class="col-sm-8">
+                            @(Model.PhoneVerification.Channel == ApplicationPhoneVerification.ChannelStaff
+                                ? "تأكيد الموظف بعد التواصل مع المتقدم"
+                                : "رمز واتساب")
+                        </dd>
                         <dt class="col-sm-4">وقت التحقق</dt>
                         <dd class="col-sm-8">@Model.PhoneVerification.VerifiedAt?.ToString("yyyy-MM-dd HH:mm")</dd>
                         <dt class="col-sm-4">الرقم</dt>
@@ -130,6 +139,10 @@
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@app.ApplicationId" />
                                                 <input type="hidden" name="studentId" value="@studentId" />
+                                                <label class="form-check small d-block text-start mb-1">
+                                                    <input class="form-check-input" type="checkbox" name="phoneVerified" value="true" required />
+                                                    <span class="form-check-label">تحققت من الهاتف</span>
+                                                </label>
                                                 <button type="submit" class="btn btn-sm btn-success">ربط بالطلب</button>
                                             </form>
                                         }
@@ -203,6 +216,10 @@
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@app.ApplicationId" />
                                         <input type="hidden" name="studentId" value="@student.StudentId" />
+                                        <label class="form-check small mb-1">
+                                            <input class="form-check-input" type="checkbox" name="phoneVerified" value="true" required />
+                                            <span class="form-check-label">تحققت من الهاتف</span>
+                                        </label>
                                         <button type="submit" class="btn btn-sm btn-success">ربط</button>
                                     </form>
                                 </li>
@@ -224,6 +241,10 @@
                         <input type="hidden" name="id" value="@app.ApplicationId" />
                         <label for="createNote" class="form-label">ملاحظة (اختياري)</label>
                         <input id="createNote" name="note" class="form-control mb-2" maxlength="500" />
+                        <label class="form-check small mb-2">
+                            <input class="form-check-input" type="checkbox" name="phoneVerified" value="true" required />
+                            <span class="form-check-label">أؤكد أنني تحققت من رقم الهاتف مع المتقدم</span>
+                        </label>
                         <button type="submit" class="btn btn-primary w-100">إنشاء طالب وربطه</button>
                     </form>
                 </div>

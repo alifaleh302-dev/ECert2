@@ -83,12 +83,14 @@ public class IdentityReviewController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Link(int id, int studentId, string? note, string? returnUrl)
+    public async Task<IActionResult> Link(
+        int id, int studentId, string? note, bool phoneVerified, string? returnUrl)
     {
         if (!CanManageApplication) return Forbid();
 
         var result = await _identity.LinkToStudentAsync(
-            id, studentId, User.Identity?.Name ?? "admin", note, User.AllowedCourseIds());
+            id, studentId, User.Identity?.Name ?? "admin", note, phoneVerified,
+            User.AllowedCourseIds());
         TempData[result.Ok ? "Success" : "Error"] = result.Ok
             ? "تم ربط الطلب بالطالب المختار."
             : result.Error;
@@ -97,12 +99,13 @@ public class IdentityReviewController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateStudent(int id, string? note, string? returnUrl)
+    public async Task<IActionResult> CreateStudent(
+        int id, string? note, bool phoneVerified, string? returnUrl)
     {
         if (!CanManageStudents) return Forbid();
 
         var result = await _identity.CreateStudentAsync(
-            id, User.Identity?.Name ?? "admin", note, User.AllowedCourseIds());
+            id, User.Identity?.Name ?? "admin", note, phoneVerified, User.AllowedCourseIds());
         TempData[result.Ok ? "Success" : "Error"] = result.Ok
             ? "أُنشئ طالب جديد من بيانات الطلب ورُبط به."
             : result.Error;

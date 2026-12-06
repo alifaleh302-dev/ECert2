@@ -3,23 +3,10 @@ using ECert.Services;
 
 namespace ECert.Models.ViewModels;
 
-/// <summary>Shown after the guest form: the code was sent, the draft stays protected in a hidden field.</summary>
-public class GuestVerifyViewModel
-{
-    public string DraftToken { get; set; } = string.Empty;
-    public string OtpToken { get; set; } = string.Empty;
-    public string MaskedPhone { get; set; } = string.Empty;
-    public string? FullNameArabic { get; set; }
-    public string? CourseName { get; set; }
-    public string? BatchCode { get; set; }
-    public string? Error { get; set; }
-}
-
 /// <summary>The review step: everything the guest entered, read back from the protected draft.</summary>
 public class GuestReviewViewModel
 {
     public string DraftToken { get; set; } = string.Empty;
-    public string OtpToken { get; set; } = string.Empty;
     public GuestApplicationDraft Draft { get; set; } = null!;
     public string? CourseName { get; set; }
     public string? CourseNameEnglish { get; set; }

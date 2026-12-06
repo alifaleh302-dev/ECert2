@@ -10,6 +10,7 @@ namespace ECert.Models;
 public class ApplicationPhoneVerification
 {
     public const string ChannelWhatsApp = "WhatsApp";
+    public const string ChannelStaff = "Staff";
 
     public const string PurposeSubmit = "Submit";
     public const string PurposeManage = "Manage";

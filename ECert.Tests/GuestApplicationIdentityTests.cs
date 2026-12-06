@@ -138,7 +138,8 @@ public class GuestApplicationIdentityTests
             {
                 ["id"] = app.ApplicationId.ToString(),
                 ["studentId"] = seed.StudentId.ToString(),
-                ["note"] = "تحقق من الهوية عبر الاتصال"
+                ["note"] = "تحقق من الهوية عبر الاتصال",
+                ["phoneVerified"] = "true"
             });
         response.EnsureSuccessStatusCode();
 
@@ -172,7 +173,8 @@ public class GuestApplicationIdentityTests
             new Dictionary<string, string>
             {
                 ["id"] = app.ApplicationId.ToString(),
-                ["note"] = "لا توجد هوية سابقة"
+                ["note"] = "لا توجد هوية سابقة",
+                ["phoneVerified"] = "true"
             });
         response.EnsureSuccessStatusCode();
 
@@ -185,12 +187,41 @@ public class GuestApplicationIdentityTests
             .SingleAsync(s => s.StudentId == application.StudentId));
         Assert.Equal(PhoneNumbers.Normalize(app.Phone), student.Phone);
         Assert.Equal(app.Name, student.FullNameArabic);
+        // Staff explicitly confirmed the phone check before creating the student.
         Assert.NotNull(student.PhoneVerifiedAt);
+        var staffVerification = await Factory.WithDbAsync(db => db.ApplicationPhoneVerifications.AsNoTracking()
+            .SingleOrDefaultAsync(v => v.ApplicationId == app.ApplicationId &&
+                                       v.Channel == ApplicationPhoneVerification.ChannelStaff));
+        Assert.NotNull(staffVerification);
+        Assert.NotNull(staffVerification!.VerifiedAt);
 
         var audit = await Factory.WithDbAsync(db => db.AuditLogs.AsNoTracking()
             .Where(l => l.EntityType == "Application" && l.EntityId == app.ApplicationId)
             .Select(l => l.Action).ToListAsync());
         Assert.Contains("IdentityCreateStudent", audit);
+    }
+
+    [Fact]
+    public async Task Staff_must_confirm_phone_verification_before_creating_a_student()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+
+        var response = await admin.PostFormAsync(
+            $"/IdentityReview/Details/{app.ApplicationId}",
+            "/IdentityReview/CreateStudent",
+            new Dictionary<string, string>
+            {
+                ["id"] = app.ApplicationId.ToString(),
+                ["note"] = "بدون تأكيد التحقق"
+            });
+        response.EnsureSuccessStatusCode();
+
+        var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Null(application.StudentId);
+        Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
     }
 
     [Fact]
@@ -207,7 +238,11 @@ public class GuestApplicationIdentityTests
         var response = await admin.PostFormAsync(
             $"/IdentityReview/Details/{app.ApplicationId}",
             "/IdentityReview/CreateStudent",
-            new Dictionary<string, string> { ["id"] = app.ApplicationId.ToString() });
+            new Dictionary<string, string>
+            {
+                ["id"] = app.ApplicationId.ToString(),
+                ["phoneVerified"] = "true"
+            });
         response.EnsureSuccessStatusCode();
 
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
@@ -316,7 +351,8 @@ public class GuestApplicationIdentityTests
             new Dictionary<string, string>
             {
                 ["id"] = app.ApplicationId.ToString(),
-                ["studentId"] = seed.StudentId.ToString()
+                ["studentId"] = seed.StudentId.ToString(),
+                ["phoneVerified"] = "true"
             });
 
         var linked = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
@@ -377,7 +413,8 @@ public class GuestApplicationIdentityTests
             new Dictionary<string, string>
             {
                 ["id"] = app.ApplicationId.ToString(),
-                ["studentId"] = seed.StudentId.ToString()
+                ["studentId"] = seed.StudentId.ToString(),
+                ["phoneVerified"] = "true"
             });
 
         // Simulate a pre-migration row that has a student link but the new column default.
@@ -421,15 +458,11 @@ public class GuestApplicationIdentityTests
         };
         if (batchId.HasValue) fields["BatchId"] = batchId.Value.ToString();
 
-        var (draftToken, otpToken) = await GuestRegistrationFlow.StartAsync(client, courseId, fields);
-        var code = Factory.Messages.LastCodeFor(normalized);
-        Assert.NotNull(code);
+        var (draftToken, review) = await GuestRegistrationFlow.StartWithHtmlAsync(client, courseId, fields);
+        Assert.Null(Factory.Messages.LastCodeFor(normalized));
+        Assert.Contains("راجع طلبك", System.Net.WebUtility.HtmlDecode(review));
 
-        var review = System.Net.WebUtility.HtmlDecode(
-            await GuestRegistrationFlow.VerifyAsync(client, courseId, draftToken, otpToken, code!));
-        Assert.Contains("راجع طلبك", review);
-
-        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken, otpToken);
+        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken);
         response.EnsureSuccessStatusCode();
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", html);
