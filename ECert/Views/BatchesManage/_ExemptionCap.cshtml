@@ -1,0 +1,82 @@
+@model ECert.Models.CourseBatch
+@{
+    var usage = ViewBag.ExemptionUsage as ExemptionCapUsage;
+    var canManage = ViewBag.CanManageExemptionControl as bool? ?? false;
+    var canView = ViewBag.CanViewExemptionCap as bool? ?? false;
+}
+
+@if (canView)
+{
+    <section class="a-card mt-3">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-percent" aria-hidden="true"></i> إدارة الإعفاء</h2>
+            @if (usage == null || !usage.IsConfigured)
+            {
+                <span class="a-badge a-badge--danger">غير محدد</span>
+            }
+        </div>
+        <div class="a-card__body">
+            @if (usage == null || !usage.IsConfigured)
+            {
+                <div class="alert alert-warning py-2 small">
+                    سقف الإعفاء لهذه الدفعة غير محدد أو صفر. لن تُقبل طلبات إعفاء جديدة حتى يعيّن مسؤول الإعفاءات سقفاً موجباً.
+                </div>
+            }
+            else
+            {
+                <div class="a-form__grid mb-3">
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">السقف</span>
+                        <strong>@usage.Cap!.Value.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">المعتمد</span>
+                        <strong>@usage.Used.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">المحجوز لطلبات معلّقة</span>
+                        <strong>@usage.Reserved.ToString("N2") @Currency.Symbol</strong>
+                    </div>
+                    <div class="a-field mb-0">
+                        <span class="a-field__label">المتبقي</span>
+                        <strong class="@((usage.Available ?? 0) <= 0 ? "text-danger" : "text-success")">
+                            @((usage.Available ?? 0).ToString("N2")) @Currency.Symbol
+                        </strong>
+                    </div>
+                </div>
+                <p class="a-hint mb-3">
+                    آخر تعديل: @(string.IsNullOrWhiteSpace(usage.UpdatedBy) ? "—" : usage.UpdatedBy)
+                    @(usage.UpdatedAt?.ToString("yyyy/MM/dd HH:mm") ?? "")
+                </p>
+            }
+
+            @if (canManage)
+            {
+                <form asp-action="SetExemptionCap" asp-route-id="@Model.BatchId" method="post" class="a-form__grid align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="a-field mb-0">
+                        <label class="a-field__label" for="exemptionCapAmount">سقف الإعفاء (0 أو فارغ = إغلاق الطلبات)</label>
+                        <input id="exemptionCapAmount" name="exemptionCapAmount" type="number" min="0" step="0.01"
+                               value="@usage?.Cap?.ToString("0.################")" class="form-control form-control-sm" />
+                    </div>
+                    <div class="a-field mb-0">
+                        <label class="d-flex align-items-center gap-2 small mb-1">
+                            <input type="checkbox" name="confirmBelowUsage" value="true" />
+                            تأكيد خفض السقف تحت المستخدم والمحجوز (مدير النظام فقط)
+                        </label>
+                        <button type="submit" class="btn btn-sm btn-primary w-100">
+                            <i class="bi bi-save"></i> حفظ السقف
+                        </button>
+                    </div>
+                </form>
+                <p class="a-hint mt-2 mb-0">
+                    خفض السقف إلى أقل من (المعتمد + المحجوز) يتطلب تأكيداً صريحاً من مدير النظام.
+                </p>
+            }
+            else
+            {
+                <p class="a-hint mb-0">لديك صلاحية عرض فقط؛ تعديل السقف يتطلب صلاحية «إدارة سقف الإعفاء».</p>
+            }
+        </div>
+    </section>
+}

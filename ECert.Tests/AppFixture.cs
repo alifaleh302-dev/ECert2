@@ -60,6 +60,10 @@ public static class Sections
     public const string ManageCashbox = AdminPermissions.ManageCashbox;
     public const string ManageRefunds = AdminPermissions.ManageRefunds;
     public const string ApproveRefunds = AdminPermissions.ApproveRefunds;
+    public const string ViewExemptions = AdminPermissions.ViewExemptions;
+    public const string RequestExemptions = AdminPermissions.RequestExemptions;
+    public const string ApproveExemptions = AdminPermissions.ApproveExemptions;
+    public const string ManageExemptionControl = AdminPermissions.ManageExemptionControl;
     public const string ViewReceivables = AdminPermissions.ViewReceivables;
     public const string ViewFinancialAudit = AdminPermissions.ViewFinancialAudit;
     public const string ManageExpenses = AdminPermissions.ManageExpenses;
@@ -97,11 +101,12 @@ public static class Sections
         new("Instructors", "/Instructors", new[] { ManageInstructors, ViewInstructors }),
         new("Certificates", "/Certificates", new[] { IssueCertificates, ViewCertificates }),
         new("CertificateDesigns", "/CertificateDesigns", new[] { ManageCertificateDesigns }),
-        new("Invoices", "/Invoices", new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations }),
+        new("Invoices", "/Invoices", new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations, ViewExemptions, RequestExemptions, ApproveExemptions }),
         new("Payments", "/Payments", new[] { ManagePayments, ViewPayments }),
         new("Cashbox", "/Cashbox", new[] { ViewCashbox, ManageCashbox }),
         new("Custody", "/Custody", new[] { ViewCustody, ApproveCustody }),
         new("Refunds", "/Refunds", new[] { ManageRefunds, ApproveRefunds }),
+        new("Exemptions", "/Exemptions", new[] { ViewExemptions, RequestExemptions, ApproveExemptions, ManageExemptionControl }),
         new("Receivables", "/Receivables", new[] { ViewReceivables }),
         new("FinancialAudit", "/FinancialAudit", new[] { ViewFinancialAudit }),
         new("Expenses", "/Expenses", new[] { ManageExpenses, ViewExpenses, ApproveExpenses }),

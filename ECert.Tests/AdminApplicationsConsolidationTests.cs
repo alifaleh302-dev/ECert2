@@ -199,12 +199,15 @@ public class AdminApplicationsConsolidationTests
     }
 
     [Fact]
-    public async Task Invoice_details_exposes_financial_adjustments_and_applying_an_exemption_recalculates_totals()
+    public async Task Invoice_details_exposes_financial_adjustments_and_requests_an_exemption_without_changing_totals()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync(UniqueName("دورة إعفاء"));
         await _fixture.Factory.WithDbAsync(async db =>
         {
             var batch = await TestAppFactory.EnsureBatchAsync(db, courseId);
+            batch.ExemptionCapAmount = 500m;
+            batch.ExemptionCapUpdatedBy = "test";
+            batch.ExemptionCapUpdatedAt = DateTime.Now;
             db.CourseFees.Add(new CourseFee
             {
                 BatchId = batch.BatchId,
@@ -226,13 +229,14 @@ public class AdminApplicationsConsolidationTests
         var admin = await SignInAdminAsync();
         var html = WebUtility.HtmlDecode(await admin.GetStringAsync($"/Invoices/Details/{seed.InvoiceId}"));
         Assert.Contains("الإعفاء المالي", html);
-        Assert.Contains("ApplyExemption", html);
+        Assert.Contains("RequestExemption", html);
         Assert.Contains("رسوم الشهادة", html);
         Assert.Contains("ActivateCertificateFee", html);
 
         var token = await admin.FetchTokenAsync($"/Invoices/Details/{seed.InvoiceId}");
-        var response = await admin.PostFormWithTokenAsync(token, "/Invoices/ApplyExemption", new[]
+        var response = await admin.PostFormWithTokenAsync(token, "/Invoices/RequestExemption", new[]
         {
+            new KeyValuePair<string, string>("InvoiceId", seed.InvoiceId.ToString()),
             new KeyValuePair<string, string>("RegistrationId", seed.RegistrationId.ToString()),
             new KeyValuePair<string, string>("ExemptionAmount", "100"),
             new KeyValuePair<string, string>("Reason", "منحة")
@@ -244,14 +248,19 @@ public class AdminApplicationsConsolidationTests
             Registration = await db.Registrations.AsNoTracking()
                 .SingleAsync(r => r.RegistrationId == seed.RegistrationId),
             Invoice = await db.Invoices.AsNoTracking()
-                .SingleAsync(i => i.InvoiceId == seed.InvoiceId)
+                .SingleAsync(i => i.InvoiceId == seed.InvoiceId),
+            Request = await db.ExemptionRequests.AsNoTracking()
+                .SingleAsync(r => r.InvoiceId == seed.InvoiceId)
         });
 
-        Assert.Equal(100m, result.Registration.ExemptionAmount);
-        Assert.Equal("منحة", result.Registration.ExemptionReason);
-        Assert.Equal(100m, result.Invoice.ExemptionAmount);
-        Assert.Equal(400m, result.Invoice.TotalAmount);
-        Assert.Equal(400m, result.Invoice.RemainingAmount);
+        Assert.Equal(0m, result.Registration.ExemptionAmount);
+        Assert.Null(result.Registration.ExemptionReason);
+        Assert.Equal(0m, result.Invoice.ExemptionAmount);
+        Assert.Equal(500m, result.Invoice.TotalAmount);
+        Assert.Equal(500m, result.Invoice.RemainingAmount);
+        Assert.Equal(ExemptionRequestStatuses.Pending, result.Request.Status);
+        Assert.Equal(100m, result.Request.Amount);
+        Assert.Equal("منحة", result.Request.Reason);
     }
 
     [Fact]

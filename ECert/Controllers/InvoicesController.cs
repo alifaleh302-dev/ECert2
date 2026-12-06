@@ -4,6 +4,7 @@ using ECert.Models.ViewModels;
 using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Controllers;
@@ -16,14 +17,17 @@ public class InvoicesController : Controller
     private readonly FinancialLedgerService _ledger;
     private readonly RegistrationInvoiceService _invoiceService;
     private readonly RegistrationFeeService _feeService;
+    private readonly ExemptionService _exemptions;
     public InvoicesController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger,
-        RegistrationInvoiceService invoiceService, RegistrationFeeService feeService)
+        RegistrationInvoiceService invoiceService, RegistrationFeeService feeService,
+        ExemptionService exemptions)
     {
         _db = db;
         _audit = audit;
         _ledger = ledger;
         _invoiceService = invoiceService;
         _feeService = feeService;
+        _exemptions = exemptions;
     }
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
@@ -120,58 +124,60 @@ public class InvoicesController : Controller
         ViewBag.CertificateFee = certificateFee;
         ViewBag.CertificateActive = certificateActive;
         ViewBag.RegistrationStatus = registration?.Status;
+
+        // Exemption data is scoped separately from the finance umbrella. Cap values are only
+        // materialised for a reader who is authorised to see them.
+        var canViewExemptions = User.HasAnyPermission(
+            AdminPermissions.ViewExemptions, AdminPermissions.RequestExemptions,
+            AdminPermissions.ApproveExemptions, AdminPermissions.ManageExemptionControl);
+        var canViewExemptionCap = User.HasAnyPermission(
+            AdminPermissions.ViewExemptions, AdminPermissions.ApproveExemptions,
+            AdminPermissions.ManageExemptionControl);
+        ViewBag.CanViewExemptions = canViewExemptions;
+        ViewBag.CanRequestExemption = User.HasPermission(AdminPermissions.RequestExemptions);
+        ViewBag.CanApproveExemption = User.HasPermission(AdminPermissions.ApproveExemptions);
+        ViewBag.CanViewExemptionCap = canViewExemptionCap;
+        ViewBag.ExemptionPending = canViewExemptions
+            ? await _exemptions.GetPendingForInvoiceAsync(invoice.InvoiceId)
+            : null;
+        ViewBag.ExemptionUsage = canViewExemptionCap && registration?.BatchId is int batchId
+            ? await _exemptions.GetUsageAsync(batchId)
+            : null;
+
         return View(invoice);
     }
 
+    /// <summary>
+    /// Submits an exemption request. This deliberately does not change the invoice; an approver
+    /// holding <c>approve-exemptions</c> must decide it first.
+    /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ApplyExemption(ApplyExemptionViewModel model)
+    [EnableRateLimiting("exemption-request")]
+    public async Task<IActionResult> RequestExemption(ApplyExemptionViewModel model)
     {
-        if (!User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations)) return Forbid();
+        if (!User.HasPermission(AdminPermissions.RequestExemptions)) return Forbid();
 
-        var registration = await _db.Registrations
-            .Include(r => r.Course)
-            .Include(r => r.Invoice)
-            .FirstOrDefaultAsync(r => r.RegistrationId == model.RegistrationId);
-        if (registration == null) return NotFound();
-        if (!User.CanAccessCourseOf(registration)) return Forbid();
-
-        var invoiceId = registration.Invoice?.InvoiceId;
-        if (registration.Status is not (EnrollmentStatuses.PendingPayment or EnrollmentStatuses.Accepted))
+        var invoiceId = model.InvoiceId;
+        if (invoiceId <= 0 && model.RegistrationId > 0)
         {
-            TempData["Error"] = "يمكن تطبيق الإعفاء على القيود النشطة أو بانتظار الدفع فقط.";
-            return invoiceId.HasValue ? RedirectToAction(nameof(Details), new { id = invoiceId }) : RedirectToAction(nameof(Index));
+            invoiceId = await _db.Invoices
+                .Where(i => i.RegistrationId == model.RegistrationId)
+                .Select(i => i.InvoiceId)
+                .FirstOrDefaultAsync();
         }
+        if (invoiceId <= 0) return NotFound();
 
         if (!ModelState.IsValid)
         {
-            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-            return invoiceId.HasValue ? RedirectToAction(nameof(Details), new { id = invoiceId }) : RedirectToAction(nameof(Index));
+            TempData["Error"] = string.Join(" ",
+                ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            return RedirectToAction(nameof(Details), new { id = invoiceId });
         }
 
-        try
-        {
-            await _invoiceService.ApplyExemptionAsync(registration, model.ExemptionAmount, model.Reason,
-                User.Identity?.Name ?? "System");
-            await _db.SaveChangesAsync();
-
-            _ledger.AddAudit(User.Identity?.Name ?? "System", FinancialActionTypes.Exemption, registration.ExemptionAmount,
-                referenceType: "Registration", referenceId: registration.RegistrationId,
-                details: $"إعفاء على القيد {registration.RequestNumber} — السبب: {registration.ExemptionReason ?? "-"}");
-            await _db.SaveChangesAsync();
-
-            await _audit.LogAsync(User.Identity?.Name ?? "", "ApplyExemption", "Invoice", invoiceId, null,
-                $"Exemption: {registration.ExemptionAmount}; Reason: {registration.ExemptionReason ?? "-"}");
-            TempData["Success"] = registration.ExemptionAmount > 0
-                ? $"تم تطبيق إعفاء بقيمة {registration.ExemptionAmount:N2} وتحديث رصيد الفاتورة."
-                : "تم إلغاء الإعفاء وإعادة الرسوم إلى قيمتها الأصلية.";
-        }
-        catch (InvalidOperationException ex)
-        {
-            TempData["Error"] = ex.Message;
-        }
-
-        return invoiceId.HasValue ? RedirectToAction(nameof(Details), new { id = invoiceId }) : RedirectToAction(nameof(Index));
+        var result = await _exemptions.RequestAsync(User, invoiceId, model.ExemptionAmount, model.Reason);
+        TempData[result.Success ? "Success" : "Error"] = result.Message;
+        return RedirectToAction(nameof(Details), new { id = invoiceId });
     }
 
     [HttpPost]

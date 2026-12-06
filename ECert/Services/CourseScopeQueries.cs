@@ -39,6 +39,11 @@ public static class CourseScopeQueries
             ? query.Where(r => r.Invoice != null && r.Invoice.Registration != null && ids.Contains(r.Invoice.Registration.CourseId))
             : query;
 
+    public static IQueryable<ExemptionRequest> InScope(this IQueryable<ExemptionRequest> query, ClaimsPrincipal user) =>
+        user.AllowedCourseIds() is { } ids
+            ? query.Where(r => r.Registration != null && ids.Contains(r.Registration.CourseId))
+            : query;
+
     public static IQueryable<InstallmentPlan> InScope(this IQueryable<InstallmentPlan> query, ClaimsPrincipal user) =>
         user.AllowedCourseIds() is { } ids
             ? query.Where(p => p.Invoice != null && p.Invoice.Registration != null && ids.Contains(p.Invoice.Registration.CourseId))

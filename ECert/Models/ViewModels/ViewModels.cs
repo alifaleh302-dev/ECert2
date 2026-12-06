@@ -128,6 +128,9 @@ public class ApplyExemptionViewModel
 {
     public int RegistrationId { get; set; }
 
+    /// <summary>The invoice the request targets; resolved from the registration when omitted.</summary>
+    public int InvoiceId { get; set; }
+
     [Display(Name = "مبلغ الإعفاء")]
     [Range(0, double.MaxValue, ErrorMessage = "مبلغ الإعفاء لا يمكن أن يكون سالباً")]
     public decimal ExemptionAmount { get; set; }

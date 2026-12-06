@@ -42,6 +42,7 @@
             ("Custody", "عهدة الموظف والتوريد", "bi-wallet2"),
             ("Receivables", "المتأخرات", "bi-exclamation-diamond"),
             ("Refunds", "استرداد الرسوم", "bi-arrow-counterclockwise"),
+            ("Exemptions", "الإعفاءات المالية", "bi-percent"),
             ("Expenses", "المصروفات", "bi-cart-dash"),
             ("ExpenseCategories", "بنود المصروفات", "bi-tags"),
             ("Cashbox", "الصندوق", "bi-safe"),
@@ -59,6 +60,7 @@
             ("Users", "المستخدمون", "bi-people"),
             ("Roles", "الأدوار والصلاحيات", "bi-shield-lock"),
             ("AuditLog", "سجل العمليات", "bi-journal-text"),
+            ("StaffTasks", "مهامي", "bi-bell"),
             ("SystemSettings", "إعدادات النظام", "bi-gear-wide-connected"),
         }),
     };
@@ -72,7 +74,10 @@
     bool IsSettingsActive = SystemSettingsSections.Find(currentController,
         ViewContext.RouteData.Values["action"]?.ToString()) is not null;
 
-    bool CanSee(string ctrl) => ctrl == "SystemSettings" ? CanSeeSettings : User.CanAccessSection(ctrl);
+    bool CanSee(string ctrl) => ctrl == "SystemSettings" ? CanSeeSettings
+        : ctrl == "StaffTasks"
+            ? User.HasAnyPermission(StaffTaskService.InboxPermissions)
+            : User.CanAccessSection(ctrl);
     bool ItemActive(string ctrl) => ctrl == "SystemSettings" ? IsSettingsActive : IsActive(ctrl);
 
     var visibleGroups = groups
@@ -213,6 +218,8 @@
                         <i class="bi bi-download" aria-hidden="true"></i>
                         <span class="admin-install-app__label">تثبيت تطبيق الإدارة</span>
                     </button>
+
+                    @await Component.InvokeAsync("StaffTaskInbox")
 
                     <button type="button" class="admin-iconbtn" id="themeToggle"
                             aria-label="تبديل المظهر الليلي" title="تبديل المظهر">

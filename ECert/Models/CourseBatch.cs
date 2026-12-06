@@ -94,6 +94,21 @@ public class CourseBatch
     [Display(Name = "سياسة الدفع")]
     public string PaymentPolicy { get; set; } = PaymentPolicies.AnyPayment;
 
+    /// <summary>
+    /// The total exemption ceiling for the whole batch (not per student). A null or zero value
+    /// closes new exemption requests until an authorised user sets a positive ceiling.
+    /// </summary>
+    [Display(Name = "سقف الإعفاء للدفعة")]
+    [Range(0, 999999999, ErrorMessage = "سقف الإعفاء يجب أن يكون موجباً")]
+    public decimal? ExemptionCapAmount { get; set; }
+
+    [StringLength(150)]
+    [Display(Name = "آخر من عدّل سقف الإعفاء")]
+    public string? ExemptionCapUpdatedBy { get; set; }
+
+    [Display(Name = "تاريخ آخر تعديل لسقف الإعفاء")]
+    public DateTime? ExemptionCapUpdatedAt { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     public ICollection<Registration> Enrollments { get; set; } = new List<Registration>();

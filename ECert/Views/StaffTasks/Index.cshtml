@@ -1,0 +1,96 @@
+@using ECert.Models.ViewModels
+@{
+    ViewData["Title"] = "مهامي";
+    ViewData["PageIcon"] = "bi-bell";
+    ViewData["PageDesc"] = "مهام الاعتماد والإشعارات الموجهة إليك";
+    Layout = "_AdminLayout";
+
+    var tasks = ViewBag.Tasks as PagedResult<StaffTask>;
+    var counts = ViewBag.Counts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var selected = ViewBag.Status as string ?? "Open";
+    var openCount = counts.GetValueOrDefault("Unread") + counts.GetValueOrDefault("Read");
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <form asp-action="MarkAllRead" method="post">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-check2-all"></i> تعليم الكل كمقروء
+            </button>
+        </form>
+    </div>
+</div>
+
+<ul class="nav nav-pills flex-wrap gap-2 mb-3">
+    @foreach (var tab in new[]
+    {
+        (Key: "Open", Label: "المفتوحة", Count: openCount),
+        (Key: "Unread", Label: "غير المقروءة", Count: counts.GetValueOrDefault("Unread")),
+        (Key: "Read", Label: "المقروءة", Count: counts.GetValueOrDefault("Read")),
+        (Key: "Actioned", Label: "تمت معالجتها", Count: counts.GetValueOrDefault("Actioned")),
+        (Key: "Resolved", Label: "المغلقة", Count: counts.GetValueOrDefault("Resolved")),
+        (Key: "All", Label: "الكل", Count: counts.Values.Sum())
+    })
+    {
+        <li class="nav-item">
+            <a class="nav-link @(selected == tab.Key ? "active" : null)" asp-action="Index" asp-route-status="@tab.Key">
+                @tab.Label <span class="badge text-bg-light ms-1">@tab.Count</span>
+            </a>
+        </li>
+    }
+</ul>
+
+@if (tasks == null || tasks.Items.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-bell", Title = "لا توجد مهام", Text = "لا توجد مهام في هذا التصنيف." })" />
+}
+else
+{
+    <div class="a-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>المهمة</th>
+                        <th>النوع</th>
+                        <th>الأولوية</th>
+                        <th>الحالة</th>
+                        <th>التاريخ</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var task in tasks.Items)
+                    {
+                        <tr class="@(task.Status == StaffTaskStatuses.Unread ? "fw-semibold" : null)">
+                            <td>
+                                <div>@task.Title</div>
+                                @if (!string.IsNullOrWhiteSpace(task.Body))
+                                {
+                                    <div class="text-muted small fw-normal">@task.Body</div>
+                                }
+                            </td>
+                            <td>@StaffTaskTypes.Label(task.Type)</td>
+                            <td>
+                                <span class="badge @(task.Priority == ContentPriorities.High ? "text-bg-danger" : "text-bg-secondary")">
+                                    @(task.Priority == ContentPriorities.High ? "عالية" : "عادية")
+                                </span>
+                            </td>
+                            <td>@StaffTaskStatuses.Label(task.Status)</td>
+                            <td class="text-nowrap">@task.CreatedAt.ToString("yyyy/MM/dd HH:mm")</td>
+                            <td class="text-nowrap">
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Open" asp-route-id="@task.StaffTaskId">
+                                    <i class="bi bi-box-arrow-up-left"></i> فتح
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel(tasks))" />
+}

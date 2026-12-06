@@ -1,0 +1,124 @@
+@using ECert.Models.ViewModels
+@{
+    ViewData["Title"] = "الإعفاءات المالية";
+    ViewData["PageIcon"] = "bi-percent";
+    ViewData["PageDesc"] = "طلبات الإعفاء وسقف كل دفعة";
+    Layout = "_AdminLayout";
+
+    var requests = ViewBag.Requests as PagedResult<ExemptionRequest>;
+    var usages = ViewBag.Usages as IReadOnlyDictionary<int, ExemptionCapUsage>;
+    var counts = ViewBag.Counts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var selected = ViewBag.Status as string ?? ExemptionRequestStatuses.Pending;
+    var canApprove = ViewBag.CanApprove as bool? ?? false;
+    var canViewCap = ViewBag.CanViewCap as bool? ?? false;
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+<ul class="nav nav-pills flex-wrap gap-2 mb-3">
+    @foreach (var tab in new[]
+    {
+        (Key: ExemptionRequestStatuses.Pending, Label: "بانتظار الاعتماد"),
+        (Key: ExemptionRequestStatuses.Approved, Label: "معتمد"),
+        (Key: ExemptionRequestStatuses.Rejected, Label: "مرفوض"),
+        (Key: ExemptionRequestStatuses.Cancelled, Label: "ملغى")
+    })
+    {
+        <li class="nav-item">
+            <a class="nav-link @(selected == tab.Key ? "active" : null)"
+               asp-action="Index" asp-route-status="@tab.Key">
+                @tab.Label
+                <span class="badge text-bg-light ms-1">@(counts.GetValueOrDefault(tab.Key))</span>
+            </a>
+        </li>
+    }
+</ul>
+
+@if (requests == null || requests.Items.Count == 0)
+{
+    <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-percent", Title = "لا توجد طلبات", Text = "لا توجد طلبات إعفاء في هذه الحالة." })" />
+}
+else
+{
+    <div class="a-card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>الطالب</th>
+                        <th>الدورة / الدفعة</th>
+                        <th>الفاتورة</th>
+                        <th>المبلغ</th>
+                        <th>مقدّم الطلب</th>
+                        <th>التاريخ</th>
+                        <th>الحالة</th>
+                        @if (canViewCap)
+                        {
+                            <th>سقف الدفعة</th>
+                        }
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var request in requests.Items)
+                    {
+                        var usage = request.BatchId is int batchId && usages != null && usages.TryGetValue(batchId, out var found)
+                            ? found : null;
+                        <tr>
+                            <td>
+                                <strong>@(request.Registration?.FullNameArabic ?? request.Registration?.FullName ?? "—")</strong>
+                                <div class="text-muted small">@request.Registration?.RequestNumber</div>
+                            </td>
+                            <td>
+                                <div>@(request.Registration?.Course?.CourseNameArabic ?? request.Registration?.Course?.CourseName ?? "—")</div>
+                                <div class="text-muted small">@request.Registration?.Batch?.BatchCode — @request.Registration?.Batch?.Name</div>
+                            </td>
+                            <td>@(request.Invoice?.InvoiceNumber ?? "—")</td>
+                            <td class="text-nowrap">@request.Amount.ToString("N2") @Currency.Symbol</td>
+                            <td>@request.RequestedBy</td>
+                            <td class="text-nowrap">@request.RequestedAt.ToString("yyyy/MM/dd HH:mm")</td>
+                            <td>
+                                <span class="badge @(request.Status switch
+                                {
+                                    ExemptionRequestStatuses.Pending => "text-bg-warning",
+                                    ExemptionRequestStatuses.Approved => "text-bg-success",
+                                    ExemptionRequestStatuses.Rejected => "text-bg-danger",
+                                    _ => "text-bg-secondary"
+                                })">@ExemptionRequestStatuses.Label(request.Status)</span>
+                            </td>
+                            @if (canViewCap)
+                            {
+                                <td class="text-nowrap small">
+                                    @if (usage == null || !usage.IsConfigured)
+                                    {
+                                        <span class="text-danger">غير محدد</span>
+                                    }
+                                    else
+                                    {
+                                        <span>متاح: @((usage.Available ?? 0).ToString("N2"))</span>
+                                        <div class="text-muted">من @usage.Cap!.Value.ToString("N2")</div>
+                                    }
+                                </td>
+                            }
+                            <td class="text-nowrap">
+                                <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@request.ExemptionRequestId">
+                                    <i class="bi bi-eye"></i> عرض
+                                </a>
+                                @if (canApprove && request.Status == ExemptionRequestStatuses.Pending)
+                                {
+                                    <a class="btn btn-sm btn-success" asp-action="Details" asp-route-id="@request.ExemptionRequestId">
+                                        <i class="bi bi-check2-circle"></i> مراجعة
+                                    </a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <partial name="_Pagination" model="@(new PaginationViewModel(requests))" />
+}

@@ -260,6 +260,60 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
     }
 
     /// <summary>
+    /// Creates an active staff account with a private role holding exactly the supplied
+    /// permissions. The password is <see cref="AdminPassword"/>. A course id restricts the user's
+    /// course scope; null leaves the user unrestricted like a normal non-scoped role.
+    /// </summary>
+    public async Task<(int UserId, string Username)> CreateStaffUserAsync(
+        string prefix, IEnumerable<string> permissions, int? courseId = null)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var permissionNames = permissions.Distinct(StringComparer.Ordinal).ToList();
+        var permissionIds = await db.Permissions
+            .Where(p => permissionNames.Contains(p.PermissionName))
+            .Select(p => p.PermissionId)
+            .ToListAsync();
+
+        var role = new ECert.Models.Role
+        {
+            RoleName = $"{prefix}-{suffix}"[..Math.Min(prefix.Length + 11, 50)],
+            Description = $"Test role for {prefix}",
+            IsSystem = false,
+            CreatedAt = DateTime.Now
+        };
+        db.Roles.Add(role);
+        await db.SaveChangesAsync();
+
+        db.RolePermissions.AddRange(permissionIds.Select(id => new ECert.Models.RolePermission
+        {
+            RoleId = role.RoleId,
+            PermissionId = id
+        }));
+
+        var user = new ECert.Models.User
+        {
+            Username = $"{prefix}_{suffix}"[..Math.Min(prefix.Length + 11, 50)],
+            FullName = $"Test {prefix}",
+            Email = $"{prefix}_{suffix}@test.local",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(AdminPassword),
+            IsActive = true,
+            MustChangePassword = false,
+            CreatedAt = DateTime.Now
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        db.UserRoles.Add(new ECert.Models.UserRole { UserId = user.UserId, RoleId = role.RoleId });
+        if (courseId is int id)
+            db.UserCourses.Add(new ECert.Models.UserCourse { UserId = user.UserId, CourseId = id });
+        await db.SaveChangesAsync();
+
+        return (user.UserId, user.Username);
+    }
+
+    /// <summary>
     /// Creates a registration and its invoice directly, so a payment test has a real invoice to
     /// target without driving the whole accept flow. Returns the new invoice id.
     /// </summary>

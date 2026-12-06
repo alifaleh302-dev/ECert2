@@ -159,6 +159,16 @@
                 }
             </select>
         </div>
+
+        @if (!isEdit && (ViewBag.CanManageExemptionControl as bool? ?? false))
+        {
+            <div class="col-md-4 a-field">
+                <label class="a-label" for="ExemptionCapAmount">سقف الإعفاء للدفعة (اختياري)</label>
+                <input id="ExemptionCapAmount" name="ExemptionCapAmount" type="number" min="0" step="0.01"
+                       value="@Model.ExemptionCapAmount?.ToString("0.################")" class="form-control" placeholder="0.00" />
+                <span class="a-hint">سقف إجمالي لكل الدفعة، وليس لكل طالب. اتركه فارغاً لإغلاق طلبات الإعفاء حتى تحدده لاحقاً.</span>
+            </div>
+        }
     </div>
 
     <div class="a-form__actions">
