@@ -40,6 +40,7 @@ public static class Sections
     public const string ViewRegistrations = AdminPermissions.ViewRegistrations;
     public const string ManageApplications = AdminPermissions.ManageApplications;
     public const string ViewApplications = AdminPermissions.ViewApplications;
+    public const string MessageApplicants = AdminPermissions.MessageApplicants;
     public const string ManageCourses = AdminPermissions.ManageCourses;
     public const string ViewCourses = AdminPermissions.ViewCourses;
     public const string ManageInstructors = AdminPermissions.ManageInstructors;
@@ -91,7 +92,7 @@ public static class Sections
 
     public static readonly Section[] All =
     {
-        new("Applications", "/Applications", new[] { ManageApplications, ViewApplications, ManageRegistrations, ViewRegistrations }),
+        new("Applications", "/Applications", new[] { ManageApplications, ViewApplications, MessageApplicants, ManageRegistrations, ViewRegistrations }),
         new("CoursesManage", "/CoursesManage", new[] { ManageCourses, ViewCourses }),
         new("CategoriesManage", "/CategoriesManage", new[] { ManageCategories, ViewCategories }),
         new("Instructors", "/Instructors", new[] { ManageInstructors, ViewInstructors }),
