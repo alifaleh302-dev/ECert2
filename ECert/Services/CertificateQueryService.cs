@@ -171,8 +171,8 @@ public class CertificateQueryService
         var list = registrations as IList<Registration> ?? registrations.ToList();
         if (list.Count == 0) return (new List<Registration>(), 0);
 
-        var feeCourses = await _eligibility.CourseIdsWithCertificateFeeAsync(
-            list.Select(r => r.CourseId).Distinct().ToList());
+        var feeBatches = await _eligibility.BatchIdsWithCertificateFeeAsync(
+            list.Where(r => r.BatchId.HasValue).Select(r => r.BatchId!.Value).Distinct().ToList());
 
         var registrationIds = list.Select(r => r.RegistrationId).ToList();
         var pendingRefunds = await _db.Refunds.AsNoTracking()
@@ -184,10 +184,10 @@ public class CertificateQueryService
         var pendingRefundSet = pendingRefunds.ToHashSet();
 
         var blockedCount = list.Count(r =>
-            !_eligibility.Evaluate(r, feeCourses.Contains(r.CourseId),
+            !_eligibility.Evaluate(r, r.BatchId.HasValue && feeBatches.Contains(r.BatchId.Value),
                 pendingRefundSet.Contains(r.RegistrationId)).Eligible);
         var eligible = list
-            .Where(r => _eligibility.Evaluate(r, feeCourses.Contains(r.CourseId),
+            .Where(r => _eligibility.Evaluate(r, r.BatchId.HasValue && feeBatches.Contains(r.BatchId.Value),
                 pendingRefundSet.Contains(r.RegistrationId)).Eligible)
             .ToList();
 

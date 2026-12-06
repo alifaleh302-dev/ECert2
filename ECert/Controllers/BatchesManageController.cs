@@ -19,14 +19,16 @@ public class BatchesManageController : Controller
     private readonly BatchCapacityService _capacity;
     private readonly EnrollmentWorkflowService _workflow;
     private readonly AuditLogService _audit;
+    private readonly CourseCommandService _courses;
 
     public BatchesManageController(ECertDbContext db, BatchCapacityService capacity,
-        EnrollmentWorkflowService workflow, AuditLogService audit)
+        EnrollmentWorkflowService workflow, AuditLogService audit, CourseCommandService courses)
     {
         _db = db;
         _capacity = capacity;
         _workflow = workflow;
         _audit = audit;
+        _courses = courses;
     }
 
     private bool HasPermission(string permission) =>
@@ -114,6 +116,7 @@ public class BatchesManageController : Controller
         if (!CanManage) return Forbid();
 
         ViewBag.Courses = await CoursesForPickerAsync();
+        ViewBag.Instructors = await InstructorsForPickerAsync();
         return View(new CourseBatch
         {
             CourseId = courseId ?? 0,
@@ -140,14 +143,32 @@ public class BatchesManageController : Controller
         if (string.IsNullOrWhiteSpace(batch.BatchCode))
             batch.BatchCode = await SuggestBatchCodeAsync(course.CourseId);
 
+        batch.SelectedInstructorIds = CourseInstructorSync.NormalizeIds(batch.SelectedInstructorIds);
+        foreach (var issue in await _courses.ValidateInstructorsAsync(batch.SelectedInstructorIds))
+            ModelState.AddModelError(issue.Field, issue.Message);
+
         if (!await ValidateBatchAsync(batch))
         {
             ViewBag.Courses = await CoursesForPickerAsync();
+            ViewBag.Instructors = await InstructorsForPickerAsync();
             return View(batch);
         }
 
         batch.CreatedAt = DateTime.Now;
         _db.CourseBatches.Add(batch);
+        await _db.SaveChangesAsync();
+
+        await CourseInstructorSync.SyncAsync(_db, batch.BatchId, batch.SelectedInstructorIds);
+        var feeError = await BatchFeeSync.SyncCertificateFeeAsync(
+            _db, batch.BatchId, batch.CertificateFeeAmount, batch.CertificateFeeName,
+            batch.CertificateFeeDescription);
+        if (feeError != null)
+        {
+            ModelState.AddModelError(nameof(batch.CertificateFeeAmount), feeError);
+            ViewBag.Courses = await CoursesForPickerAsync();
+            ViewBag.Instructors = await InstructorsForPickerAsync();
+            return View(batch);
+        }
         await _db.SaveChangesAsync();
 
         await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "CourseBatch", batch.BatchId, null,
@@ -162,11 +183,25 @@ public class BatchesManageController : Controller
     {
         if (!CanManage) return Forbid();
 
-        var batch = await _db.CourseBatches.Include(b => b.Course).FirstOrDefaultAsync(b => b.BatchId == id);
+        var batch = await _db.CourseBatches
+            .Include(b => b.Course)
+            .Include(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(b => b.Fees)
+            .FirstOrDefaultAsync(b => b.BatchId == id);
         if (batch == null) return NotFound();
         if (!User.CanAccessCourse(batch.CourseId)) return Forbid();
 
+        batch.SelectedInstructorIds = batch.CourseInstructors
+            .OrderBy(ci => ci.SortOrder)
+            .ThenBy(ci => ci.CourseInstructorId)
+            .Select(ci => ci.InstructorId)
+            .ToList();
+        batch.CertificateFeeAmount = batch.CertificateFee?.Amount ?? 0m;
+        batch.CertificateFeeName = batch.CertificateFee?.Name;
+        batch.CertificateFeeDescription = batch.CertificateFee?.Description;
+
         ViewBag.Courses = await CoursesForPickerAsync();
+        ViewBag.Instructors = await InstructorsForPickerAsync();
         return View(batch);
     }
 
@@ -190,9 +225,14 @@ public class BatchesManageController : Controller
             return Forbid();
 
         form.BatchId = id;
+        form.SelectedInstructorIds = CourseInstructorSync.NormalizeIds(form.SelectedInstructorIds);
+        foreach (var issue in await _courses.ValidateInstructorsAsync(form.SelectedInstructorIds))
+            ModelState.AddModelError(issue.Field, issue.Message);
+
         if (!await ValidateBatchAsync(form))
         {
             ViewBag.Courses = await CoursesForPickerAsync();
+            ViewBag.Instructors = await InstructorsForPickerAsync();
             return View(form);
         }
 
@@ -216,10 +256,24 @@ public class BatchesManageController : Controller
         batch.DeliveryMode = form.DeliveryMode;
         batch.Location = form.Location;
         batch.Capacity = form.Capacity;
-        batch.PriceOverride = form.PriceOverride;
+        batch.Price = form.Price;
+        batch.DiscountType = form.DiscountType;
+        batch.DiscountValue = form.DiscountValue;
         batch.SeatHoldHours = form.SeatHoldHours;
         batch.PaymentPolicy = form.PaymentPolicy;
 
+        await _db.SaveChangesAsync();
+        await CourseInstructorSync.SyncAsync(_db, batch.BatchId, form.SelectedInstructorIds);
+        var feeError = await BatchFeeSync.SyncCertificateFeeAsync(
+            _db, batch.BatchId, form.CertificateFeeAmount, form.CertificateFeeName,
+            form.CertificateFeeDescription);
+        if (feeError != null)
+        {
+            ModelState.AddModelError(nameof(form.CertificateFeeAmount), feeError);
+            ViewBag.Courses = await CoursesForPickerAsync();
+            ViewBag.Instructors = await InstructorsForPickerAsync();
+            return View(form);
+        }
         await _db.SaveChangesAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "CourseBatch", batch.BatchId, null, batch.BatchCode);
 
@@ -408,7 +462,9 @@ public class BatchesManageController : Controller
             DeliveryMode = source.DeliveryMode,
             Location = source.Location,
             Capacity = source.Capacity,
-            PriceOverride = source.PriceOverride,
+            Price = source.Price,
+            DiscountType = source.DiscountType,
+            DiscountValue = source.DiscountValue,
             SeatHoldHours = source.SeatHoldHours,
             PaymentPolicy = source.PaymentPolicy,
             Status = BatchStatuses.Draft,
@@ -416,6 +472,39 @@ public class BatchesManageController : Controller
         };
 
         _db.CourseBatches.Add(copy);
+        await _db.SaveChangesAsync();
+
+        var sourceInstructors = await _db.CourseInstructors
+            .Where(ci => ci.BatchId == source.BatchId)
+            .ToListAsync();
+        foreach (var row in sourceInstructors)
+        {
+            _db.CourseInstructors.Add(new CourseInstructor
+            {
+                BatchId = copy.BatchId,
+                InstructorId = row.InstructorId,
+                SortOrder = row.SortOrder
+            });
+        }
+
+        var sourceFees = await _db.CourseFees
+            .Where(f => f.BatchId == source.BatchId)
+            .ToListAsync();
+        foreach (var fee in sourceFees)
+        {
+            _db.CourseFees.Add(new CourseFee
+            {
+                BatchId = copy.BatchId,
+                Name = fee.Name,
+                FeeType = fee.FeeType,
+                Description = fee.Description,
+                Amount = fee.Amount,
+                IsOptional = fee.IsOptional,
+                IsActive = fee.IsActive,
+                SortOrder = fee.SortOrder,
+                CreatedAt = DateTime.Now
+            });
+        }
         await _db.SaveChangesAsync();
 
         await _audit.LogAsync(User.Identity?.Name ?? "", "Duplicate", "CourseBatch", copy.BatchId, id.ToString(), copy.BatchCode);
@@ -455,6 +544,12 @@ public class BatchesManageController : Controller
 
         return $"B-{year}-{Guid.NewGuid():N}"[..12];
     }
+
+    private async Task<List<Instructor>> InstructorsForPickerAsync() =>
+        await _db.Instructors
+            .Where(i => i.IsActive)
+            .OrderBy(i => i.FullName)
+            .ToListAsync();
 
     private async Task<List<Course>> CoursesForPickerAsync()
     {

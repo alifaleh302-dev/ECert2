@@ -91,16 +91,24 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Course>().Ignore(c => c.CertificateFee);
         modelBuilder.Entity<Course>().Ignore(c => c.HasCertificateFee);
         modelBuilder.Entity<Course>().Ignore(c => c.IsFree);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.FinalPrice);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.EffectivePrice);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.IsFree);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.CertificateFeeAmount);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.CertificateFeeName);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.CertificateFeeDescription);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.CertificateFee);
+        modelBuilder.Entity<CourseBatch>().Ignore(b => b.HasCertificateFee);
         modelBuilder.Entity<Invoice>().Ignore(i => i.RemainingAmount);
 
         modelBuilder.Entity<CourseFee>()
-            .HasOne(f => f.Course)
-            .WithMany(c => c.Fees)
-            .HasForeignKey(f => f.CourseId)
+            .HasOne(f => f.Batch)
+            .WithMany(b => b.Fees)
+            .HasForeignKey(f => f.BatchId)
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<CourseFee>()
-            .HasIndex(f => new { f.CourseId, f.SortOrder });
+            .HasIndex(f => new { f.BatchId, f.SortOrder });
 
         modelBuilder.Entity<RegistrationFee>()
             .HasOne(f => f.Registration)
@@ -189,20 +197,15 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
             .HasForeignKey(c => c.CategoryId);
 
         modelBuilder.Entity<Course>()
-            .HasOne(c => c.Instructor)
-            .WithMany(i => i.Courses)
-            .HasForeignKey(c => c.InstructorId);
-
-        modelBuilder.Entity<Course>()
             .HasOne(c => c.CertificateDesign)
             .WithMany()
             .HasForeignKey(c => c.CertificateDesignId)
             .OnDelete(DeleteBehavior.SetNull);
 
         modelBuilder.Entity<CourseInstructor>()
-            .HasOne(ci => ci.Course)
-            .WithMany(c => c.CourseInstructors)
-            .HasForeignKey(ci => ci.CourseId)
+            .HasOne(ci => ci.Batch)
+            .WithMany(b => b.CourseInstructors)
+            .HasForeignKey(ci => ci.BatchId)
             .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<CourseInstructor>()
@@ -212,7 +215,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<CourseInstructor>()
-            .HasIndex(ci => new { ci.CourseId, ci.InstructorId })
+            .HasIndex(ci => new { ci.BatchId, ci.InstructorId })
             .IsUnique();
 
         modelBuilder.Entity<CoursePartner>()

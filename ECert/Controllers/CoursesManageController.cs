@@ -161,7 +161,6 @@ public class CoursesManageController : Controller
         if (!HasPermission("manage-courses")) return Forbid();
 
         _commands.Normalize(course);
-        AddIssues(await _commands.ValidateInstructorsAsync(course.SelectedInstructorIds));
 
         if (!ModelState.IsValid)
         {
@@ -204,7 +203,6 @@ public class CoursesManageController : Controller
         if (!User.CanAccessCourse(course.CourseId)) return Forbid();
 
         _commands.Normalize(course);
-        AddIssues(await _commands.ValidateInstructorsAsync(course.SelectedInstructorIds));
 
         if (!ModelState.IsValid)
         {

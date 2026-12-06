@@ -70,11 +70,11 @@ public class CertificateServicesTests
         {
             var eligibleCourse = await db.Courses.FirstAsync(c => c.CourseId == eligibleCourseId);
             eligibleCourse.Status = "Published";
-            eligibleCourse.Price = 0m;
+            await TestAppFactory.EnsureBatchAsync(db, eligibleCourseId, 0m, status: BatchStatuses.Completed);
 
             var blockedCourse = await db.Courses.FirstAsync(c => c.CourseId == blockedCourseId);
             blockedCourse.Status = "Published";
-            blockedCourse.Price = 500m;
+            await TestAppFactory.EnsureBatchAsync(db, blockedCourseId, 500m, status: BatchStatuses.Completed);
 
             await db.SaveChangesAsync();
             return true;
@@ -275,18 +275,22 @@ public class CertificateServicesTests
     private Task<int> SeedRegistrationAsync(int courseId, string fullName)
         => _fixture.Factory.WithDbAsync(async db =>
         {
-            var batch = new CourseBatch
+            var batch = await db.CourseBatches.FirstOrDefaultAsync(b => b.CourseId == courseId);
+            if (batch == null)
             {
-                CourseId = courseId,
-                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
-                Status = BatchStatuses.Completed,
-                Capacity = 20,
-                StartDate = DateTime.Today.AddDays(-30),
-                EndDate = DateTime.Today.AddDays(-1),
-                CreatedAt = DateTime.Now
-            };
-            db.CourseBatches.Add(batch);
-            await db.SaveChangesAsync();
+                batch = new CourseBatch
+                {
+                    CourseId = courseId,
+                    BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                    Status = BatchStatuses.Completed,
+                    Capacity = 20,
+                    StartDate = DateTime.Today.AddDays(-30),
+                    EndDate = DateTime.Today.AddDays(-1),
+                    CreatedAt = DateTime.Now
+                };
+                db.CourseBatches.Add(batch);
+                await db.SaveChangesAsync();
+            }
 
             var registration = new Registration
             {

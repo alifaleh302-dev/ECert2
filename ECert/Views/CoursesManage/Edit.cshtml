@@ -5,11 +5,7 @@
     ViewData["PageDesc"] = "حدّث تفاصيل الدورة ورسومها وجدولها";
     Layout = "_AdminLayout";
     var categories = ViewBag.Categories as List<Category> ?? new();
-    var instructors = ViewBag.Instructors as List<Instructor> ?? new();
     var certificateDesigns = ViewBag.CertificateDesigns as List<CertificateDesign> ?? new();
-    var selectedInstructorIds = Model?.SelectedInstructorIds ?? new List<int>();
-    var instructorOptionsJson = System.Text.Json.JsonSerializer.Serialize(instructors.Select(i => new { value = i.InstructorId, label = i.FullName }).OrderBy(x => x.label));
-    var selectedInstructorIdsJson = System.Text.Json.JsonSerializer.Serialize(selectedInstructorIds);
 }
 
 <div class="page-header">
@@ -88,47 +84,8 @@
                         <span class="a-hint">يُستخدم هذا القالب عند التحقق من شهادات الدورة. اتركه فارغاً لاستخدام القالب العام المنشور.</span>
                     </div>
                     <partial name="_PartnerRows" model="Model" />
-                    <partial name="_CertificateFee" model="Model" />
-                    <div class="a-field a-field--full">
-                        <label class="a-label" for="instructorSearch">المدربون</label>
-                        <div class="search-select">
-                            <input type="text" id="instructorSearch" class="form-control" placeholder="اكتب اسم المدرب للبحث ثم اختر من القائمة..." autocomplete="off" role="combobox" aria-expanded="false" aria-controls="instructorResults" />
-                            <div id="instructorResults" class="list-group position-absolute w-100 shadow-sm search-results" role="listbox" hidden></div>
-                        </div>
-                        <span class="a-hint">بحث ذكي — اكتب جزءاً من اسم المدرب واختر من القائمة. يمكن تعديل المدربين في أي وقت.</span>
-                        <div id="instructorHidden"></div>
-                        <div id="selectedInstructors" class="d-flex flex-wrap gap-2 mt-2"></div>
-                        <span asp-validation-for="SelectedInstructorIds" class="a-error"></span>
-                    </div>
                 </div>
             </section>
-
-            <section class="a-form__section">
-                <h3 class="a-form__section-title"><i class="bi bi-cash-coin" aria-hidden="true"></i> الرسوم والخصم</h3>
-                <p class="a-form__section-desc">حدّد سعر الدورة وقيمة الخصم إن وُجد. اترك السعر 0 لجعل الدورة مجانية.</p>
-                <div class="a-form__grid">
-                    <div class="a-field">
-                        <label asp-for="Price" class="a-label"></label>
-                        <input asp-for="Price" type="number" step="0.01" asp-format="{0:0.################}" class="form-control" />
-                        <span asp-validation-for="Price" class="a-error"></span>
-                    </div>
-                    <div class="a-field">
-                        <label asp-for="DiscountType" class="a-label"></label>
-                        <select asp-for="DiscountType" class="form-select" id="discountType">
-                            <option value="">بدون خصم</option>
-                            <option value="Percentage">نسبة مئوية %</option>
-                            <option value="Fixed">مبلغ ثابت</option>
-                        </select>
-                        <span asp-validation-for="DiscountType" class="a-error"></span>
-                    </div>
-                    <div class="a-field">
-                        <label asp-for="DiscountValue" class="a-label"></label>
-                        <input asp-for="DiscountValue" type="number" step="0.01" asp-format="{0:0.################}" class="form-control" id="discountValue" />
-                        <span asp-validation-for="DiscountValue" class="a-error"></span>
-                    </div>
-                </div>
-            </section>
-
             <section class="a-form__section">
                 <h3 class="a-form__section-title"><i class="bi bi-calendar-event" aria-hidden="true"></i> الجدول والحالة</h3>
                 <p class="a-form__section-desc">حالة النشر فقط؛ التواريخ والمكان والسعة تُدار من الدفعات. النشر لا يعني فتح التسجيل — افتح دفعة من شاشة الدفعات ليظهر زر التسجيل.</p>
@@ -183,107 +140,5 @@
 </div>
 
 @section Scripts {
-<script nonce="@Context.Items["CspNonce"]">
-const instructorOptions = @Html.Raw(instructorOptionsJson);
-const initialSelectedInstructorIds = @Html.Raw(selectedInstructorIdsJson);
-(function () {
-    const all = instructorOptions;
-    const selected = new Set(initialSelectedInstructorIds);
-    const searchInput = document.getElementById('instructorSearch');
-    const resultsBox = document.getElementById('instructorResults');
-    const chipsBox = document.getElementById('selectedInstructors');
-    const hiddenBox = document.getElementById('instructorHidden');
-
-    function syncHidden() {
-        hiddenBox.replaceChildren();
-        selected.forEach(function (id) {
-            const h = document.createElement('input');
-            h.type = 'hidden';
-            h.name = 'SelectedInstructorIds';
-            h.value = id;
-            hiddenBox.appendChild(h);
-        });
-    }
-
-    function renderChips() {
-        chipsBox.replaceChildren();
-        selected.forEach(function (id) {
-            const instr = all.find(function (x) { return x.value === id; });
-            if (!instr) return;
-            const chip = document.createElement('span');
-            chip.className = 'a-badge a-badge--brand d-inline-flex align-items-center gap-2';
-            chip.style.fontSize = '0.9rem';
-            chip.style.padding = '0.45rem 0.75rem';
-            const name = document.createElement('span');
-            name.textContent = instr.label;
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'btn-close btn-close-white';
-            remove.style.fontSize = '0.55rem';
-            remove.setAttribute('aria-label', 'إزالة المدرب');
-            remove.addEventListener('click', function () {
-                selected.delete(id);
-                syncHidden();
-                renderChips();
-            });
-            chip.append(name, remove);
-            chipsBox.appendChild(chip);
-        });
-    }
-
-    function hideResults() {
-        resultsBox.hidden = true;
-        resultsBox.replaceChildren();
-        searchInput.setAttribute('aria-expanded', 'false');
-    }
-
-    function runSearch() {
-        const q = searchInput.value.trim().toLowerCase();
-        const matches = all
-            .filter(function (x) { return !selected.has(x.value) && x.label.toLowerCase().indexOf(q) !== -1; })
-            .slice(0, 15);
-        resultsBox.replaceChildren();
-        if (!matches.length) {
-            const empty = document.createElement('div');
-            empty.className = 'list-group-item text-muted small';
-            empty.textContent = q ? 'لا توجد نتائج مطابقة.' : 'لا يوجد مدربون متاحون.';
-            resultsBox.append(empty);
-        } else {
-            matches.forEach(function (instr) {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center';
-                btn.setAttribute('role', 'option');
-                const txt = document.createElement('span');
-                txt.textContent = instr.label;
-                const icon = document.createElement('i');
-                icon.className = 'bi bi-plus-circle text-success';
-                btn.append(txt, icon);
-                btn.addEventListener('mousedown', function (e) {
-                    e.preventDefault();
-                    if (!selected.has(instr.value)) {
-                        selected.add(instr.value);
-                        syncHidden();
-                        renderChips();
-                    }
-                    hideResults();
-                });
-                resultsBox.append(btn);
-            });
-        }
-        resultsBox.hidden = false;
-        searchInput.setAttribute('aria-expanded', 'true');
-    }
-
-    searchInput.addEventListener('input', runSearch);
-    searchInput.addEventListener('focus', function () {
-        if (resultsBox.hidden) runSearch();
-    });
-    searchInput.addEventListener('blur', function () { setTimeout(hideResults, 180); });
-
-    syncHidden();
-    renderChips();
-})();
-</script>
 <script src="~/js/course-partners.js" asp-append-version="true"></script>
 }

@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ECert.Services;
 
 /// <summary>
-/// Keeps the ordered <see cref="CourseInstructor"/> rows in step with the ids submitted on a course
-/// form. Shared by the course command and import flows so both write the same ordering.
+/// Keeps the ordered <see cref="CourseInstructor"/> rows in step with the ids submitted on a batch
+/// form. Shared by the batch command, API and import flows so they all write the same ordering.
 /// </summary>
 internal static class CourseInstructorSync
 {
@@ -18,13 +18,13 @@ internal static class CourseInstructorSync
 
     public static async Task SyncAsync(
         ECertDbContext db,
-        int courseId,
+        int batchId,
         IReadOnlyList<int> instructorIds,
         CancellationToken ct = default)
     {
         var normalizedIds = NormalizeIds(instructorIds);
         var existingRows = await db.CourseInstructors
-            .Where(ci => ci.CourseId == courseId)
+            .Where(ci => ci.BatchId == batchId)
             .ToListAsync(ct);
         var incoming = normalizedIds.ToHashSet();
 
@@ -40,7 +40,7 @@ internal static class CourseInstructorSync
             {
                 db.CourseInstructors.Add(new CourseInstructor
                 {
-                    CourseId = courseId,
+                    BatchId = batchId,
                     InstructorId = instructorId,
                     SortOrder = index
                 });

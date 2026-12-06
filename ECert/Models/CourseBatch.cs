@@ -51,10 +51,26 @@ public class CourseBatch
     [Range(0, 100000)]
     public int Capacity { get; set; }
 
-    /// <summary>Overrides the course price for this intake; null keeps the course price.</summary>
-    [Display(Name = "سعر خاص بالدفعة")]
-    [Range(0, 999999999)]
-    public decimal? PriceOverride { get; set; }
+    /// <summary>Base price for this intake. Pricing belongs to the delivery, not the catalogue entry.</summary>
+    [Display(Name = "السعر")]
+    [Range(0, 999999999, ErrorMessage = "السعر يجب أن يكون موجباً")]
+    public decimal Price { get; set; }
+
+    [Display(Name = "نوع الخصم")]
+    [StringLength(20)]
+    public string? DiscountType { get; set; }
+
+    [Display(Name = "قيمة الخصم")]
+    [Range(0, 999999999, ErrorMessage = "قيمة الخصم يجب أن تكون موجبة")]
+    public decimal DiscountValue { get; set; }
+
+    /// <summary>Compatibility alias for older callers; the value is stored in <see cref="Price"/>.</summary>
+    [NotMapped]
+    public decimal? PriceOverride
+    {
+        get => Price == 0 ? null : Price;
+        set => Price = value ?? 0m;
+    }
 
     [StringLength(20)]
     [Display(Name = "حالة الدفعة")]
@@ -80,10 +96,71 @@ public class CourseBatch
 
     public ICollection<Registration> Enrollments { get; set; } = new List<Registration>();
     public ICollection<Application> Applications { get; set; } = new List<Application>();
+    public ICollection<CourseInstructor> CourseInstructors { get; set; } = new List<CourseInstructor>();
+    public ICollection<CourseFee> Fees { get; set; } = new List<CourseFee>();
 
-    /// <summary>Effective price shown to applicants: the batch override, else the course price.</summary>
     [NotMapped]
-    public decimal EffectivePrice => PriceOverride ?? Course?.FinalPrice ?? 0m;
+    public decimal FinalPrice => DiscountType switch
+    {
+        "Percentage" => Price - (Price * DiscountValue / 100),
+        "Fixed" => Math.Max(0, Price - DiscountValue),
+        _ => Price
+    };
+
+    [NotMapped]
+    public decimal EffectivePrice => FinalPrice;
+
+    /// <summary>True when the base price is zero, regardless of the optional certificate fee.</summary>
+    [NotMapped]
+    public bool IsFree => FinalPrice <= 0;
+
+    [NotMapped]
+    public List<int> SelectedInstructorIds { get; set; } = new();
+
+    [NotMapped]
+    [Range(0, 999999999, ErrorMessage = "مبلغ رسوم الشهادة يجب أن يكون موجباً.")]
+    public decimal CertificateFeeAmount { get; set; }
+
+    [NotMapped]
+    [StringLength(150, ErrorMessage = "اسم الرسم يتجاوز 150 حرفاً.")]
+    public string? CertificateFeeName { get; set; }
+
+    [NotMapped]
+    [StringLength(500, ErrorMessage = "وصف رسوم الشهادة يتجاوز 500 حرف.")]
+    public string? CertificateFeeDescription { get; set; }
+
+    [NotMapped]
+    public CourseFee? CertificateFee => Fees
+        .Where(f => f.IsActive && CourseFeeTypes.IsCertificate(f.FeeType))
+        .OrderBy(f => f.CourseFeeId)
+        .FirstOrDefault();
+
+    [NotMapped]
+    public bool HasCertificateFee => CertificateFee != null;
+
+    [NotMapped]
+    public IReadOnlyList<Instructor> AssignedInstructors
+    {
+        get
+        {
+            var assigned = CourseInstructors
+                .Where(ci => ci.Instructor != null)
+                .OrderBy(ci => ci.SortOrder)
+                .ThenBy(ci => ci.CourseInstructorId)
+                .Select(ci => ci.Instructor!)
+                .GroupBy(i => i.InstructorId)
+                .Select(g => g.First())
+                .ToList();
+
+            return assigned;
+        }
+    }
+
+    [NotMapped]
+    public Instructor? PrimaryInstructor => AssignedInstructors.FirstOrDefault();
+
+    [NotMapped]
+    public string InstructorNamesDisplay => string.Join("، ", AssignedInstructors.Select(i => i.FullName));
 
     [NotMapped]
     public int OccupiedSeats { get; set; }

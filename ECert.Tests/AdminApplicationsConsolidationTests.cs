@@ -204,9 +204,10 @@ public class AdminApplicationsConsolidationTests
         var courseId = await _fixture.Factory.CreateCourseAsync(UniqueName("دورة إعفاء"));
         await _fixture.Factory.WithDbAsync(async db =>
         {
+            var batch = await TestAppFactory.EnsureBatchAsync(db, courseId);
             db.CourseFees.Add(new CourseFee
             {
-                CourseId = courseId,
+                BatchId = batch.BatchId,
                 Name = "رسوم الشهادة",
                 FeeType = CourseFeeTypes.Certificate,
                 Amount = 100m,

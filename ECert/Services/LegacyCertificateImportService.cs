@@ -207,11 +207,18 @@ public sealed class LegacyCertificateImportService
 
         // Resolve every course group once: link to the chosen existing course, or create a new one.
         var courseIdsByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var batchIdsByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in preview.Courses)
         {
             if (group.Action == LegacyCourseAction.Link && group.LinkedCourseId is int linkedId)
             {
                 courseIdsByKey[group.Key] = linkedId;
+                var linkedBatch = await _db.CourseBatches
+                    .Where(b => b.CourseId == linkedId)
+                    .OrderBy(b => b.BatchId)
+                    .FirstOrDefaultAsync();
+                if (linkedBatch != null)
+                    batchIdsByKey[group.Key] = linkedBatch.BatchId;
                 result.CoursesLinked++;
                 continue;
             }
@@ -222,19 +229,35 @@ public sealed class LegacyCertificateImportService
                 CourseNameArabic = group.NameArabic,
                 CourseNameEnglish = string.IsNullOrWhiteSpace(group.NameEnglish) ? group.NameArabic : group.NameEnglish,
                 CategoryId = group.CategoryId!.Value,
-                InstructorId = group.InstructorIds[0],
                 Status = "Completed",
-                Price = 0,
                 CreatedAt = now
             };
             _db.Courses.Add(course);
             await _db.SaveChangesAsync();
 
+            var batch = new CourseBatch
+            {
+                CourseId = course.CourseId,
+                BatchCode = $"B-{DateTime.Now.Year}-001",
+                Name = "دفعة الاستيراد",
+                Price = 0,
+                Status = BatchStatuses.Completed,
+                DeliveryMode = DeliveryModes.InPerson,
+                CompletedAt = now,
+                CompletedBy = actor,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                CreatedAt = now
+            };
+            _db.CourseBatches.Add(batch);
+            await _db.SaveChangesAsync();
+            batchIdsByKey[group.Key] = batch.BatchId;
+
             for (var index = 0; index < group.InstructorIds.Count; index++)
             {
                 _db.CourseInstructors.Add(new CourseInstructor
                 {
-                    CourseId = course.CourseId,
+                    BatchId = batch.BatchId,
                     InstructorId = group.InstructorIds[index],
                     SortOrder = index
                 });
@@ -263,6 +286,7 @@ public sealed class LegacyCertificateImportService
                 FullNameEnglish = string.IsNullOrWhiteSpace(row.FullNameEnglish) ? row.FullNameArabic : row.FullNameEnglish,
                 Phone = SymbolicPhone,
                 CourseId = courseId,
+                BatchId = batchIdsByKey.GetValueOrDefault(row.CourseKey),
                 Status = "Accepted",
                 RegistrationDate = issueDate,
                 AcceptedDate = issueDate,

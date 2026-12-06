@@ -426,8 +426,6 @@ public class MobileApiTests
                 CourseNameArabic = $"دورة موبايل {suffix}",
                 CourseNameEnglish = $"Mobile Course {suffix}",
                 CategoryId = categoryId,
-                InstructorId = instructorId,
-                Price = 500m,
                 Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
@@ -438,6 +436,7 @@ public class MobileApiTests
             {
                 CourseId = course.CourseId,
                 BatchCode = $"MB-{suffix}",
+                Price = 500m,
                 Name = "دفعة الموبايل",
                 StartDate = DateTime.Today.AddDays(10),
                 EndDate = DateTime.Today.AddDays(40),

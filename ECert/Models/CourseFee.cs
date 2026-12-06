@@ -12,8 +12,8 @@ public static class CourseFeeTypes
 }
 
 /// <summary>
-/// An optional certificate fee attached to a course, independent of its base price. At most one
-/// active certificate fee may exist per course, and selecting it is what unlocks certificate
+/// An optional certificate fee attached to a batch, independent of its base price. At most one
+/// active certificate fee may exist per batch, and selecting it is what unlocks certificate
 /// issuance once the invoice is settled.
 /// </summary>
 public class CourseFee
@@ -22,8 +22,8 @@ public class CourseFee
     public int CourseFeeId { get; set; }
 
     [Required]
-    public int CourseId { get; set; }
-    public Course? Course { get; set; }
+    public int BatchId { get; set; }
+    public CourseBatch? Batch { get; set; }
 
     [Required]
     [StringLength(150)]

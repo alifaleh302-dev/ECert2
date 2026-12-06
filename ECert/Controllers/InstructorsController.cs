@@ -64,7 +64,7 @@ public class InstructorsController : Controller
     public async Task<IActionResult> Index(string? search)
     {
         if (!User.HasAnyPermission(AdminPermissions.ManageInstructors, AdminPermissions.ViewInstructors)) return Forbid();
-        var query = _db.Instructors.Include(i => i.CourseInstructors).AsQueryable();
+        var query = _db.Instructors.Include(i => i.CourseInstructors).ThenInclude(ci => ci.Batch).AsQueryable();
         if (!string.IsNullOrEmpty(search))
             query = query.Where(i => i.FullName.Contains(search) || i.Specialization!.Contains(search));
         ViewBag.Search = search;

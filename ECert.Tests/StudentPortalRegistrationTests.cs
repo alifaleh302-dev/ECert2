@@ -487,8 +487,6 @@ public class StudentPortalRegistrationTests
                 CourseNameArabic = $"{name} {suffix}",
                 CourseNameEnglish = $"Portal Registration {suffix}",
                 CategoryId = resolvedCategoryId,
-                InstructorId = instructorId,
-                Price = price,
                 RequiresAcademicDetails = requiresAcademic,
                 Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
@@ -504,17 +502,19 @@ public class StudentPortalRegistrationTests
                 StartDate = DateTime.Today.AddDays(10),
                 EndDate = DateTime.Today.AddDays(40),
                 Capacity = 20,
+                Price = price,
                 Status = BatchStatuses.Open,
                 DeliveryMode = DeliveryModes.InPerson,
                 CreatedAt = DateTime.Now
             };
             db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
 
             if (certificateFee)
             {
                 db.CourseFees.Add(new CourseFee
                 {
-                    CourseId = course.CourseId,
+                    BatchId = batch.BatchId,
                     Name = "رسوم الشهادة",
                     FeeType = CourseFeeTypes.Certificate,
                     Amount = 100m,

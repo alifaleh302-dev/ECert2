@@ -46,7 +46,9 @@ public class HomeController : Controller
 
         // Latest courses
         ViewBag.LatestCourses = await _db.Courses
-            .Include(c => c.Instructor).Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor).Include(c => c.Category).Include(c => c.Batches)
+            .Include(c => c.Category)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .OrderByDescending(c => c.CreatedAt).Take(6).ToListAsync();
 

@@ -43,10 +43,9 @@ public class PublicCoursesController : Controller
         ViewBag.Search = search;
 
         var query = _db.Courses
-            .Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
             .Include(c => c.Category)
-            .Include(c => c.Batches)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted);
 
         if (categoryId.HasValue)
@@ -65,7 +64,10 @@ public class PublicCoursesController : Controller
     public async Task<IActionResult> Details(int id)
     {
         ViewData["CanonicalBaseUrl"] = ResolveBaseUrl();
-        var course = await _db.Courses.Include(c => c.Instructor).Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor).Include(c => c.Category).Include(c => c.Fees)
+        var course = await _db.Courses
+            .Include(c => c.Category)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .Include(c => c.Batches)
             .FirstOrDefaultAsync(c => c.CourseId == id);
         if (course == null || !course.IsPubliclyVisible) return NotFound();

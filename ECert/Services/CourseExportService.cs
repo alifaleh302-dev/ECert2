@@ -20,8 +20,7 @@ public class CourseExportService
         var query = _db.Courses
             .AsNoTracking()
             .Include(c => c.Category)
-            .Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
             .Where(c => !c.IsDeleted);
         if (user is not null)
             query = query.InScope(user);
@@ -39,9 +38,9 @@ public class CourseExportService
                 course.CourseNameEnglish ?? course.CourseName,
                 course.Category?.CategoryName,
                 course.InstructorNamesDisplay,
-                course.Price,
-                course.DiscountType,
-                course.DiscountValue,
+                course.NextBatch?.Price ?? 0m,
+                course.NextBatch?.DiscountType,
+                course.NextBatch?.DiscountValue ?? 0m,
                 ExcelLabels.CourseStatus(course.Status),
                 ExcelLabels.Boolean(course.IsFeatured),
                 ExcelLabels.Boolean(course.RequiresAcademicDetails),

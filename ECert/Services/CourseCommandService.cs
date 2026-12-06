@@ -80,9 +80,6 @@ public class CourseCommandService
         course.CourseNameEnglish = course.CourseNameEnglish?.Trim() ?? string.Empty;
         course.CourseNameArabic = course.CourseNameArabic?.Trim() ?? string.Empty;
         course.CourseName = course.CourseNameArabic;
-        course.SelectedInstructorIds = CourseInstructorSync.NormalizeIds(course.SelectedInstructorIds);
-        if (course.SelectedInstructorIds.Count > 0)
-            course.InstructorId = course.SelectedInstructorIds[0];
     }
 
     public async Task<IReadOnlyList<CourseValidationIssue>> ValidateInstructorsAsync(
@@ -126,13 +123,6 @@ public class CourseCommandService
         if (!partnersOk)
             return CourseCommandResult.Invalid(course, string.Empty, partnerError ?? "تعذر حفظ الجهات الداعمة.");
 
-        var (feesOk, feeError) = await SyncCertificateFeeAsync(
-            course, course.CertificateFeeAmount, course.CertificateFeeName,
-            course.CertificateFeeDescription, ct);
-        if (!feesOk)
-            return CourseCommandResult.Invalid(course, string.Empty, feeError ?? "تعذر حفظ رسوم الشهادة.");
-
-        await CourseInstructorSync.SyncAsync(_db, course.CourseId, course.SelectedInstructorIds, ct);
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(userName, "Create", "Course", course.CourseId, null,
             $"{course.CourseNameEnglish} / {course.CourseNameArabic}");
@@ -178,11 +168,7 @@ public class CourseCommandService
         existing.Objectives = course.Objectives;
         existing.Content = course.Content;
         existing.CategoryId = course.CategoryId;
-        existing.InstructorId = course.InstructorId;
         existing.CertificateDesignId = course.CertificateDesignId;
-        existing.Price = course.Price;
-        existing.DiscountType = course.DiscountType;
-        existing.DiscountValue = course.DiscountValue;
         existing.Status = course.Status;
         existing.IsFeatured = course.IsFeatured;
         existing.RequiresAcademicDetails = course.RequiresAcademicDetails;
@@ -207,16 +193,6 @@ public class CourseCommandService
                 partnerError ?? "تعذر حفظ الجهات الداعمة.");
         }
 
-        var (feesOk, feeError) = await SyncCertificateFeeAsync(
-            existing, course.CertificateFeeAmount, course.CertificateFeeName,
-            course.CertificateFeeDescription, ct);
-        if (!feesOk)
-        {
-            CopyFormOnlyFields(existing, course);
-            return CourseCommandResult.Invalid(existing, string.Empty, feeError ?? "تعذر حفظ رسوم الشهادة.");
-        }
-
-        await CourseInstructorSync.SyncAsync(_db, existing.CourseId, course.SelectedInstructorIds, ct);
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(userName, "Update", "Course", course.CourseId, null,
             $"{course.CourseNameEnglish} / {course.CourseNameArabic}");
@@ -388,54 +364,8 @@ public class CourseCommandService
         return (true, null);
     }
 
-    private async Task<(bool Ok, string? Error)> SyncCertificateFeeAsync(
-        Course course, decimal amount, string? name, string? description, CancellationToken ct)
-    {
-        var existing = await _db.CourseFees.Where(f => f.CourseId == course.CourseId).ToListAsync(ct);
-        var certificate = existing.FirstOrDefault(f => CourseFeeTypes.IsCertificate(f.FeeType));
-
-        foreach (var other in existing.Where(f => f != certificate).ToList())
-            _db.CourseFees.Remove(other);
-
-        if (amount < 0)
-            return (false, "مبلغ رسوم الشهادة لا يمكن أن يكون سالباً.");
-
-        amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
-        var displayName = string.IsNullOrWhiteSpace(name) ? "رسوم الشهادة" : name.Trim();
-        if (displayName.Length > 150)
-            return (false, "اسم الرسم يتجاوز 150 حرفاً.");
-        var note = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
-        if (note is { Length: > 500 })
-            return (false, "وصف رسوم الشهادة يتجاوز 500 حرف.");
-
-        if (amount == 0)
-        {
-            if (certificate != null)
-                _db.CourseFees.Remove(certificate);
-            return (true, null);
-        }
-
-        if (certificate == null)
-        {
-            certificate = new CourseFee { CourseId = course.CourseId };
-            _db.CourseFees.Add(certificate);
-        }
-
-        certificate.Name = displayName;
-        certificate.FeeType = CourseFeeTypes.Certificate;
-        certificate.Description = note;
-        certificate.Amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
-        certificate.IsOptional = true;
-        certificate.IsActive = true;
-        certificate.SortOrder = 0;
-        return (true, null);
-    }
-
     private static void CopyFormOnlyFields(Course existing, Course form)
     {
-        existing.CertificateFeeAmount = form.CertificateFeeAmount;
-        existing.CertificateFeeName = form.CertificateFeeName;
-        existing.CertificateFeeDescription = form.CertificateFeeDescription;
         existing.PartnerRows = form.PartnerRows;
     }
 

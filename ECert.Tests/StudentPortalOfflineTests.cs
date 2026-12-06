@@ -418,8 +418,6 @@ public class StudentPortalOfflineTests
                 CourseNameArabic = $"الحوسبة السحابية {suffix}",
                 CourseNameEnglish = $"Cloud Computing {suffix}",
                 CategoryId = categoryId,
-                InstructorId = instructorId,
-                Price = 900m,
                 Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
@@ -428,6 +426,7 @@ public class StudentPortalOfflineTests
 
             db.CourseBatches.Add(new CourseBatch
             {
+                Price = 900m,
                 CourseId = course.CourseId,
                 BatchCode = $"C-{suffix}",
                 StartDate = DateTime.Today.AddDays(30),
@@ -499,8 +498,6 @@ public class StudentPortalOfflineTests
                 CourseNameArabic = $"أساسيات الشبكات {suffix}",
                 CourseNameEnglish = $"Networking Basics {suffix}",
                 CategoryId = category.CategoryId,
-                InstructorId = instructorId,
-                Price = 500m,
                 Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };
@@ -510,8 +507,6 @@ public class StudentPortalOfflineTests
                 CourseNameArabic = $"أمن المعلومات {suffix}",
                 CourseNameEnglish = $"Information Security {suffix}",
                 CategoryId = category.CategoryId,
-                InstructorId = instructorId,
-                Price = 700m,
                 Status = CourseStatuses.Published,
                 CreatedAt = DateTime.Now
             };

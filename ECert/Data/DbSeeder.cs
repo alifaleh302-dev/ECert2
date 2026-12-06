@@ -117,9 +117,9 @@ public static class DbSeeder
         // Seed Courses
         var courses = new List<Course>
         {
-            new() { CourseName = "التمريض المنزلي", CourseNameArabic = "التمريض المنزلي", CourseNameEnglish = "Home Nursing", ShortDescription = "دورة شاملة في أساسيات التمريض والرعاية المنزلية", FullDescription = "دورة تدريبية شاملة تغطي جميع أساسيات التمريض المنزلي包括 رعاية المرضى وكبار السن", Objectives = "إتقان أساسيات التمريض المنزلي\nالتعامل مع الحالات الطارئة\nرعاية كبار السن", CategoryId = categories[0].CategoryId, InstructorId = instructors[0].InstructorId, Price = 500, Status = CourseStatuses.Published, IsFeatured = true },
-            new() { CourseName = "تطوير تطبيقات الويب", CourseNameArabic = "تطوير تطبيقات الويب", CourseNameEnglish = "Web Application Development", ShortDescription = "تعلم بناء تطبيقات ويب حديثة", FullDescription = "دورة متكاملة في تطوير تطبيقات الويب باستخدام أحدث التقنيات", Objectives = "بناء تطبيقات ويب كاملة\nفهم قواعد البيانات\nالنشر على الإنترنت", CategoryId = categories[1].CategoryId, InstructorId = instructors[1].InstructorId, Price = 800, Status = CourseStatuses.Published, IsFeatured = true },
-            new() { CourseName = "القيادة الإدارية الفعالة", CourseNameArabic = "القيادة الإدارية الفعالة", CourseNameEnglish = "Effective Administrative Leadership", ShortDescription = "برنامج تطوير المهارات القيادية", FullDescription = "برنامج مكثف لتطوير المهارات القيادية والإدارية", Objectives = "تطوير مهارات القيادة\nإدارة الفرق\nاتخاذ القرارات", CategoryId = categories[2].CategoryId, InstructorId = instructors[2].InstructorId, Price = 1200, Status = CourseStatuses.Published, IsFeatured = false }
+            new() { CourseName = "التمريض المنزلي", CourseNameArabic = "التمريض المنزلي", CourseNameEnglish = "Home Nursing", ShortDescription = "دورة شاملة في أساسيات التمريض والرعاية المنزلية", FullDescription = "دورة تدريبية شاملة تغطي جميع أساسيات التمريض المنزلي包括 رعاية المرضى وكبار السن", Objectives = "إتقان أساسيات التمريض المنزلي\nالتعامل مع الحالات الطارئة\nرعاية كبار السن", CategoryId = categories[0].CategoryId, Status = CourseStatuses.Published, IsFeatured = true },
+            new() { CourseName = "تطوير تطبيقات الويب", CourseNameArabic = "تطوير تطبيقات الويب", CourseNameEnglish = "Web Application Development", ShortDescription = "تعلم بناء تطبيقات ويب حديثة", FullDescription = "دورة متكاملة في تطوير تطبيقات الويب باستخدام أحدث التقنيات", Objectives = "بناء تطبيقات ويب كاملة\nفهم قواعد البيانات\nالنشر على الإنترنت", CategoryId = categories[1].CategoryId, Status = CourseStatuses.Published, IsFeatured = true },
+            new() { CourseName = "القيادة الإدارية الفعالة", CourseNameArabic = "القيادة الإدارية الفعالة", CourseNameEnglish = "Effective Administrative Leadership", ShortDescription = "برنامج تطوير المهارات القيادية", FullDescription = "برنامج مكثف لتطوير المهارات القيادية والإدارية", Objectives = "تطوير مهارات القيادة\nإدارة الفرق\nاتخاذ القرارات", CategoryId = categories[2].CategoryId, Status = CourseStatuses.Published, IsFeatured = false }
         };
         db.Courses.AddRange(courses);
         db.SaveChanges();
@@ -135,6 +135,7 @@ public static class DbSeeder
                 Location = "الرياض - حي النخيل",
                 DeliveryMode = DeliveryModes.InPerson,
                 Capacity = 20,
+                Price = 500,
                 Status = BatchStatuses.Open,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
@@ -150,6 +151,7 @@ public static class DbSeeder
                 Location = "أونلاين",
                 DeliveryMode = DeliveryModes.Online,
                 Capacity = 30,
+                Price = 800,
                 Status = BatchStatuses.Open,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
@@ -165,11 +167,24 @@ public static class DbSeeder
                 Location = "جدة - حي الروضة",
                 DeliveryMode = DeliveryModes.InPerson,
                 Capacity = 15,
+                Price = 1200,
                 Status = BatchStatuses.Published,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
                 CreatedAt = DateTime.Now
             });
+        db.SaveChanges();
+
+        var seededBatches = db.CourseBatches.OrderBy(b => b.BatchId).ToList();
+        for (var i = 0; i < seededBatches.Count && i < instructors.Count; i++)
+        {
+            db.CourseInstructors.Add(new CourseInstructor
+            {
+                BatchId = seededBatches[i].BatchId,
+                InstructorId = instructors[i].InstructorId,
+                SortOrder = 0
+            });
+        }
         db.SaveChanges();
 
         // Seed Posts

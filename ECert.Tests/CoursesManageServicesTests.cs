@@ -52,9 +52,7 @@ public class CoursesManageServicesTests
         var model = await query.GetEditAsync(courseId);
 
         Assert.NotNull(model);
-        Assert.Contains(instructorId, model!.Course.SelectedInstructorIds);
-        Assert.Equal("جهة خدمة", Assert.Single(model.Course.PartnerRows).Name);
-        Assert.Equal(150m, model.Course.CertificateFeeAmount);
+        Assert.Equal("جهة خدمة", Assert.Single(model!.Course.PartnerRows).Name);
         Assert.NotEmpty(model.Options.Categories);
         Assert.NotEmpty(model.Options.Instructors);
     }
@@ -74,9 +72,6 @@ public class CoursesManageServicesTests
             CourseNameArabic = name,
             CourseNameEnglish = "Service Created Course",
             CategoryId = categoryId,
-            InstructorId = instructorId,
-            SelectedInstructorIds = new List<int> { instructorId },
-            Price = 900m,
             Status = CourseStatuses.Draft
         };
 
@@ -90,13 +85,13 @@ public class CoursesManageServicesTests
         var stored = await Factory.WithDbAsync(async db => new
         {
             Course = await db.Courses.AsNoTracking().SingleAsync(c => c.CourseId == course.CourseId),
-            InstructorCount = await db.CourseInstructors.CountAsync(ci => ci.CourseId == course.CourseId),
+            InstructorCount = await db.CourseInstructors.CountAsync(ci => ci.Batch!.CourseId == course.CourseId),
             AuditCount = await db.AuditLogs.CountAsync(a =>
                 a.EntityType == "Course" && a.EntityId == course.CourseId && a.Action == "Create")
         });
 
         Assert.Equal(name, stored.Course.CourseNameArabic);
-        Assert.Equal(1, stored.InstructorCount);
+        Assert.Equal(0, stored.InstructorCount);
         Assert.Equal(1, stored.AuditCount);
     }
 
@@ -124,9 +119,6 @@ public class CoursesManageServicesTests
             CourseNameArabic = "دورة حالة خدمة",
             CourseNameEnglish = "Service Status Course",
             CategoryId = categoryId,
-            InstructorId = instructorId,
-            SelectedInstructorIds = new List<int> { instructorId },
-            Price = 500m,
             Status = "Archived"
         };
 
@@ -172,7 +164,7 @@ public class CoursesManageServicesTests
 
         var courseId = await Factory.CourseIdByNameAsync(name);
         var instructorCount = await Factory.WithDbAsync(db =>
-            db.CourseInstructors.CountAsync(ci => ci.CourseId == courseId));
+            db.CourseInstructors.CountAsync(ci => ci.Batch!.CourseId == courseId));
         Assert.Equal(1, instructorCount);
     }
 
@@ -243,20 +235,12 @@ public class CoursesManageServicesTests
                 CourseNameArabic = name,
                 CourseNameEnglish = name,
                 CategoryId = categoryId,
-                InstructorId = instructorId,
-                Price = 500m,
                 Status = CourseStatuses.Draft,
                 CreatedAt = DateTime.Now
             };
             db.Courses.Add(course);
             await db.SaveChangesAsync();
-
-            db.CourseInstructors.Add(new CourseInstructor
-            {
-                CourseId = course.CourseId,
-                InstructorId = instructorId,
-                SortOrder = 0
-            });
+            var batch = await TestAppFactory.EnsureBatchAsync(db, course.CourseId, 500m, instructorId);
             db.CoursePartners.Add(new CoursePartner
             {
                 CourseId = course.CourseId,
@@ -265,7 +249,7 @@ public class CoursesManageServicesTests
             });
             db.CourseFees.Add(new CourseFee
             {
-                CourseId = course.CourseId,
+                BatchId = batch.BatchId,
                 Name = "رسوم الشهادة",
                 FeeType = CourseFeeTypes.Certificate,
                 Amount = 150m,

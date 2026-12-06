@@ -194,19 +194,20 @@ public class CourseFeeTests
             CourseNameArabic = $"دورة رسوم {suffix}",
             CourseNameEnglish = $"Fees course {suffix}",
             CategoryId = await db.Categories.Select(c => c.CategoryId).FirstAsync(),
-            InstructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync(),
-            Price = price,
             Status = "Published",
             CreatedAt = DateTime.Now
         };
         db.Courses.Add(course);
         await db.SaveChangesAsync();
+        var instructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync();
+        var batch = await TestAppFactory.EnsureBatchAsync(
+            db, course.CourseId, price, instructorId, BatchStatuses.Completed);
 
         if (certificateFee > 0)
         {
             db.CourseFees.Add(new CourseFee
             {
-                CourseId = course.CourseId,
+                BatchId = batch.BatchId,
                 Name = "رسوم الشهادة",
                 FeeType = CourseFeeTypes.Certificate,
                 Amount = certificateFee,
@@ -232,6 +233,8 @@ public class CourseFeeTests
             Gender = "Male",
             Phone = $"+9677{Random.Shared.Next(10000000, 99999999)}",
             CourseId = courseId,
+            BatchId = await db.CourseBatches.Where(b => b.CourseId == courseId)
+                .Select(b => (int?)b.BatchId).FirstAsync(),
             Status = "Accepted",
             AcceptedDate = DateTime.Now,
             RegistrationDate = DateTime.Now
@@ -240,7 +243,7 @@ public class CourseFeeTests
         if (wantsCertificate)
         {
             var fee = await db.CourseFees.FirstAsync(f =>
-                f.CourseId == courseId && f.FeeType == CourseFeeTypes.Certificate);
+                f.Batch!.CourseId == courseId && f.FeeType == CourseFeeTypes.Certificate);
             registration.Fees.Add(new RegistrationFee
             {
                 CourseFeeId = fee.CourseFeeId,

@@ -100,11 +100,11 @@ public class LinkPreviewTests
                 CourseNameArabic = "دورة المشاركة",
                 CourseName = "دورة المشاركة",
                 CategoryId = categoryId,
-                InstructorId = instructor.InstructorId,
                 Status = "Published"
             };
             db.Courses.Add(course);
             await db.SaveChangesAsync();
+            await TestAppFactory.EnsureBatchAsync(db, course.CourseId, 0m, instructor.InstructorId);
 
             var registration = new Registration
             {

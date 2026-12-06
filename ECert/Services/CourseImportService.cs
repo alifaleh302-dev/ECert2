@@ -118,10 +118,6 @@ public class CourseImportService
                     CourseNameEnglish = row.CourseNameEnglish ?? row.CourseName,
                     CourseNameArabic = row.CourseNameArabic ?? row.CourseName,
                     CategoryId = row.CategoryId!.Value,
-                    InstructorId = row.InstructorIds.First(),
-                    Price = row.Price,
-                    DiscountType = row.DiscountType,
-                    DiscountValue = row.DiscountValue,
                     Status = row.Status,
                     IsFeatured = row.IsFeatured,
                     RequiresAcademicDetails = row.RequiresAcademicDetails,
@@ -137,7 +133,27 @@ public class CourseImportService
 
             await _db.SaveChangesAsync(ct);
             foreach (var item in createdCourses)
-                await CourseInstructorSync.SyncAsync(_db, item.course.CourseId, item.row.InstructorIds, ct);
+            {
+                var batch = new CourseBatch
+                {
+                    CourseId = item.course.CourseId,
+                    BatchCode = $"B-{DateTime.Now.Year}-001",
+                    Name = "الدفعة الأولى",
+                    Price = item.row.Price,
+                    DiscountType = item.row.DiscountType,
+                    DiscountValue = item.row.DiscountValue,
+                    Status = item.row.Status == CourseStatuses.Published
+                        ? BatchStatuses.Published
+                        : BatchStatuses.Draft,
+                    DeliveryMode = DeliveryModes.InPerson,
+                    SeatHoldHours = 72,
+                    PaymentPolicy = PaymentPolicies.AnyPayment,
+                    CreatedAt = DateTime.Now
+                };
+                _db.CourseBatches.Add(batch);
+                await _db.SaveChangesAsync(ct);
+                await CourseInstructorSync.SyncAsync(_db, batch.BatchId, item.row.InstructorIds, ct);
+            }
             await transaction.CommitAsync(ct);
             await _audit.LogAsync(userName, "BulkCreate", "Course", null, null,
                 $"Imported {preview.ValidRows} courses");

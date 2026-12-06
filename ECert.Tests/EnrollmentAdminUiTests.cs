@@ -33,9 +33,11 @@ public class EnrollmentAdminUiTests
         var client = await SignInAdminAsync();
         var token = await client.FetchTokenAsync("/BatchesManage/Create");
 
+        var (instructorId, _) = await _fixture.Factory.FirstInstructorAsync();
         var response = await client.PostFormWithTokenAsync(token, "/BatchesManage/Create", new[]
         {
             new KeyValuePair<string, string>("CourseId", courseId.ToString()),
+            new KeyValuePair<string, string>("SelectedInstructorIds", instructorId.ToString()),
             new KeyValuePair<string, string>("BatchCode", $"B-{Guid.NewGuid():N}"[..8]),
             new KeyValuePair<string, string>("Name", "دفعة اختبار الواجهة"),
             new KeyValuePair<string, string>("Capacity", "15"),

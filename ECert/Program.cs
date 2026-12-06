@@ -156,6 +156,7 @@ builder.Services.AddScoped<CertificateSchemaMigrationService>();
 builder.Services.AddScoped<AcademicSchemaMigrationService>();
 builder.Services.AddScoped<CourseNameSchemaMigrationService>();
 builder.Services.AddScoped<CourseSchemaMigrationService>();
+builder.Services.AddScoped<BatchPricingSchemaMigrationService>();
 builder.Services.AddScoped<CourseInstructorSchemaMigrationService>();
 builder.Services.AddScoped<CoursePartnerSchemaMigrationService>();
 builder.Services.AddScoped<RegistrationNameSchemaMigrationService>();
@@ -595,6 +596,12 @@ using (var scope = app.Services.CreateScope())
         // registration migrations because it reads their tables to backfill.
         var enrollmentSchemaMigration = scope.ServiceProvider.GetRequiredService<EnrollmentSchemaMigrationService>();
         await enrollmentSchemaMigration.EnsureAsync();
+        // Batches now exist, so move pricing, optional fees and instructors onto them and attach
+        // the batch foreign keys the early table creation could not add yet.
+        var batchPricingMigration = scope.ServiceProvider.GetRequiredService<BatchPricingSchemaMigrationService>();
+        await batchPricingMigration.EnsureAsync();
+        await courseInstructorMigration.EnsureAsync();
+        await courseFeeMigration.EnsureAsync();
         // Shared number counters plus the unique index on Registrations.RequestNumber. Runs after
         // the enrollment migration because the index targets the table it finalises.
         var numberSequenceMigration = scope.ServiceProvider.GetRequiredService<NumberSequenceSchemaMigrationService>();

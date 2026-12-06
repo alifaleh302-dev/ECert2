@@ -363,7 +363,7 @@ public partial class StudentPortalService
             course.ImageUrl,
             course.Category?.CategoryName,
             course.ShortDescription,
-            course.FinalPrice,
+            batch?.FinalPrice ?? 0m,
             batch?.StartDate,
             batch?.BatchCode,
             batch?.DeliveryModeLabel,

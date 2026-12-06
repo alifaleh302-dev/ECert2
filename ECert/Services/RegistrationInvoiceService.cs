@@ -82,12 +82,10 @@ public class RegistrationInvoiceService
     /// </summary>
     private async Task<List<InvoiceItem>> BuildItemsAsync(Registration registration)
     {
-        var batchOverride = registration.Batch?.PriceOverride;
-        if (batchOverride == null && registration.BatchId is int batchId)
-            batchOverride = await _db.CourseBatches
-                .Where(b => b.BatchId == batchId)
-                .Select(b => b.PriceOverride)
-                .FirstOrDefaultAsync();
+        if (registration.Batch == null && registration.BatchId is int batchId)
+            registration.Batch = await _db.CourseBatches
+                .FirstOrDefaultAsync(b => b.BatchId == batchId);
+        var batchPrice = registration.Batch?.FinalPrice ?? 0m;
 
         var items = new List<InvoiceItem>
         {
@@ -95,7 +93,7 @@ public class RegistrationInvoiceService
             {
                 Kind = InvoiceItemKinds.Course,
                 Name = "رسوم الدورة",
-                Amount = batchOverride ?? registration.Course!.FinalPrice,
+                Amount = batchPrice,
                 IsOptional = false,
                 SortOrder = 0
             }
@@ -127,12 +125,13 @@ public class RegistrationInvoiceService
 
     public async Task ApplyExemptionAsync(Registration registration, decimal exemptionAmount, string? reason, string appliedBy)
     {
-        if (registration.Course == null)
-            registration.Course = await _db.Courses.FirstOrDefaultAsync(c => c.CourseId == registration.CourseId);
-        if (registration.Course == null)
-            throw new InvalidOperationException("لا يمكن تطبيق الإعفاء لأن الدورة غير موجودة.");
+        if (registration.Batch == null && registration.BatchId.HasValue)
+            registration.Batch = await _db.CourseBatches
+                .FirstOrDefaultAsync(b => b.BatchId == registration.BatchId.Value);
+        if (registration.Batch == null)
+            throw new InvalidOperationException("لا يمكن تطبيق الإعفاء لأن الدفعة غير موجودة.");
 
-        var effectivePrice = registration.Batch?.PriceOverride ?? registration.Course.FinalPrice;
+        var effectivePrice = registration.Batch.FinalPrice;
         var originalAmount = registration.Invoice?.OriginalAmount > 0
             ? registration.Invoice.OriginalAmount
             : effectivePrice;

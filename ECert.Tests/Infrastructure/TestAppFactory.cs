@@ -339,6 +339,14 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
             db.Students.Add(student);
             await db.SaveChangesAsync();
 
+            var batchId = invoiceTotal > 0 || withCertificate
+                ? await db.CourseBatches
+                    .Where(b => b.CourseId == course.CourseId)
+                    .OrderBy(b => b.BatchId)
+                    .Select(b => (int?)b.BatchId)
+                    .FirstOrDefaultAsync()
+                : null;
+
             var registration = new ECert.Models.Registration
             {
                 RequestNumber = $"REG-TEST-{Guid.NewGuid():N}"[..20],
@@ -350,6 +358,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
                 Email = student.Email,
                 StudentId = student.StudentId,
                 CourseId = course.CourseId,
+                BatchId = batchId,
                 Status = status,
                 RegistrationDate = DateTime.Now
             };
@@ -411,6 +420,54 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         return (invoice.PaidAmount, invoice.Status);
     }
 
+    /// <summary>Creates (or reuses) a batch and applies the pricing/instructor that used to live on the course.</summary>
+    public static async Task<ECert.Models.CourseBatch> EnsureBatchAsync(
+        ECertDbContext db, int courseId, decimal price = 0m, int? instructorId = null,
+        string? status = null)
+    {
+        var batch = await db.CourseBatches
+            .Where(b => b.CourseId == courseId)
+            .OrderBy(b => b.BatchId)
+            .FirstOrDefaultAsync();
+
+        if (batch == null)
+        {
+            batch = new ECert.Models.CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{DateTime.Now.Year}-{Guid.NewGuid():N}"[..20],
+                Name = "الدفعة الأولى",
+                Price = price,
+                Status = status ?? ECert.Models.BatchStatuses.Draft,
+                DeliveryMode = ECert.Models.DeliveryModes.InPerson,
+                SeatHoldHours = 72,
+                PaymentPolicy = ECert.Models.PaymentPolicies.AnyPayment,
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+        }
+        else
+        {
+            batch.Price = price;
+            if (status != null) batch.Status = status;
+        }
+
+        if (instructorId is int id &&
+            !await db.CourseInstructors.AnyAsync(ci => ci.BatchId == batch.BatchId && ci.InstructorId == id))
+        {
+            db.CourseInstructors.Add(new ECert.Models.CourseInstructor
+            {
+                BatchId = batch.BatchId,
+                InstructorId = id,
+                SortOrder = 0
+            });
+        }
+
+        await db.SaveChangesAsync();
+        return batch;
+    }
+
     /// <summary>Creates a distinct course so a test can confine a user to it (or keep them out).</summary>
     public async Task<int> CreateCourseAsync(string name)
     {
@@ -422,8 +479,6 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
             CourseNameArabic = name,
             CourseNameEnglish = name,
             CategoryId = await db.Categories.Select(c => c.CategoryId).FirstAsync(),
-            InstructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync(),
-            Price = 500m,
             Status = "Published",
             CreatedAt = DateTime.Now
         };
@@ -539,8 +594,6 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
             CourseNameArabic = name,
             CourseNameEnglish = name,
             CategoryId = categoryId,
-            InstructorId = await db.Instructors.Select(i => i.InstructorId).FirstAsync(),
-            Price = 500m,
             Status = "Published",
             CreatedAt = DateTime.Now
         };
@@ -799,7 +852,11 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         WithDbAsync(db => db.Courses.AsNoTracking().FirstOrDefaultAsync(c => c.CourseNameArabic == courseName));
 
     public Task<List<int>> CourseInstructorIdsAsync(int courseId) =>
-        WithDbAsync(db => db.CourseInstructors.Where(ci => ci.CourseId == courseId).OrderBy(ci => ci.SortOrder).Select(ci => ci.InstructorId).ToListAsync());
+        WithDbAsync(db => db.CourseInstructors
+            .Where(ci => ci.Batch!.CourseId == courseId)
+            .OrderBy(ci => ci.SortOrder)
+            .Select(ci => ci.InstructorId)
+            .ToListAsync());
 
     public Task<List<(int Id, string Name)>> InstructorsAsync() =>
         WithDbAsync(async db => await db.Instructors.OrderBy(i => i.InstructorId)

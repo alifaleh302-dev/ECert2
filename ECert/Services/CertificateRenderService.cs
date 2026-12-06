@@ -48,7 +48,7 @@ public sealed class CertificateRenderService
             .OrderBy(p => p.SortOrder)
             .ThenBy(p => p.CoursePartnerId)
             .ToList() ?? new List<CoursePartner>();
-        var signatureUrl = await ResolveSignatureUrlAsync(certificate.Registration?.Course);
+        var signatureUrl = await ResolveSignatureUrlAsync(certificate.Registration?.BatchId);
 
         var elements = design.Elements
             .Where(e => e.IsVisible)
@@ -118,33 +118,22 @@ public sealed class CertificateRenderService
     }
 
     /// <summary>
-    /// Returns the signature image of the first active instructor assigned to the course, or null
-    /// when none of them has one. Falls back to the course's primary instructor because legacy
-    /// courses may have no <c>CourseInstructors</c> join row.
+    /// Returns the signature image of the first active instructor assigned to the batch, or null
+    /// when none of them has one.
     /// </summary>
-    private async Task<string?> ResolveSignatureUrlAsync(Course? course)
+    private async Task<string?> ResolveSignatureUrlAsync(int? batchId)
     {
-        if (course == null) return null;
+        if (!batchId.HasValue) return null;
 
-        var signature = await _db.CourseInstructors
+        return await _db.CourseInstructors
             .AsNoTracking()
-            .Where(ci => ci.CourseId == course.CourseId
+            .Where(ci => ci.BatchId == batchId.Value
                 && ci.Instructor != null
                 && ci.Instructor.IsActive
                 && ci.Instructor.SignatureImageUrl != null)
             .OrderBy(ci => ci.SortOrder)
             .ThenBy(ci => ci.CourseInstructorId)
             .Select(ci => ci.Instructor!.SignatureImageUrl)
-            .FirstOrDefaultAsync();
-
-        if (signature != null) return signature;
-
-        if (course.InstructorId == 0) return null;
-
-        return await _db.Instructors
-            .AsNoTracking()
-            .Where(i => i.InstructorId == course.InstructorId && i.IsActive && i.SignatureImageUrl != null)
-            .Select(i => i.SignatureImageUrl)
             .FirstOrDefaultAsync();
     }
 

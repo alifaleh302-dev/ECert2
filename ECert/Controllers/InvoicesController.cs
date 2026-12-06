@@ -94,7 +94,8 @@ public class InvoicesController : Controller
         var invoice = await _db.Invoices
             .Include(i => i.Payments)
             .Include(i => i.Items)
-            .Include(i => i.Registration).ThenInclude(r => r!.Course).ThenInclude(c => c!.Fees)
+            .Include(i => i.Registration).ThenInclude(r => r!.Course)
+            .Include(i => i.Registration).ThenInclude(r => r!.Batch).ThenInclude(b => b!.Fees)
             .Include(i => i.Registration).ThenInclude(r => r!.Fees)
             .FirstOrDefaultAsync(i => i.InvoiceId == id);
         if (invoice == null) return NotFound();
@@ -106,7 +107,7 @@ public class InvoicesController : Controller
                 .FirstOrDefaultAsync(a => a.EnrollmentId == invoice.RegistrationId)
             : null;
 
-        var certificateFee = registration?.Course?.CertificateFee;
+        var certificateFee = registration?.Batch?.CertificateFee;
         var certificateActive = registration != null &&
             (registration.Fees.Any(f => f.IsSelected &&
                     string.Equals(f.FeeType, CourseFeeTypes.Certificate, StringComparison.OrdinalIgnoreCase)) ||
@@ -180,7 +181,7 @@ public class InvoicesController : Controller
         if (!User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations)) return Forbid();
 
         var registration = await _db.Registrations
-            .Include(r => r.Course).ThenInclude(c => c!.Fees)
+            .Include(r => r.Batch).ThenInclude(b => b!.Fees)
             .Include(r => r.Invoice)
             .FirstOrDefaultAsync(r => r.RegistrationId == registrationId);
         if (registration == null) return NotFound();
@@ -200,7 +201,7 @@ public class InvoicesController : Controller
         if (!User.HasAnyPermission(AdminPermissions.ManageFinance, AdminPermissions.ManageRegistrations)) return Forbid();
 
         var registration = await _db.Registrations
-            .Include(r => r.Course).ThenInclude(c => c!.Fees)
+            .Include(r => r.Batch).ThenInclude(b => b!.Fees)
             .Include(r => r.Invoice)
             .FirstOrDefaultAsync(r => r.RegistrationId == registrationId);
         if (registration == null) return NotFound();

@@ -398,19 +398,12 @@ public class CertificatePersonalisationTests
                 CourseNameArabic = "دورة التخصيص",
                 CourseName = "دورة التخصيص",
                 CategoryId = categoryId,
-                InstructorId = instructor.InstructorId,
                 Status = "Published"
             };
             configureCourse?.Invoke(course);
             db.Courses.Add(course);
             await db.SaveChangesAsync();
-
-            db.CourseInstructors.Add(new CourseInstructor
-            {
-                CourseId = course.CourseId,
-                InstructorId = instructor.InstructorId,
-                SortOrder = 0
-            });
+            var batch = await TestAppFactory.EnsureBatchAsync(db, course.CourseId, 0m, instructor.InstructorId);
 
             if (partners != null)
             {
@@ -453,6 +446,7 @@ public class CertificatePersonalisationTests
                 FullNameEnglish = "Personalisation Trainee",
                 Phone = "+967700000001",
                 CourseId = course.CourseId,
+                BatchId = batch.BatchId,
                 Status = "Accepted",
                 RegistrationDate = DateTime.Now
             };

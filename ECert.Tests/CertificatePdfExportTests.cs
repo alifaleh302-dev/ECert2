@@ -206,11 +206,11 @@ public class CertificatePdfExportTests
                 CourseNameArabic = "دورة التصدير",
                 CourseName = "دورة التصدير",
                 CategoryId = categoryId,
-                InstructorId = instructor.InstructorId,
                 Status = "Published"
             };
             db.Courses.Add(course);
             await db.SaveChangesAsync();
+            await TestAppFactory.EnsureBatchAsync(db, course.CourseId, 0m, instructor.InstructorId);
 
             var design = CertificateDesignService.CreateDefault("export");
             design.DesignKey = "export-" + Guid.NewGuid().ToString("N");

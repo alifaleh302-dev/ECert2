@@ -38,21 +38,23 @@ public class RegistrationFeeService
         if (registration.Status is "Rejected" or "Archived")
             return new(false, "لا يمكن تعديل رسوم الشهادة لتسجيل مرفوض أو مؤرشف.");
 
-        if (registration.Course == null)
+        if (registration.Batch == null)
         {
-            registration.Course = await _db.Courses.Include(c => c.Fees)
-                .FirstOrDefaultAsync(c => c.CourseId == registration.CourseId);
+            registration.Batch = await _db.CourseBatches.Include(b => b.Fees)
+                .Where(b => b.CourseId == registration.CourseId)
+                .OrderBy(b => b.BatchId)
+                .FirstOrDefaultAsync();
         }
-        else if (registration.Course.Fees.Count == 0)
+        else if (registration.Batch.Fees.Count == 0)
         {
-            await _db.Entry(registration.Course).Collection(c => c.Fees).LoadAsync();
+            await _db.Entry(registration.Batch).Collection(b => b.Fees).LoadAsync();
         }
-        if (registration.Course == null)
-            return new(false, "الدورة غير موجودة.");
+        if (registration.Batch == null)
+            return new(false, "الدفعة غير موجودة.");
 
-        var courseFee = registration.Course.CertificateFee;
+        var courseFee = registration.Batch.CertificateFee;
         if (courseFee == null)
-            return new(false, "لا توجد رسوم شهادة معرّفة لهذه الدورة. أضفها من شاشة تعديل الدورة أولاً.");
+            return new(false, "لا توجد رسوم شهادة معرّفة لهذه الدفعة. أضفها من شاشة تعديل الدفعة أولاً.");
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
 

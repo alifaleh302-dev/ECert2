@@ -55,8 +55,8 @@ public class CertificateEligibilityService
         if (registration.Batch == null && registration.BatchId.HasValue)
             registration.Batch = await _db.CourseBatches.FirstOrDefaultAsync(b => b.BatchId == registration.BatchId.Value);
 
-        var hasCertificateFee = await _db.CourseFees.AnyAsync(f =>
-            f.CourseId == registration.CourseId &&
+        var hasCertificateFee = registration.BatchId.HasValue && await _db.CourseFees.AnyAsync(f =>
+            f.BatchId == registration.BatchId.Value &&
             f.FeeType == CourseFeeTypes.Certificate &&
             f.IsActive);
 
@@ -93,7 +93,7 @@ public class CertificateEligibilityService
         if (invoice == null)
         {
             // A free course without a certificate fee needs no invoice at all.
-            if (!courseHasCertificateFee && registration.Course.FinalPrice <= 0)
+            if (!courseHasCertificateFee && (registration.Batch?.FinalPrice ?? 0m) <= 0)
                 return CertificateEligibilityResult.EligibleResult;
 
             return CertificateEligibilityResult.Blocked(CertificateEligibilityCode.InvoiceMissing);
@@ -116,17 +116,17 @@ public class CertificateEligibilityService
         return CertificateEligibilityResult.EligibleResult;
     }
 
-    /// <summary>The course ids (from the given set) that define an active certificate fee.</summary>
-    public async Task<HashSet<int>> CourseIdsWithCertificateFeeAsync(IReadOnlyCollection<int> courseIds)
+    /// <summary>The batch ids (from the given set) that define an active certificate fee.</summary>
+    public async Task<HashSet<int>> BatchIdsWithCertificateFeeAsync(IReadOnlyCollection<int> batchIds)
     {
-        if (courseIds.Count == 0) return new HashSet<int>();
+        if (batchIds.Count == 0) return new HashSet<int>();
 
-        var idsToCheck = courseIds.ToList();
+        var idsToCheck = batchIds.ToList();
         var ids = await _db.CourseFees
-            .Where(f => idsToCheck.Contains(f.CourseId) &&
+            .Where(f => idsToCheck.Contains(f.BatchId) &&
                         f.FeeType == CourseFeeTypes.Certificate &&
                         f.IsActive)
-            .Select(f => f.CourseId)
+            .Select(f => f.BatchId)
             .Distinct()
             .ToListAsync();
 

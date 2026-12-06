@@ -105,7 +105,7 @@ public class EnrollmentWorkflowService
             ReusedExistingStudent = existing is not null
         };
 
-        foreach (var fee in batch.Course?.Fees.Where(f => f.IsActive) ?? Enumerable.Empty<CourseFee>())
+        foreach (var fee in batch.Fees.Where(f => f.IsActive))
         {
             application.Fees.Add(new ApplicationFee
             {
@@ -773,7 +773,8 @@ public class EnrollmentWorkflowService
             application.Student = await _db.Students.FindAsync(new object?[] { application.StudentId }, ct);
 
         var batch = application.Batch ?? await _db.CourseBatches
-            .Include(b => b.Course)!.ThenInclude(c => c!.Fees)
+            .Include(b => b.Course)
+            .Include(b => b.Fees)
             .FirstAsync(b => b.BatchId == application.BatchId, ct);
 
         var student = application.Student!;
@@ -895,7 +896,8 @@ public class EnrollmentWorkflowService
         _db.Applications
             .Include(a => a.Student)
             .Include(a => a.Fees)
-            .Include(a => a.Batch)!.ThenInclude(b => b!.Course)!.ThenInclude(c => c!.Fees)
+            .Include(a => a.Batch)!.ThenInclude(b => b!.Course)
+            .Include(a => a.Batch)!.ThenInclude(b => b!.Fees)
             .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
 
     /// <summary>Locks the batch row for the duration of the transaction and loads it with its course.</summary>
@@ -917,7 +919,8 @@ public class EnrollmentWorkflowService
         }
 
         return await _db.CourseBatches
-            .Include(b => b.Course)!.ThenInclude(c => c!.Fees)
+            .Include(b => b.Course)
+            .Include(b => b.Fees)
             .FirstOrDefaultAsync(b => b.BatchId == batchId, ct);
     }
 

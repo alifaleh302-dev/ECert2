@@ -19,7 +19,7 @@ public sealed class CourseFeeSchemaMigrationService
         await _db.Database.ExecuteSqlRawAsync(@"
 CREATE TABLE IF NOT EXISTS `CourseFees` (
     `CourseFeeId` INT NOT NULL AUTO_INCREMENT,
-    `CourseId` INT NOT NULL,
+    `BatchId` INT NOT NULL,
     `Name` VARCHAR(150) NOT NULL,
     `FeeType` VARCHAR(30) NOT NULL DEFAULT 'Certificate',
     `Description` VARCHAR(500) NULL,
@@ -29,9 +29,7 @@ CREATE TABLE IF NOT EXISTS `CourseFees` (
     `SortOrder` INT NOT NULL DEFAULT 0,
     `CreatedAt` DATETIME NOT NULL,
     PRIMARY KEY (`CourseFeeId`),
-    KEY `IX_CourseFees_CourseId_SortOrder` (`CourseId`, `SortOrder`),
-    CONSTRAINT `FK_CourseFees_Courses_CourseId`
-        FOREIGN KEY (`CourseId`) REFERENCES `Courses` (`CourseId`) ON DELETE CASCADE
+    KEY `IX_CourseFees_BatchId_SortOrder` (`BatchId`, `SortOrder`)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4;");
 
         await _db.Database.ExecuteSqlRawAsync(@"

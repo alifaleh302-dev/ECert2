@@ -32,8 +32,8 @@ public class AuditGapRegressionTests
         var registrationId = await Factory.WithDbAsync(async db =>
         {
             var course = await db.Courses.SingleAsync(c => c.CourseId == courseId);
-            course.Price = 0m;
             course.Status = CourseStatuses.Published;
+            await TestAppFactory.EnsureBatchAsync(db, courseId, 0m);
             var batch = new CourseBatch
             {
                 CourseId = courseId,

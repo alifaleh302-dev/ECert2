@@ -35,7 +35,6 @@ public class StudentPortalRegistrationService
         CancellationToken ct = default)
     {
         var course = await _db.Courses.AsNoTracking()
-            .Include(c => c.Fees)
             .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
         if (course is null || !course.IsPubliclyVisible) return null;
 
@@ -44,6 +43,14 @@ public class StudentPortalRegistrationService
 
         var batches = await LoadOpenBatchesAsync(course, ct);
         var selectedBatch = SelectBatchForDisplay(batches, input?.BatchId);
+        var certificateFee = selectedBatch is null
+            ? null
+            : await _db.CourseFees.AsNoTracking()
+                .Where(f => f.BatchId == selectedBatch.BatchId &&
+                            f.FeeType == CourseFeeTypes.Certificate &&
+                            f.IsActive)
+                .OrderBy(f => f.CourseFeeId)
+                .FirstOrDefaultAsync(ct);
 
         var storedArabicName = FirstNonEmpty(student.FullNameArabic, student.FullName);
         var needsArabicName = string.IsNullOrWhiteSpace(storedArabicName);
@@ -57,8 +64,8 @@ public class StudentPortalRegistrationService
             CourseName = FirstNonEmpty(course.CourseNameArabic, course.CourseName, course.CourseNameEnglish) ?? string.Empty,
             CourseNameEnglish = course.CourseNameEnglish,
             RequiresAcademicDetails = course.RequiresAcademicDetails,
-            BasePrice = selectedBatch?.Price ?? course.FinalPrice,
-            CertificateFee = course.CertificateFee,
+            BasePrice = selectedBatch?.Price ?? 0m,
+            CertificateFee = certificateFee,
             Batches = batches,
             SelectedBatchId = selectedBatch?.BatchId,
             WaitlistOnly = selectedBatch?.WaitlistOnly ?? false,
@@ -106,7 +113,6 @@ public class StudentPortalRegistrationService
         var errors = new List<PortalRegistrationError>();
 
         var course = await _db.Courses
-            .Include(c => c.Fees)
             .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
         if (course is null || !course.IsPubliclyVisible)
             return new PortalRegistrationPreparation { NotFound = true };
@@ -198,7 +204,7 @@ public class StudentPortalRegistrationService
             Course = course,
             Student = student,
             Batch = batch,
-            CertificateSelected = input.WantsCertificate && course.CertificateFee is not null
+            CertificateSelected = input.WantsCertificate && batch?.CertificateFee is not null
         };
     }
 
@@ -280,6 +286,7 @@ public class StudentPortalRegistrationService
         if (!course.IsPubliclyVisible) return new List<PortalRegistrationBatchOption>();
 
         var batches = await _db.CourseBatches.AsNoTracking()
+            .Include(b => b.Fees)
             .Where(b => b.CourseId == course.CourseId && b.Status == BatchStatuses.Open)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
@@ -296,7 +303,7 @@ public class StudentPortalRegistrationService
             b.EndDate,
             b.Capacity > 0 ? Math.Max(0, b.Capacity - b.OccupiedSeats) : null,
             b.Capacity > 0 && b.OccupiedSeats >= b.Capacity,
-            b.PriceOverride ?? course.FinalPrice)).ToList();
+            b.FinalPrice)).ToList();
     }
 
     private static PortalRegistrationBatchOption? SelectBatchForDisplay(
@@ -321,6 +328,7 @@ public class StudentPortalRegistrationService
         if (!course.IsPubliclyVisible) return null;
 
         var batches = await _db.CourseBatches.AsNoTracking()
+            .Include(b => b.Fees)
             .Where(b => b.CourseId == course.CourseId && b.Status == BatchStatuses.Open)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)

@@ -50,7 +50,7 @@
                         </div>
                         <h5>@inst.FullName</h5>
                         <p class="text-muted mb-1"><i class="bi bi-award"></i> @inst.Specialization</p>
-                        <p class="text-muted small mb-2">عدد الدورات: @inst.Courses.Count</p>
+                        <p class="text-muted small mb-2">عدد الدورات: @inst.CourseInstructors.Select(ci => ci.Batch!.CourseId).Distinct().Count()</p>
                         @if (!string.IsNullOrEmpty(inst.Phone))
                         {
                             <p class="small mb-0"><i class="bi bi-telephone"></i> @inst.Phone</p>

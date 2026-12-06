@@ -39,7 +39,7 @@ public class InstructorsApiController : ControllerBase
         if (!HasPermission("manage-instructors"))
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
-        var instructors = await _db.Instructors.Include(i => i.Courses)
+        var instructors = await _db.Instructors.Include(i => i.CourseInstructors).ThenInclude(ci => ci.Batch)
             .OrderByDescending(i => i.CreatedAt)
             .Select(i => new
             {
@@ -51,7 +51,7 @@ public class InstructorsApiController : ControllerBase
                 i.Email,
                 i.IsActive,
                 i.CreatedAt,
-                coursesCount = i.CourseInstructors.Select(ci => ci.CourseId).Distinct().Count()
+                coursesCount = i.CourseInstructors.Select(ci => ci.Batch!.CourseId).Distinct().Count()
             }).ToListAsync();
         return Ok(ApiResponse<object>.Ok(instructors));
     }

@@ -346,17 +346,6 @@ public class EnrollmentWorkflowTests
 
         var batchId = await _fixture.Factory.WithDbAsync(async db =>
         {
-            db.CourseFees.Add(new CourseFee
-            {
-                CourseId = courseId,
-                Name = "رسوم الشهادة",
-                FeeType = CourseFeeTypes.Certificate,
-                Amount = 100m,
-                IsOptional = true,
-                IsActive = true,
-                CreatedAt = DateTime.Now
-            });
-
             var batch = new CourseBatch
             {
                 CourseId = courseId,
@@ -365,13 +354,25 @@ public class EnrollmentWorkflowTests
                 Capacity = capacity,
                 Status = BatchStatuses.Open,
                 DeliveryMode = DeliveryModes.InPerson,
-                PriceOverride = priceOverride,
+                Price = priceOverride ?? 500m,
                 SeatHoldHours = holdHours,
                 PaymentPolicy = policy,
                 StartDate = DateTime.Today.AddDays(40),
                 CreatedAt = DateTime.Now
             };
             db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+
+            db.CourseFees.Add(new CourseFee
+            {
+                BatchId = batch.BatchId,
+                Name = "رسوم الشهادة",
+                FeeType = CourseFeeTypes.Certificate,
+                Amount = 100m,
+                IsOptional = true,
+                IsActive = true,
+                CreatedAt = DateTime.Now
+            });
             await db.SaveChangesAsync();
             return batch.BatchId;
         });

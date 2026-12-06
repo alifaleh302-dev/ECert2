@@ -203,9 +203,8 @@ public class PublicCatalogService
         var query = _db.Courses.AsNoTracking()
             .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .Include(c => c.Category)
-            .Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
-            .Include(c => c.Batches)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .AsSplitQuery();
 
         if (categoryId is int id)
@@ -241,11 +240,9 @@ public class PublicCatalogService
     {
         var course = await _db.Courses.AsNoTracking()
             .Include(c => c.Category)
-            .Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
-            .Include(c => c.Batches)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .Include(c => c.Partners)
-            .Include(c => c.Fees)
             .AsSplitQuery()
             .FirstOrDefaultAsync(c => c.CourseId == courseId, ct);
 
@@ -259,7 +256,7 @@ public class PublicCatalogService
         await _capacity.LoadCountersAsync(publicBatches, ct);
 
         var card = MapCourseCard(course);
-        var fee = course.CertificateFee;
+        var fee = publicBatches.FirstOrDefault()?.CertificateFee;
 
         return new PublicCourseDetailDto
         {
@@ -400,9 +397,8 @@ public class PublicCatalogService
         _db.Courses.AsNoTracking()
             .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted)
             .Include(c => c.Category)
-            .Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
-            .Include(c => c.Batches)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .AsSplitQuery()
             .OrderByDescending(c => c.IsFeatured)
             .ThenByDescending(c => c.CreatedAt)
@@ -453,7 +449,7 @@ public class PublicCatalogService
         Location = batch.Location,
         Capacity = batch.Capacity,
         RemainingSeats = batch.RemainingSeats,
-        Price = batch.PriceOverride ?? course.FinalPrice,
+        Price = batch.FinalPrice,
         IsAcceptingApplications = batch.IsAcceptingApplications,
         IsFull = batch.IsFull
     };

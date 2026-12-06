@@ -26,8 +26,11 @@ public class CoursesManageQueryService
     public async Task<List<Course>> GetIndexAsync(string? search, ClaimsPrincipal? user = null,
         CancellationToken ct = default)
     {
-        var query = IncludeCourseInstructors(
-            _db.Courses.Where(c => !c.IsDeleted).Include(c => c.Category).Include(c => c.Registrations).Include(c => c.Batches));
+        IQueryable<Course> query = _db.Courses
+            .Where(c => !c.IsDeleted)
+            .Include(c => c.Category)
+            .Include(c => c.Registrations)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor);
         if (user is not null)
             query = query.InScope(user);
 
@@ -58,10 +61,9 @@ public class CoursesManageQueryService
         CancellationToken ct = default)
     {
         IQueryable<Course> query = _db.Courses
-            .Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .Include(c => c.Batches).ThenInclude(b => b.Fees)
             .Include(c => c.Partners)
-            .Include(c => c.Fees)
             .Where(c => c.CourseId == id && !c.IsDeleted);
         if (user is not null)
             query = query.InScope(user);
@@ -87,9 +89,4 @@ public class CoursesManageQueryService
 
         return new CourseEditReadModel(course, await GetFormOptionsAsync(ct));
     }
-
-    private static IQueryable<Course> IncludeCourseInstructors(IQueryable<Course> query)
-        => query.Include(c => c.Instructor)
-            .Include(c => c.CourseInstructors)
-            .ThenInclude(ci => ci.Instructor);
 }

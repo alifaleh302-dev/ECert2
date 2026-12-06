@@ -25,23 +25,25 @@ public class CoursesApiController : ControllerBase
         if (!HasPermission("manage-courses"))
             return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
 
-        var query = _db.Courses
+        var courses = await _db.Courses
+            .AsNoTracking()
             .Where(c => !c.IsDeleted)
-            .Include(c => c.Category).Include(c => c.Instructor)
-            .InScope(User);
-        var courses = await query
+            .Include(c => c.Category)
+            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor)
+            .InScope(User)
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => new
-            {
-                c.CourseId,
-                c.CourseName,
-                c.ShortDescription,
-                c.Price,
-                c.Status,
-                categoryName = c.Category!.CategoryName,
-                instructorName = c.InstructorNamesDisplay
-            }).ToListAsync();
-        return Ok(ApiResponse<object>.Ok(courses));
+            .ToListAsync();
+
+        return Ok(ApiResponse<object>.Ok(courses.Select(c => new
+        {
+            c.CourseId,
+            c.CourseName,
+            c.ShortDescription,
+            price = c.Price,
+            c.Status,
+            categoryName = c.Category?.CategoryName,
+            instructorName = c.InstructorNamesDisplay
+        })));
     }
 
     public record CreateCourseRequest(
@@ -63,25 +65,41 @@ public class CoursesApiController : ControllerBase
         if (instructorIds.Count == 0)
             return Ok(ApiResponse.Fail("اختر مدرباً واحداً على الأقل"));
 
+        var status = CourseStatuses.NormalizeLegacy(req.Status);
         var course = new Course
         {
             CourseName = req.CourseName,
+            CourseNameArabic = req.CourseName,
+            CourseNameEnglish = req.CourseName,
             ShortDescription = req.ShortDescription,
             FullDescription = req.FullDescription,
             CategoryId = req.CategoryId,
-            InstructorId = instructorIds[0],
-            Price = req.Price,
-            Status = CourseStatuses.NormalizeLegacy(req.Status),
+            Status = status,
             CreatedAt = DateTime.Now
         };
 
         _db.Courses.Add(course);
         await _db.SaveChangesAsync();
-        await SyncCourseInstructorsAsync(course.CourseId, instructorIds);
+
+        var batch = new CourseBatch
+        {
+            CourseId = course.CourseId,
+            BatchCode = $"B-{DateTime.Now.Year}-001",
+            Name = "الدفعة الأولى",
+            Price = req.Price,
+            Status = status == CourseStatuses.Published ? BatchStatuses.Published : BatchStatuses.Draft,
+            DeliveryMode = DeliveryModes.InPerson,
+            SeatHoldHours = 72,
+            PaymentPolicy = PaymentPolicies.AnyPayment,
+            CreatedAt = DateTime.Now
+        };
+        _db.CourseBatches.Add(batch);
+        await _db.SaveChangesAsync();
+        await SyncCourseInstructorsAsync(batch.BatchId, instructorIds);
         await _db.SaveChangesAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "Course", course.CourseId, null, req.CourseName);
 
-        return Ok(ApiResponse<object>.Ok(new { id = course.CourseId }, "تمت إضافة الدورة بنجاح"));
+        return Ok(ApiResponse<object>.Ok(new { id = course.CourseId, batchId = batch.BatchId }, "تمت إضافة الدورة بنجاح"));
     }
 
     public record UpdateCourseRequest(
@@ -115,10 +133,30 @@ public class CoursesApiController : ControllerBase
         course.ShortDescription = req.ShortDescription;
         course.FullDescription = req.FullDescription;
         course.CategoryId = req.CategoryId;
-        course.InstructorId = instructorIds[0];
-        course.Price = req.Price;
         course.Status = status;
-        await SyncCourseInstructorsAsync(course.CourseId, instructorIds);
+
+        var batch = await _db.CourseBatches
+            .Where(b => b.CourseId == id)
+            .OrderBy(b => b.BatchId)
+            .FirstOrDefaultAsync();
+        if (batch == null)
+        {
+            batch = new CourseBatch
+            {
+                CourseId = id,
+                BatchCode = $"B-{DateTime.Now.Year}-001",
+                Name = "الدفعة الأولى",
+                DeliveryMode = DeliveryModes.InPerson,
+                SeatHoldHours = 72,
+                PaymentPolicy = PaymentPolicies.AnyPayment,
+                CreatedAt = DateTime.Now
+            };
+            _db.CourseBatches.Add(batch);
+            await _db.SaveChangesAsync();
+        }
+
+        batch.Price = req.Price;
+        await SyncCourseInstructorsAsync(batch.BatchId, instructorIds);
         await _db.SaveChangesAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "Course", id, null, req.CourseName);
 
@@ -134,9 +172,9 @@ public class CoursesApiController : ControllerBase
             .Distinct()
             .ToList();
 
-    private async Task SyncCourseInstructorsAsync(int courseId, IReadOnlyList<int> instructorIds)
+    private async Task SyncCourseInstructorsAsync(int batchId, IReadOnlyList<int> instructorIds)
     {
-        var existingRows = await _db.CourseInstructors.Where(ci => ci.CourseId == courseId).ToListAsync();
+        var existingRows = await _db.CourseInstructors.Where(ci => ci.BatchId == batchId).ToListAsync();
         var incoming = instructorIds.Where(id => id > 0).Distinct().ToList();
         var incomingSet = incoming.ToHashSet();
         var toRemove = existingRows.Where(ci => !incomingSet.Contains(ci.InstructorId)).ToList();
@@ -151,7 +189,7 @@ public class CoursesApiController : ControllerBase
             {
                 _db.CourseInstructors.Add(new CourseInstructor
                 {
-                    CourseId = courseId,
+                    BatchId = batchId,
                     InstructorId = instructorIdToApply,
                     SortOrder = index
                 });

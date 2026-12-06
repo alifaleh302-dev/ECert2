@@ -1,6 +1,7 @@
 @model ECert.Models.CourseBatch
 @{
     var courses = ViewBag.Courses as List<ECert.Models.Course> ?? new();
+    var instructors = ViewBag.Instructors as List<ECert.Models.Instructor> ?? new();
     var isEdit = Model.BatchId > 0;
 }
 <form asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@(isEdit ? Model.BatchId : (int?)null)" method="post">
@@ -82,9 +83,50 @@
         </div>
 
         <div class="col-md-4 a-field">
-            <label class="a-label" for="PriceOverride">سعر خاص بالدفعة</label>
-            <input id="PriceOverride" name="PriceOverride" type="number" step="0.01" min="0" value="@Model.PriceOverride" class="form-control" />
-            <span class="a-hint">اتركه فارغاً لاستخدام سعر الدورة.</span>
+            <label class="a-label" for="Price">سعر الدفعة</label>
+            <input id="Price" name="Price" type="number" step="0.01" min="0" value="@Model.Price.ToString("0.################")" class="form-control" />
+            <span class="a-hint">السعر الخاص بهذه الدفعة، بغض النظر عن سعر الدورة.</span>
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="DiscountType">نوع الخصم</label>
+            <select id="DiscountType" name="DiscountType" class="form-select">
+                <option value="">بدون خصم</option>
+                <option value="Percentage" selected="@(Model.DiscountType == "Percentage")">نسبة مئوية</option>
+                <option value="Fixed" selected="@(Model.DiscountType == "Fixed")">مبلغ ثابت</option>
+            </select>
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="DiscountValue">قيمة الخصم</label>
+            <input id="DiscountValue" name="DiscountValue" type="number" step="0.01" min="0" value="@Model.DiscountValue.ToString("0.################")" class="form-control" />
+        </div>
+
+        <div class="col-md-12 a-field">
+            <label class="a-label" for="SelectedInstructorIds">المدربون</label>
+            <select id="SelectedInstructorIds" name="SelectedInstructorIds" class="form-select" multiple size="4">
+                @foreach (var instructor in instructors)
+                {
+                    <option value="@instructor.InstructorId" selected="@Model.SelectedInstructorIds.Contains(instructor.InstructorId)">@instructor.FullName</option>
+                }
+            </select>
+            <span class="a-hint">اختر مدرباً واحداً على الأقل. تظهر أسماؤهم وتوقيعاتهم على شهادات هذه الدفعة.</span>
+            <span asp-validation-for="SelectedInstructorIds" class="a-error"></span>
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="CertificateFeeName">اسم رسوم الشهادة (اختياري)</label>
+            <input id="CertificateFeeName" name="CertificateFeeName" value="@Model.CertificateFeeName" class="form-control" maxlength="150" placeholder="رسوم الشهادة" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="CertificateFeeAmount">مبلغ رسوم الشهادة (اختياري)</label>
+            <input id="CertificateFeeAmount" name="CertificateFeeAmount" type="number" min="0" step="0.01" value="@Model.CertificateFeeAmount.ToString("0.################")" class="form-control" placeholder="0.00" />
+        </div>
+
+        <div class="col-md-4 a-field">
+            <label class="a-label" for="CertificateFeeDescription">وصف رسوم الشهادة (اختياري)</label>
+            <input id="CertificateFeeDescription" name="CertificateFeeDescription" value="@Model.CertificateFeeDescription" class="form-control" maxlength="500" />
         </div>
 
         <div class="col-md-4 a-field">

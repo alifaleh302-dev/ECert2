@@ -44,7 +44,7 @@ public class RegistrationController : Controller
     [HttpGet]
     public async Task<IActionResult> Register(int courseId, int? batchId)
     {
-        var course = await _db.Courses.Include(c => c.Fees)
+        var course = await _db.Courses
             .FirstOrDefaultAsync(c => c.CourseId == courseId && !c.IsDeleted &&
                                       c.Status == CourseStatuses.Published);
         if (course == null) return NotFound();
@@ -106,7 +106,7 @@ public class RegistrationController : Controller
     [EnableRateLimiting("public-registration")]
     public async Task<IActionResult> Register(PublicRegistrationViewModel model)
     {
-        var course = await _db.Courses.Include(c => c.Fees)
+        var course = await _db.Courses
             .FirstOrDefaultAsync(c => c.CourseId == model.CourseId && !c.IsDeleted &&
                                       c.Status == CourseStatuses.Published);
         if (course == null) return NotFound();
@@ -252,6 +252,7 @@ public class RegistrationController : Controller
         if (batchId.HasValue)
         {
             var chosen = await _db.CourseBatches
+                .Include(b => b.Fees)
                 .FirstOrDefaultAsync(b => b.BatchId == batchId.Value &&
                                           b.CourseId == courseId &&
                                           (b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open));
@@ -260,6 +261,7 @@ public class RegistrationController : Controller
         }
 
         var candidates = await _db.CourseBatches
+            .Include(b => b.Fees)
             .Where(b => b.CourseId == courseId &&
                         (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.Published))
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
@@ -346,8 +348,8 @@ public class RegistrationController : Controller
     /// </summary>
     private static void PopulateFeeOptions(PublicRegistrationViewModel model, Course course, CourseBatch? batch)
     {
-        model.BasePrice = batch?.PriceOverride ?? course.FinalPrice;
-        model.CertificateFee = course.CertificateFee;
+        model.BasePrice = batch?.FinalPrice ?? 0m;
+        model.CertificateFee = batch?.CertificateFee;
     }
 
     private async Task PopulateRegistrationFormAsync(Course course)
