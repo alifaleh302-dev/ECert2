@@ -7,20 +7,13 @@
         ?? Array.Empty<ECert.Models.ApplicationMessageTemplate>();
     var available = channels.Where(c => c.Available).ToList();
     var prefix = Model.Prefix;
+    var hintId = $"messageHint-{prefix}";
     var selectedChannel = available.FirstOrDefault()?.Channel ?? channels.FirstOrDefault()?.Channel;
 }
-<div class="a-message-composer border rounded-3 p-2 mt-2 mb-2" data-message-composer>
-    @if (Model.WithToggle)
-    {
-        <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" value="true" id="sendMessage-@prefix" name="sendMessage" />
-            <label class="form-check-label small" for="sendMessage-@prefix">
-                إرفاق رسالة مع القرار (اختياري)
-            </label>
-        </div>
-    }
+<fieldset class="border-0 p-0 m-0" data-message-composer>
+    <legend class="visually-hidden">رسالة إلى المتقدم</legend>
 
-    <label class="form-label small mb-1" for="messageChannel-@prefix">قناة الرسالة</label>
+    <label class="form-label small mb-1" for="messageChannel-@prefix">قناة الإرسال</label>
     <select id="messageChannel-@prefix" name="messageChannel" class="form-select form-select-sm mb-2"
             data-message-channel @(available.Count == 0 ? "disabled" : null)>
         @foreach (var option in channels)
@@ -47,9 +40,10 @@
         }
     </select>
 
-    <label class="form-label small mb-1" for="messageTemplate-@prefix">القالب</label>
+    <label class="form-label small mb-1" for="messageTemplate-@prefix">رسالة جاهزة</label>
     <select id="messageTemplate-@prefix" name="messageTemplate" class="form-select form-select-sm mb-2"
             data-message-template>
+        <option value="" selected>— اختر رسالة جاهزة —</option>
         @foreach (var template in templates)
         {
             <option value="@template.Key" data-body="@template.Body">@template.Label</option>
@@ -59,10 +53,12 @@
     <label class="form-label small mb-1" for="messageBody-@prefix">نص الرسالة</label>
     <textarea id="messageBody-@prefix" name="messageBody" rows="3" class="form-control"
               maxlength="@ECert.Models.ApplicationMessagingRules.MaxBodyLength"
-              data-message-body placeholder="اكتب الرسالة أو اختر قالباً؛ يمكنك تعديل النص قبل الإرسال."></textarea>
+              aria-describedby="@hintId" required
+              data-message-body placeholder="اختر رسالة جاهزة أو اكتب النص هنا."></textarea>
 
-    <div class="a-hint mt-1">
-        سيُرسل إلى: <span class="fw-semibold" data-message-masked>@(selectedChannel is null ? "لا توجد وجهة موثّقة" : channels.First(c => c.Channel == selectedChannel).MaskedRecipient)</span>
+    <div class="a-hint mt-1" id="@hintId">
+        سيُرسل إلى:
+        <span class="fw-semibold" data-message-masked>@(selectedChannel is null ? "لا توجد وجهة موثّقة" : channels.First(c => c.Channel == selectedChannel).MaskedRecipient)</span>
     </div>
     <div class="a-note a-note--info mt-2 d-none" data-message-preview aria-live="polite"></div>
 
@@ -72,4 +68,4 @@
             لا توجد قناة موثّقة لهذا الطلب. لا يمكن إرسال رسالة حتى يُوثّق رقم الواتساب أو البريد برمز تحقق.
         </div>
     }
-</div>
+</fieldset>

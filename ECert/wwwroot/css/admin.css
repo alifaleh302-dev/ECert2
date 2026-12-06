@@ -676,6 +676,19 @@ body.admin-nav-open { overflow: hidden; }
     background: var(--a-surface);
 }
 
+.a-card__summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.a-card__summary::-webkit-details-marker {
+    display: none;
+}
+
+.a-card__summary::marker {
+    content: "";
+}
+
 .a-card__title {
     display: flex;
     align-items: center;

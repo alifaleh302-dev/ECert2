@@ -7,18 +7,19 @@
     var returnUrl = ViewBag.ReturnUrl as string;
     var applicationId = ViewBag.ApplicationId is int id ? id : 0;
 }
-<div class="a-card mt-3">
-    <div class="a-card__header">
-        <h2 class="a-card__title"><i class="bi bi-chat-left-text" aria-hidden="true"></i> سجل رسائل الطلب</h2>
-    </div>
-    <div class="a-card__body">
-        <p class="a-hint mb-3">كل رسالة موظف تُحفظ هنا بنصها الكامل والوجهة المقنّعة وحالة التسليم، وتبقى بعد ربط الطلب بطالب.</p>
-        @if (messages.Count == 0)
-        {
-            <div class="text-muted small">لا توجد رسائل لهذا الطلب بعد.</div>
-        }
-        else
-        {
+@if (messages.Count > 0)
+{
+    <details class="a-card mt-3">
+        <summary class="a-card__header a-card__summary">
+            <span class="a-card__title">
+                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                سجل رسائل الطلب
+                <span class="text-muted small">(@messages.Count)</span>
+            </span>
+            <span class="text-muted small">عرض</span>
+        </summary>
+        <div class="a-card__body">
+            <p class="a-hint mb-3">كل رسالة موظف تُحفظ هنا بنصها الكامل والوجهة المقنّعة وحالة التسليم، وتبقى بعد ربط الطلب بطالب.</p>
             <div class="d-flex flex-column gap-2">
                 @foreach (var message in messages)
                 {
@@ -56,6 +57,6 @@
                     </div>
                 }
             </div>
-        }
-    </div>
-</div>
+        </div>
+    </details>
+}

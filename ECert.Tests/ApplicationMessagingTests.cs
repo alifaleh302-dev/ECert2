@@ -338,6 +338,24 @@ public class ApplicationMessagingTests
     }
 
     [Fact]
+    public async Task Details_page_has_one_message_composer_and_explains_missing_automatic_notification()
+    {
+        var (_, batchId) = await CreateOpenBatchAsync();
+        var application = await SubmitGuestAsync(batchId, UniquePhone(), null);
+
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var html = WebUtility.HtmlDecode(
+            await manager.GetStringAsync($"/Applications/Details/{application.ApplicationId}"));
+
+        Assert.Equal(1, CountOccurrences(html, "data-message-composer>"));
+        Assert.Contains("id=\"application-messaging\"", html);
+        Assert.Contains("رسالة جاهزة", html);
+        Assert.DoesNotContain("إرفاق رسالة مع القرار", html);
+        Assert.DoesNotContain("name=\"sendMessage\"", html);
+        Assert.Contains("لن يُرسل إشعار تلقائي.", html);
+    }
+
+    [Fact]
     public async Task Automatic_guest_notifications_are_suppressed_while_verified_students_keep_them()
     {
         var (_, guestBatch) = await CreateOpenBatchAsync();
@@ -395,6 +413,11 @@ public class ApplicationMessagingTests
             .CountAsync(n => n.StudentId == verifiedStudentId));
         Assert.Equal(1, notificationCount);
         Assert.Equal(1, inboxCount);
+
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var detailsHtml = WebUtility.HtmlDecode(
+            await manager.GetStringAsync($"/Applications/Details/{verifiedApplication.ApplicationId}"));
+        Assert.Contains("سيُرسل إشعار تلقائي للطالب.", detailsHtml);
     }
 
     [Fact]
@@ -568,6 +591,18 @@ public class ApplicationMessagingTests
     }
 
     private static string UniquePhone() => $"+9677{Random.Shared.Next(10000000, 99999999)}";
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+        return count;
+    }
 
     private async Task<AppClient> SignInWithPermissionsAsync(params string[] permissionNames)
     {
