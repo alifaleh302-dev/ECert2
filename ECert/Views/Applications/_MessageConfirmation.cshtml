@@ -1,0 +1,49 @@
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    var confirmation = ViewBag.MessageConfirmation as ApplicationMessageTimelineItem;
+    var canMessage = ViewBag.CanMessage is bool cm && cm;
+    var returnUrl = ViewBag.ReturnUrl as string;
+    var applicationId = ViewBag.ApplicationId is int id ? id : 0;
+}
+@if (confirmation is not null)
+{
+    <div class="a-card mt-3">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-receipt" aria-hidden="true"></i> تأكيد آخر رسالة</h2>
+        </div>
+        <div class="a-card__body">
+            <dl class="row small mb-2">
+                <dt class="col-sm-3">الوجهة</dt>
+                <dd class="col-sm-9" dir="ltr">@confirmation.MaskedRecipient</dd>
+                <dt class="col-sm-3">القناة</dt>
+                <dd class="col-sm-9">@ApplicationMessageChannels.Label(confirmation.Channel)</dd>
+                <dt class="col-sm-3">الحالة</dt>
+                <dd class="col-sm-9">
+                    <span class="badge bg-@ApplicationMessageStatuses.Tone(confirmation.Status)">
+                        @ApplicationMessageStatuses.Label(confirmation.Status)
+                    </span>
+                </dd>
+                <dt class="col-sm-3">النص</dt>
+                <dd class="col-sm-9" style="white-space: pre-line">@confirmation.Body</dd>
+                @if (!string.IsNullOrWhiteSpace(confirmation.ErrorMessage))
+                {
+                    <dt class="col-sm-3">الخطأ</dt>
+                    <dd class="col-sm-9 text-danger">@confirmation.ErrorMessage</dd>
+                }
+            </dl>
+            @if (confirmation.CanRetry && canMessage)
+            {
+                <form asp-action="RetryMessage" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@applicationId" />
+                    <input type="hidden" name="messageId" value="@confirmation.MessageId" />
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> إعادة المحاولة
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+}

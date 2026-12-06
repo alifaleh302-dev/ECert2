@@ -53,6 +53,8 @@ ALTER TABLE `Notifications` DROP FOREIGN KEY `FK_Notifications_Students_StudentI
 ALTER TABLE `Notifications` DROP INDEX `IX_Notifications_StudentId_Status`;
 ALTER TABLE `Notifications` DROP COLUMN `StudentId`;
 ALTER TABLE `Notifications` DROP COLUMN `PushSentAt`;
+DROP TABLE `ApplicationMessages`;
+DROP TABLE `ApplicationContactVerifications`;
 DROP TABLE `StudentPushDevices`;
 DROP TABLE `SecuritySettings`;
 DROP TABLE `CoursePartners`;
@@ -71,6 +73,8 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.False(await bootstrap.TableExistsAsync("ExpenseAttachments"));
             Assert.False(await bootstrap.ColumnExistsAsync("InAppNotifications", "PushSentAt"));
             Assert.False(await bootstrap.TableExistsAsync("StudentPushDevices"));
+            Assert.False(await bootstrap.TableExistsAsync("ApplicationMessages"));
+            Assert.False(await bootstrap.TableExistsAsync("ApplicationContactVerifications"));
         }
         finally
         {
@@ -102,6 +106,8 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.True(await upgraded.ColumnExistsAsync("Notifications", "StudentId"));
             Assert.True(await upgraded.ColumnExistsAsync("Notifications", "PushSentAt"));
             Assert.True(await upgraded.TableExistsAsync("StudentPushDevices"));
+            Assert.True(await upgraded.TableExistsAsync("ApplicationMessages"));
+            Assert.True(await upgraded.TableExistsAsync("ApplicationContactVerifications"));
             Assert.True(await upgraded.TableExistsAsync("SecuritySettings"));
             Assert.True(await upgraded.TableExistsAsync("UserCategories"));
             Assert.True(await upgraded.TableExistsAsync("CustodyEntries"));

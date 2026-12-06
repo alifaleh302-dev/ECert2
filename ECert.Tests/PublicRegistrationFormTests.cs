@@ -118,7 +118,7 @@ public class PublicRegistrationFormTests
         var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
         var email = $"duplicate-{Guid.NewGuid():N}@example.com";
         var existingPhone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
-        var newPhone = $"7{Random.Shared.Next(10000000, 99999999)}";
+        var newPhone = "77" + Random.Shared.Next(1000000, 9999999).ToString("D7");
         var normalizedNewPhone = ECert.Services.PhoneNumbers.Normalize(newPhone)!;
 
         await _fixture.Factory.WithDbAsync(async db =>

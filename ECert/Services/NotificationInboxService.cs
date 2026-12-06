@@ -224,7 +224,7 @@ public sealed class NotificationInboxService : INotificationInboxService
 
     private static string ChannelLabel(string? channel) => channel switch
     {
-        NotificationChannels.Sms => "رسائل SMS",
+        NotificationChannels.Sms => "الرسائل النصية (غير مفعّلة)",
         NotificationChannels.WhatsApp => "واتساب",
         NotificationChannels.Email => "البريد الإلكتروني",
         NotificationChannels.InApp => "داخل البوابة",

@@ -18,6 +18,10 @@ public interface IStudentMessageSender
     Task<DeliveryResult> SendWhatsAppCodeAsync(string phone, string code, CancellationToken ct = default);
     Task<DeliveryResult> SendTextAsync(string destination, string text, string channel, CancellationToken ct = default);
 
+    /// <summary>Plain message with a caller-supplied subject; defaults to the generic text path.</summary>
+    Task<DeliveryResult> SendEmailTextAsync(string email, string subject, string text, CancellationToken ct = default) =>
+        SendTextAsync(email, text, "Email", ct);
+
     // Defaulted so existing senders (including the test capturing sender) keep compiling.
     Task<DeliveryResult> SendEmailVerificationCodeAsync(string email, string code, CancellationToken ct = default) =>
         SendEmailCodeAsync(email, code, ct);
@@ -68,6 +72,10 @@ public sealed class StudentMessageSender : IStudentMessageSender
 
         return Task.FromResult(new DeliveryResult(false, "قناة الإشعار غير مدعومة."));
     }
+
+    public Task<DeliveryResult> SendEmailTextAsync(string email, string subject, string text,
+        CancellationToken ct = default) =>
+        SendEmailAsync(email, subject, BuildMessageHtml(text), text, ct);
 
     private async Task<DeliveryResult> SendEmailAsync(string email, string subject, string html, string text,
         CancellationToken ct)
@@ -155,6 +163,19 @@ public sealed class StudentMessageSender : IStudentMessageSender
           </div>
         </div>
         """;
+
+    private static string BuildMessageHtml(string message)
+    {
+        var safe = System.Net.WebUtility.HtmlEncode(message);
+        return $"""
+            <div dir="rtl" style="background:#f6f3ec;padding:32px 16px;font-family:'Segoe UI',Tahoma,Arial,sans-serif">
+              <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:20px;padding:32px;border:1px solid #e4e0d5">
+                <h2 style="color:#0b2b26;margin:0 0 12px;font-size:20px">رسالة من إدارة المركز</h2>
+                <p style="color:#5b6b68;margin:0;font-size:14px;line-height:1.9;white-space:pre-line">{safe}</p>
+              </div>
+            </div>
+            """;
+    }
 
     private static string BuildAlertHtml(string message)
     {

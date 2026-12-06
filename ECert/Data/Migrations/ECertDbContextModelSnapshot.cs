@@ -321,6 +321,47 @@ namespace ECert.Data.Migrations
                     b.ToTable("Applications");
                 });
 
+            modelBuilder.Entity("ECert.Models.ApplicationContactVerification", b =>
+                {
+                    b.Property<int>("ApplicationContactVerificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ApplicationContactVerificationId"));
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime>("VerifiedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("VerifiedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.HasKey("ApplicationContactVerificationId");
+
+                    b.HasIndex("ApplicationId", "Channel")
+                        .IsUnique();
+
+                    b.ToTable("ApplicationContactVerifications");
+                });
+
             modelBuilder.Entity("ECert.Models.ApplicationFee", b =>
                 {
                     b.Property<int>("ApplicationFeeId")
@@ -368,6 +409,84 @@ namespace ECert.Data.Migrations
                     b.HasIndex("CourseFeeId");
 
                     b.ToTable("ApplicationFees");
+                });
+
+            modelBuilder.Entity("ECert.Models.ApplicationMessage", b =>
+                {
+                    b.Property<int>("MessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("MessageId"));
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("MaskedRecipient")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<int?>("NotificationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TemplateKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("MessageId");
+
+                    b.HasIndex("NotificationId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("ApplicationId", "CreatedAt");
+
+                    b.ToTable("ApplicationMessages");
                 });
 
             modelBuilder.Entity("ECert.Models.ApplicationPhoneVerification", b =>
@@ -1240,6 +1359,7 @@ namespace ECert.Data.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<decimal?>("ExemptionCapAmount")
+                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime?>("ExemptionCapUpdatedAt")
@@ -1507,6 +1627,7 @@ namespace ECert.Data.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ExemptionRequestId"));
 
                     b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime?>("AppliedAt")
@@ -3691,6 +3812,17 @@ namespace ECert.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("ECert.Models.ApplicationContactVerification", b =>
+                {
+                    b.HasOne("ECert.Models.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("ECert.Models.ApplicationFee", b =>
                 {
                     b.HasOne("ECert.Models.Application", "Application")
@@ -3707,6 +3839,31 @@ namespace ECert.Data.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("CourseFee");
+                });
+
+            modelBuilder.Entity("ECert.Models.ApplicationMessage", b =>
+                {
+                    b.HasOne("ECert.Models.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ECert.Models.AppNotification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ECert.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Notification");
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("ECert.Models.ApplicationPhoneVerification", b =>

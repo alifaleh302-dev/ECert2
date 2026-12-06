@@ -1,0 +1,61 @@
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    var messages = ViewBag.Messages as IReadOnlyList<ApplicationMessageTimelineItem>
+        ?? Array.Empty<ApplicationMessageTimelineItem>();
+    var canMessage = ViewBag.CanMessage is bool cm && cm;
+    var returnUrl = ViewBag.ReturnUrl as string;
+    var applicationId = ViewBag.ApplicationId is int id ? id : 0;
+}
+<div class="a-card mt-3">
+    <div class="a-card__header">
+        <h2 class="a-card__title"><i class="bi bi-chat-left-text" aria-hidden="true"></i> سجل رسائل الطلب</h2>
+    </div>
+    <div class="a-card__body">
+        <p class="a-hint mb-3">كل رسالة موظف تُحفظ هنا بنصها الكامل والوجهة المقنّعة وحالة التسليم، وتبقى بعد ربط الطلب بطالب.</p>
+        @if (messages.Count == 0)
+        {
+            <div class="text-muted small">لا توجد رسائل لهذا الطلب بعد.</div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-2">
+                @foreach (var message in messages)
+                {
+                    <div class="border rounded-3 p-2">
+                        <div class="d-flex flex-wrap gap-2 align-items-center small mb-1">
+                            <span class="badge bg-@ApplicationMessageStatuses.Tone(message.Status)">
+                                @ApplicationMessageStatuses.Label(message.Status)
+                            </span>
+                            <span class="fw-semibold">@ApplicationMessageChannels.Label(message.Channel)</span>
+                            <span dir="ltr">@message.MaskedRecipient</span>
+                            <span class="text-muted">@message.CreatedAt.ToString("yyyy-MM-dd HH:mm")</span>
+                            <span class="text-muted">— @message.CreatedBy</span>
+                            @if (message.RetryCount > 0)
+                            {
+                                <span class="text-muted">(محاولات: @message.RetryCount)</span>
+                            }
+                        </div>
+                        <div class="small" style="white-space: pre-line">@message.Body</div>
+                        @if (!string.IsNullOrWhiteSpace(message.ErrorMessage))
+                        {
+                            <div class="a-note a-note--danger mt-2 small">@message.ErrorMessage</div>
+                        }
+                        @if (message.CanRetry && canMessage)
+                        {
+                            <form asp-action="RetryMessage" method="post" class="mt-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@applicationId" />
+                                <input type="hidden" name="messageId" value="@message.MessageId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i> إعادة المحاولة
+                                </button>
+                            </form>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

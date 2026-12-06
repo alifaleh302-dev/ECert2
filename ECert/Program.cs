@@ -146,6 +146,8 @@ builder.Services.AddSingleton<IValidateOptions<AllowedHostsOptions>, AllowedHost
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<ApplicationMessagingPolicy>();
+builder.Services.AddScoped<ApplicationMessagingService>();
 builder.Services.AddScoped<SiteLayoutDataFilter>();
 builder.Services.AddSingleton<CertificateSecurityService>();
 builder.Services.AddSingleton<SocialCardService>();
@@ -482,6 +484,16 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("application-messaging", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            $"{ClientAddressResolver.Resolve(context)}|{context.Request.RouteValues["id"]}", _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

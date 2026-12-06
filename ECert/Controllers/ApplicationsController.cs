@@ -6,6 +6,7 @@ using ECert.Services.Excel;
 using ECert.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Controllers;
@@ -26,6 +27,8 @@ public class ApplicationsController : Controller
     private readonly ApplicationsExportService _export;
     private readonly ApplicationsBulkDecisionService _bulk;
     private readonly NotificationService _notifications;
+    private readonly ApplicationMessagingService _messaging;
+    private readonly ApplicationMessagingPolicy _messagingPolicy;
     private readonly AuditLogService _audit;
 
     public ApplicationsController(
@@ -36,6 +39,8 @@ public class ApplicationsController : Controller
         ApplicationsExportService export,
         ApplicationsBulkDecisionService bulk,
         NotificationService notifications,
+        ApplicationMessagingService messaging,
+        ApplicationMessagingPolicy messagingPolicy,
         AuditLogService audit)
     {
         _db = db;
@@ -45,6 +50,8 @@ public class ApplicationsController : Controller
         _export = export;
         _bulk = bulk;
         _notifications = notifications;
+        _messaging = messaging;
+        _messagingPolicy = messagingPolicy;
         _audit = audit;
     }
 
@@ -53,9 +60,13 @@ public class ApplicationsController : Controller
 
     private bool CanView => User.HasAnyPermission(
         AdminPermissions.ManageApplications, AdminPermissions.ViewApplications,
+        AdminPermissions.MessageApplicants,
         AdminPermissions.ManageRegistrations, AdminPermissions.ViewRegistrations);
 
     private bool CanManage => HasPermission(AdminPermissions.ManageApplications);
+
+    private bool CanMessage => User.HasAnyPermission(
+        AdminPermissions.MessageApplicants, AdminPermissions.ManageApplications);
 
     private bool CanManageEnrollments => HasPermission(AdminPermissions.ManageRegistrations);
 
@@ -102,12 +113,31 @@ public class ApplicationsController : Controller
         ViewBag.CanCompleteBatch = CanManageEnrollments &&
             model.Application.Batch?.Status == BatchStatuses.InProgress;
         ViewBag.TransferBatches = model.TransferBatches;
+        ViewBag.CanMessage = CanMessage;
+        ViewBag.ReturnUrl = Url.Action(nameof(Details), new { id });
+        ViewBag.ApplicationId = id;
+        ViewBag.MessageChannels = Array.Empty<ApplicationMessageChannelOption>();
+        ViewBag.MessageTemplates = Array.Empty<ApplicationMessageTemplate>();
+        ViewBag.Messages = Array.Empty<ApplicationMessageTimelineItem>();
+        if (CanMessage)
+        {
+            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(
+                model.Application, model.Application.Student);
+            ViewBag.MessageTemplates = ApplicationMessageTemplates.All
+                .Select(t => t with { Body = ApplicationMessageTemplates.Render(t.Key, model.Application) })
+                .ToList();
+            ViewBag.Messages = await _messaging.GetTimelineAsync(id);
+            if (TempData["MessageConfirmationId"] is int confirmationId)
+                ViewBag.MessageConfirmation = await _messaging.GetMessageAsync(id, confirmationId);
+        }
         return View(model.Application);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id, string? returnUrl)
+    public async Task<IActionResult> Approve(int id, string? returnUrl,
+        bool sendMessage = false, string? messageChannel = null,
+        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -130,8 +160,10 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -160,7 +192,9 @@ public class ApplicationsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Cancel(int id, string? reason, string? returnUrl)
+    public async Task<IActionResult> Cancel(int id, string? reason, string? returnUrl,
+        bool sendMessage = false, string? messageChannel = null,
+        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -176,8 +210,10 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -206,7 +242,9 @@ public class ApplicationsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Waitlist(int id, string? returnUrl)
+    public async Task<IActionResult> Waitlist(int id, string? returnUrl,
+        bool sendMessage = false, string? messageChannel = null,
+        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -222,14 +260,18 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reject(int id, string reason, string? returnUrl)
+    public async Task<IActionResult> Reject(int id, string reason, string? returnUrl,
+        bool sendMessage = false, string? messageChannel = null,
+        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -251,8 +293,10 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -295,45 +339,88 @@ public class ApplicationsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SendManualWhatsApp(
-        int id, string? template, string? message, string? returnUrl, CancellationToken ct)
+    [EnableRateLimiting("application-messaging")]
+    public async Task<IActionResult> SendMessage(
+        int id, string? channel, string? template, string? messageBody, string? returnUrl,
+        CancellationToken ct)
     {
-        if (!CanManage) return Forbid();
+        if (!CanMessage) return Forbid();
 
-        var application = await _db.Applications
-            .Include(a => a.Student)
+        var application = await _db.Applications.AsNoTracking()
             .FirstOrDefaultAsync(a => a.ApplicationId == id, ct);
-        if (application?.Student is not { } student) return NotFound();
+        if (application is null) return NotFound();
         if (!User.CanAccessCourse(application.CourseId)) return Forbid();
-        if (string.IsNullOrWhiteSpace(student.Phone))
-        {
-            TempData["Error"] = "لا يوجد رقم واتساب لهذا الطالب.";
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
-        }
 
-        var body = template switch
-        {
-            "received" => $"تم استلام طلبك {application.ApplicationNumber}. سنبلغك بالقرار بعد المراجعة.",
-            "documents" => $"نرجو إكمال مستندات طلبك {application.ApplicationNumber} لدى إدارة المركز.",
-            "payment" => $"نرجو تسوية رسوم طلبك {application.ApplicationNumber} لاستكمال التسجيل.",
-            _ => message?.Trim()
-        };
-
-        if (string.IsNullOrWhiteSpace(body))
-        {
-            TempData["Error"] = "اكتب نص الرسالة أو اختر قالباً.";
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
-        }
-
-        await _notifications.SendAsync(
-            student.FullName, student.Phone, student.Email, "ManualWhatsApp", body,
-            "WhatsApp", "Application", application.ApplicationId, student.StudentId, ct,
-            bypassVerification: true);
-        await _audit.LogAsync(User.Identity?.Name ?? "System", "SendManualWhatsApp", "Application",
-            application.ApplicationId, null, string.IsNullOrWhiteSpace(template) ? "custom" : template);
-
-        TempData["Success"] = "تم إرسال رسالة الواتساب.";
+        var result = await _messaging.SendAsync(
+            id, channel, messageBody, template, User.Identity?.Name ?? "System",
+            User.AllowedCourseIds(), ct);
+        ApplyMessageResult(result);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("application-messaging")]
+    public async Task<IActionResult> RetryMessage(
+        int id, int messageId, string? returnUrl, CancellationToken ct)
+    {
+        if (!CanMessage) return Forbid();
+
+        var application = await _db.Applications.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ApplicationId == id, ct);
+        if (application is null) return NotFound();
+        if (!User.CanAccessCourse(application.CourseId)) return Forbid();
+
+        var result = await _messaging.RetryAsync(
+            id, messageId, User.Identity?.Name ?? "System", User.AllowedCourseIds(), ct);
+        ApplyMessageResult(result);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+    }
+
+    /// <summary>
+    /// Sends the optional decision message after the decision transaction committed. A delivery
+    /// failure never rolls the decision back: the error is shown and the timeline row can be retried.
+    /// </summary>
+    private async Task TrySendDecisionMessageAsync(
+        int applicationId, bool sendMessage, string? channel, string? template, string? body,
+        CancellationToken ct)
+    {
+        if (!sendMessage) return;
+
+        if (!CanMessage)
+        {
+            TempData["Error"] = "تم تنفيذ القرار، لكن لا تملك صلاحية مراسلة المتقدمين.";
+            return;
+        }
+
+        var result = await _messaging.SendAsync(
+            applicationId, channel, body, template, User.Identity?.Name ?? "System",
+            User.AllowedCourseIds(), ct);
+        ApplyMessageResult(result);
+    }
+
+    private void ApplyMessageResult(ApplicationMessageSendResult result)
+    {
+        if (result.MessageId is int messageId)
+            TempData["MessageConfirmationId"] = messageId;
+
+        var channelLabel = ApplicationMessageChannels.Label(result.Channel);
+        var masked = string.IsNullOrWhiteSpace(result.MaskedRecipient) ? "الوجهة" : result.MaskedRecipient;
+
+        if (result.Accepted)
+        {
+            var statusLabel = ApplicationMessageStatuses.Label(
+                result.Status == ApplicationMessageSendStatus.Sent
+                    ? ApplicationMessageStatuses.Sent
+                    : ApplicationMessageStatuses.Queued);
+            var prior = TempData["Success"] as string;
+            TempData["Success"] = (string.IsNullOrWhiteSpace(prior) ? string.Empty : prior + " ") +
+                $"أُرسلت الرسالة عبر {channelLabel} إلى {masked} ({statusLabel}).";
+        }
+        else
+        {
+            TempData["Error"] = $"لم تُرسل الرسالة عبر {channelLabel}: {result.Error}";
+        }
     }
 
     [HttpGet]

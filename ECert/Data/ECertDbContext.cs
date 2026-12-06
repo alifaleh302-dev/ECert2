@@ -32,6 +32,8 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<ApplicationPhoneVerification> ApplicationPhoneVerifications => Set<ApplicationPhoneVerification>();
     public DbSet<GuestApplicationAccessToken> GuestApplicationAccessTokens => Set<GuestApplicationAccessToken>();
     public DbSet<ApplicationFee> ApplicationFees => Set<ApplicationFee>();
+    public DbSet<ApplicationMessage> ApplicationMessages => Set<ApplicationMessage>();
+    public DbSet<ApplicationContactVerification> ApplicationContactVerifications => Set<ApplicationContactVerification>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -348,6 +350,37 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<AppNotification>()
             .HasIndex(n => new { n.StudentId, n.Status });
+
+        modelBuilder.Entity<ApplicationMessage>()
+            .HasOne(m => m.Application)
+            .WithMany()
+            .HasForeignKey(m => m.ApplicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ApplicationMessage>()
+            .HasOne(m => m.Student)
+            .WithMany()
+            .HasForeignKey(m => m.StudentId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ApplicationMessage>()
+            .HasOne(m => m.Notification)
+            .WithMany()
+            .HasForeignKey(m => m.NotificationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ApplicationMessage>()
+            .HasIndex(m => new { m.ApplicationId, m.CreatedAt });
+
+        modelBuilder.Entity<ApplicationContactVerification>()
+            .HasOne(v => v.Application)
+            .WithMany()
+            .HasForeignKey(v => v.ApplicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ApplicationContactVerification>()
+            .HasIndex(v => new { v.ApplicationId, v.Channel })
+            .IsUnique();
 
         modelBuilder.Entity<StudentNotificationRead>()
             .HasOne<Student>()
