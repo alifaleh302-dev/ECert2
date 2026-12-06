@@ -223,6 +223,129 @@ public class TraineeManagementTests
             db.Students.CountAsync(s => s.Phone == phone)));
     }
 
+    [Fact]
+    public async Task Manager_moves_an_existing_enrollment_to_another_batch()
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة نقل {Guid.NewGuid():N}"[..24]);
+        var firstBatchId = await CreateOpenBatchAsync(courseId);
+        var secondBatchId = await CreateOpenBatchAsync(courseId);
+        var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
+        var seed = await _fixture.Factory.SeedPortalStudentAsync(phone, courseId: courseId);
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var registration = await db.Registrations.SingleAsync(r => r.StudentId == seed.StudentId);
+            registration.BatchId = firstBatchId;
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create",
+            new Dictionary<string, string>
+            {
+                ["StudentId"] = seed.StudentId.ToString(),
+                ["Mode"] = "existing",
+                ["FullNameArabic"] = "اسم محدّث",
+                ["FullNameEnglish"] = "Updated Existing Student",
+                ["Phone"] = phone,
+                ["Gender"] = "Male",
+                ["CourseId"] = courseId.ToString(),
+                ["BatchId"] = secondBatchId.ToString()
+            });
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("/Applications", response.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var moved = await _fixture.Factory.WithDbAsync(db => db.Registrations.AsNoTracking()
+            .SingleAsync(r => r.StudentId == seed.StudentId));
+        Assert.Equal(secondBatchId, moved.BatchId);
+        Assert.Equal(0, await _fixture.Factory.WithDbAsync(db => db.Applications
+            .CountAsync(a => a.StudentId == seed.StudentId && a.CourseId == courseId)));
+    }
+
+    [Fact]
+    public async Task Manager_registers_an_existing_student_by_id_without_duplicating()
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة موجود {Guid.NewGuid():N}"[..24]);
+        var batchId = await CreateOpenBatchAsync(courseId);
+        var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
+        var studentId = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var student = new Student
+            {
+                StudentNumber = $"STU-{Guid.NewGuid():N}"[..18],
+                FullName = "طالب موجود",
+                FullNameArabic = "طالب موجود",
+                FullNameEnglish = "Existing Student",
+                Gender = "Male",
+                Phone = phone,
+                Status = StudentStatuses.Active,
+                CreatedAt = DateTime.Now
+            };
+            db.Students.Add(student);
+            await db.SaveChangesAsync();
+            return student.StudentId;
+        });
+
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create",
+            new Dictionary<string, string>
+            {
+                ["StudentId"] = studentId.ToString(),
+                ["Mode"] = "existing",
+                ["FullNameArabic"] = "طالب موجود",
+                ["FullNameEnglish"] = "Existing Student",
+                ["Phone"] = phone,
+                ["Gender"] = "Male",
+                ["CourseId"] = courseId.ToString(),
+                ["BatchId"] = batchId.ToString()
+            });
+
+        response.EnsureSuccessStatusCode();
+        var application = await _fixture.Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.StudentId == studentId && a.CourseId == courseId));
+        Assert.Equal(batchId, application.BatchId);
+        Assert.Equal(1, await _fixture.Factory.WithDbAsync(db =>
+            db.Students.CountAsync(s => s.Phone == phone)));
+    }
+
+    [Fact]
+    public async Task Admin_can_verify_an_unverified_student_and_release_notifications()
+    {
+        var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
+        var seed = await _fixture.Factory.SeedPortalStudentAsync(phone, fullName: "طالب بانتظار التوثيق");
+        var notificationId = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var notification = new AppNotification
+            {
+                Recipient = "طالب بانتظار التوثيق",
+                StudentId = seed.StudentId,
+                PhoneNumber = phone,
+                NotificationType = NotificationTypes.PaymentReminder,
+                Message = "رسالة معلّقة",
+                Channel = NotificationChannels.WhatsApp,
+                Status = "AwaitingVerification",
+                CreatedAt = DateTime.Now
+            };
+            db.Notifications.Add(notification);
+            await db.SaveChangesAsync();
+            return notification.NotificationId;
+        });
+
+        var admin = await SignInAdminAsync();
+        var response = await admin.PostFormAsync($"/Students/Details/{seed.StudentId}",
+            $"/Students/VerifyAccount?id={seed.StudentId}", new Dictionary<string, string>());
+        response.EnsureSuccessStatusCode();
+        Assert.Equal($"/Students/Details/{seed.StudentId}",
+            response.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var student = await LoadStudentAsync(seed.StudentId);
+        Assert.NotNull(student.PhoneVerifiedAt);
+        var notificationStatus = await _fixture.Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .Where(n => n.NotificationId == notificationId).Select(n => n.Status).SingleAsync());
+        Assert.NotEqual("AwaitingVerification", notificationStatus);
+    }
+
     private async Task<AppClient> SignInAdminAsync()
     {
         var client = AppClient.Create(_fixture.Factory);

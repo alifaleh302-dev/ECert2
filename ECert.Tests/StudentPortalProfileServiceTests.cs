@@ -139,7 +139,7 @@ public class StudentPortalProfileServiceTests
     }
 
     [Fact]
-    public async Task Valid_profile_update_redirects_instead_of_failing()
+    public async Task Valid_profile_update_creates_a_pending_admin_request()
     {
         var phone = NewPhone();
         var seed = await Factory.SeedPortalStudentAsync(phone);
@@ -156,12 +156,21 @@ public class StudentPortalProfileServiceTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("/portal/profile", response.RequestMessage?.RequestUri?.AbsolutePath);
 
+        var pending = await Factory.WithDbAsync(db => db.StudentProfileChangeRequests.AsNoTracking()
+            .Where(r => r.StudentId == seed.StudentId &&
+                        r.Kind == StudentProfileChangeRequestKinds.Profile &&
+                        r.Status == StudentProfileChangeRequestStatuses.Pending)
+            .Select(r => new { r.RequestedFullNameArabic, r.RequestedGender })
+            .SingleAsync());
+        Assert.Equal("اسم محدث", pending.RequestedFullNameArabic);
+        Assert.Equal("Female", pending.RequestedGender);
+
         var stored = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
             .Where(s => s.StudentId == seed.StudentId)
             .Select(s => new { s.FullNameArabic, s.Gender })
             .SingleAsync());
-        Assert.Equal("اسم محدث", stored.FullNameArabic);
-        Assert.Equal("Female", stored.Gender);
+        Assert.NotEqual("اسم محدث", stored.FullNameArabic);
+        Assert.NotEqual("Female", stored.Gender);
     }
 
     [Fact]

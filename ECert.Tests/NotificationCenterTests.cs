@@ -248,9 +248,40 @@ public class NotificationCenterTests
     }
 
     [Fact]
+    public async Task Unverified_student_notifications_wait_for_verification_then_release()
+    {
+        var phone = NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "طالب غير موثّق");
+        var entityId = Random.Shared.Next(1, int.MaxValue);
+
+        await SendAsync("طالب غير موثّق", phone, null,
+            NotificationTypes.ApplicationSubmitted, "تم استلام طلبك", NotificationChannels.WhatsApp,
+            entityType: "Application", entityId: entityId, studentId: seed.StudentId);
+
+        var waiting = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .SingleAsync(n => n.StudentId == seed.StudentId &&
+                              n.RelatedEntityType == "Application" &&
+                              n.RelatedEntityId == entityId));
+        Assert.Equal("AwaitingVerification", waiting.Status);
+        Assert.Equal(phone, waiting.PhoneNumber);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var notifications = scope.ServiceProvider.GetRequiredService<NotificationService>();
+            Assert.Equal(1, await notifications.ReleaseAwaitingVerificationAsync(seed.StudentId));
+        }
+
+        var released = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .SingleAsync(n => n.NotificationId == waiting.NotificationId));
+        // The background WhatsApp worker may already have picked the job up (and marked it
+        // Failed without a live session), so the stable assertion is that it left the hold state.
+        Assert.NotEqual("AwaitingVerification", released.Status);
+    }
+
+    [Fact]
     public async Task Push_is_claimed_once_even_when_the_same_event_uses_two_channels()
     {
-        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب Push");
+        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), email: NewEmail(), fullName: "طالب Push");
         var entityId = Random.Shared.Next(1, int.MaxValue);
         var push = new CapturingPushSender();
 

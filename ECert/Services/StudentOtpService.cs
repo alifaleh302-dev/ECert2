@@ -30,11 +30,14 @@ public sealed class StudentOtpService
     private readonly ECertDbContext _db;
     private readonly IDataProtector _protector;
     private readonly byte[] _key;
+    private readonly NotificationService _notifications;
 
-    public StudentOtpService(ECertDbContext db, IDataProtectionProvider dataProtection, IConfiguration configuration)
+    public StudentOtpService(ECertDbContext db, IDataProtectionProvider dataProtection, IConfiguration configuration,
+        NotificationService notifications)
     {
         _db = db;
         _protector = dataProtection.CreateProtector(ProtectorPurpose);
+        _notifications = notifications;
 
         var secret = configuration["CERT_HMAC_SECRET"];
         if (string.IsNullOrWhiteSpace(secret))
@@ -150,7 +153,10 @@ public sealed class StudentOtpService
         }
 
         challenge.ConsumedAt = now;
+        challenge.Student.MarkChannelVerified(challenge.Channel);
         await _db.SaveChangesAsync(ct);
+
+        await _notifications.ReleaseAwaitingVerificationAsync(challenge.Student.StudentId, ct);
         return new OtpVerification(true, challenge.Student, null, challenge.Purpose);
     }
 

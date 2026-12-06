@@ -51,6 +51,10 @@ public class Student
     /// </summary>
     public DateTime? EmailVerifiedAt { get; set; }
 
+    /// <summary>Set after a successful WhatsApp OTP, or manually by staff. Either this or
+    /// <see cref="EmailVerifiedAt"/> makes the account verified.</summary>
+    public DateTime? PhoneVerifiedAt { get; set; }
+
     [StringLength(80)]
     [Display(Name = "كيف سمعت عنا؟")]
     public string? HeardFrom { get; set; }

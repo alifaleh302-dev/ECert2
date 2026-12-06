@@ -22,6 +22,8 @@
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل الطلاب</a>
         @if (canManage && !isMerged)
         {
+            <a asp-controller="Applications" asp-action="Create" asp-route-studentId="@Model.StudentId"
+               class="btn btn-success"><i class="bi bi-journal-plus"></i> إلحاق بدورة</a>
             <a asp-action="Edit" asp-route-id="@Model.StudentId" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل البيانات</a>
             <a asp-action="Merge" asp-route-id="@Model.StudentId" class="btn btn-outline-danger"><i class="bi bi-people"></i> دمج هوية مكررة</a>
         }
@@ -79,7 +81,23 @@
                 <div class="mb-2">
                     <div class="text-muted small">الحالة</div>
                     <span class="badge bg-secondary-subtle text-secondary-emphasis">@StudentStatuses.Label(Model.Status)</span>
+                    @if (Model.IsVerified())
+                    {
+                        <span class="badge bg-success-subtle text-success-emphasis ms-1">حساب موثّق</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-warning-subtle text-warning-emphasis ms-1">غير موثّق</span>
+                    }
                 </div>
+                @if (canManage && !isMerged && !Model.IsVerified())
+                {
+                    <form asp-action="VerifyAccount" asp-route-id="@Model.StudentId" method="post" class="mt-2">
+                        <button type="submit" class="btn btn-sm btn-outline-success">
+                            <i class="bi bi-patch-check"></i> توثيق الحساب
+                        </button>
+                    </form>
+                }
                 @if (!string.IsNullOrWhiteSpace(Model.Notes))
                 {
                     <div class="mb-0">
@@ -243,6 +261,10 @@
                             {
                                 <span>تعديل الاسم</span>
                             }
+                            else if (request.Kind == StudentProfileChangeRequestKinds.Profile)
+                            {
+                                <span>تعديل البيانات الشخصية والجامعية</span>
+                            }
                             else if (request.Kind == StudentProfileChangeRequestKinds.Phone)
                             {
                                 <span>تعديل الجوال</span>
@@ -260,6 +282,18 @@
                         <div class="small mb-2">
                             <div>الاسم بالعربية المطلوب: <span class="fw-semibold">@(string.IsNullOrWhiteSpace(request.RequestedFullNameArabic) ? "—" : request.RequestedFullNameArabic)</span></div>
                             <div>الاسم بالإنجليزية المطلوب: <span class="fw-semibold" dir="ltr">@(string.IsNullOrWhiteSpace(request.RequestedFullNameEnglish) ? "—" : request.RequestedFullNameEnglish)</span></div>
+                        </div>
+                    }
+                    else if (request.Kind == StudentProfileChangeRequestKinds.Profile)
+                    {
+                        <div class="small mb-2">
+                            <div>الاسم بالعربية: <span class="fw-semibold">@(string.IsNullOrWhiteSpace(request.RequestedFullNameArabic) ? "—" : request.RequestedFullNameArabic)</span></div>
+                            <div>الاسم بالإنجليزية: <span class="fw-semibold" dir="ltr">@(string.IsNullOrWhiteSpace(request.RequestedFullNameEnglish) ? "—" : request.RequestedFullNameEnglish)</span></div>
+                            <div>الجنس: <span class="fw-semibold">@(request.RequestedGender == "Male" ? "ذكر" : request.RequestedGender == "Female" ? "أنثى" : "—")</span></div>
+                            <div>الجامعة: <span class="fw-semibold">@(request.RequestedUniversityName ?? "—")</span></div>
+                            <div>الكلية: <span class="fw-semibold">@(request.RequestedCollegeName ?? "—")</span></div>
+                            <div>التخصص: <span class="fw-semibold">@(request.RequestedSpecializationName ?? "—")</span></div>
+                            <div>المستوى: <span class="fw-semibold">@(request.RequestedAcademicLevel ?? "—")</span></div>
                         </div>
                     }
                     else if (request.Kind == StudentProfileChangeRequestKinds.Phone)

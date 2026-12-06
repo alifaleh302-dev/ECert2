@@ -6,6 +6,40 @@
 <form asp-action="Create" method="post" id="traineeForm" data-trainee-form>
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="ReturnUrl" />
+    <input type="hidden" asp-for="StudentId" />
+    <input type="hidden" asp-for="Mode" />
+
+    @if (Model.IsExistingStudent)
+    {
+        <div class="a-note a-note--info mb-4">
+            <i class="bi bi-person-check" aria-hidden="true"></i>
+            <div>
+                تسجيل طالب موجود. عدّل بياناته عند الحاجة، ثم اختر الدورة والدفعة.
+                إذا كان مسجّلاً في نفس الدورة بدفعة أخرى فسيُحوَّل التسجيل إلى نقل بين الدفعتين.
+            </div>
+        </div>
+        @if (Model.ExistingEnrollments.Any())
+        {
+            <div class="table-responsive mb-4">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr><th>رقم القيد</th><th>الدورة</th><th>الدفعة</th><th>الحالة</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var enrollment in Model.ExistingEnrollments)
+                    {
+                        <tr>
+                            <td dir="ltr">@enrollment.RequestNumber</td>
+                            <td>@enrollment.CourseName</td>
+                            <td dir="ltr">@enrollment.BatchCode</td>
+                            <td>@EnrollmentStatuses.Label(enrollment.Status)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
 
     <div role="alert" aria-live="polite">
                 <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
@@ -89,6 +123,14 @@
             </label>
             <span class="a-hint">بدون هذا الخيار يُسجَّل الطالب كطلب التحاق يراجعه الموظف لاحقاً.</span>
         </div>
+
+        <div class="a-field">
+            <label class="tf-check">
+                <input asp-for="MarkVerified" type="checkbox" />
+                <span>توثيق حساب الطالب يدوياً</span>
+            </label>
+            <span class="a-hint">يُستخدم فقط بعد التحقق من رقم الواتساب أو البريد مع الطالب؛ يحرّر الإشعارات المعلّقة.</span>
+        </div>
     </div>
 
     <h3 class="tf-legend">البيانات الجامعية <span class="tf-legend__optional">اختيارية إلا إذا كانت الدورة تتطلبها</span></h3>
@@ -151,7 +193,7 @@
     <div class="a-form__actions">
         <button type="submit" class="btn btn-primary">
             <i class="bi bi-check2" aria-hidden="true"></i>
-            إضافة الطلب
+            @(Model.IsExistingStudent ? "تسجيل الطالب في الدورة" : "إضافة الطلب")
         </button>
         <a href="@backUrl" class="btn btn-outline-secondary">إلغاء</a>
     </div>

@@ -25,6 +25,8 @@ public class ApplicationsController : Controller
     private readonly ApplicationsImportService _import;
     private readonly ApplicationsExportService _export;
     private readonly ApplicationsBulkDecisionService _bulk;
+    private readonly NotificationService _notifications;
+    private readonly AuditLogService _audit;
 
     public ApplicationsController(
         ECertDbContext db,
@@ -32,7 +34,9 @@ public class ApplicationsController : Controller
         ApplicationsQueryService query,
         ApplicationsImportService import,
         ApplicationsExportService export,
-        ApplicationsBulkDecisionService bulk)
+        ApplicationsBulkDecisionService bulk,
+        NotificationService notifications,
+        AuditLogService audit)
     {
         _db = db;
         _workflow = workflow;
@@ -40,6 +44,8 @@ public class ApplicationsController : Controller
         _import = import;
         _export = export;
         _bulk = bulk;
+        _notifications = notifications;
+        _audit = audit;
     }
 
     private bool HasPermission(string permission) =>
@@ -287,16 +293,72 @@ public class ApplicationsController : Controller
         return ReturnTo(returnUrl, nameof(Index));
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendManualWhatsApp(
+        int id, string? template, string? message, string? returnUrl, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+
+        var application = await _db.Applications
+            .Include(a => a.Student)
+            .FirstOrDefaultAsync(a => a.ApplicationId == id, ct);
+        if (application?.Student is not { } student) return NotFound();
+        if (!User.CanAccessCourse(application.CourseId)) return Forbid();
+        if (string.IsNullOrWhiteSpace(student.Phone))
+        {
+            TempData["Error"] = "لا يوجد رقم واتساب لهذا الطالب.";
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        }
+
+        var body = template switch
+        {
+            "received" => $"تم استلام طلبك {application.ApplicationNumber}. سنبلغك بالقرار بعد المراجعة.",
+            "documents" => $"نرجو إكمال مستندات طلبك {application.ApplicationNumber} لدى إدارة المركز.",
+            "payment" => $"نرجو تسوية رسوم طلبك {application.ApplicationNumber} لاستكمال التسجيل.",
+            _ => message?.Trim()
+        };
+
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            TempData["Error"] = "اكتب نص الرسالة أو اختر قالباً.";
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        }
+
+        await _notifications.SendAsync(
+            student.FullName, student.Phone, student.Email, "ManualWhatsApp", body,
+            "WhatsApp", "Application", application.ApplicationId, student.StudentId, ct,
+            bypassVerification: true);
+        await _audit.LogAsync(User.Identity?.Name ?? "System", "SendManualWhatsApp", "Application",
+            application.ApplicationId, null, string.IsNullOrWhiteSpace(template) ? "custom" : template);
+
+        TempData["Success"] = "تم إرسال رسالة الواتساب.";
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+    }
+
     [HttpGet]
-    public async Task<IActionResult> Create(int? courseId, string? returnUrl)
+    public async Task<IActionResult> Create(int? courseId, string? returnUrl, int? studentId, string? q, string? mode)
     {
         if (!CanManage) return Forbid();
 
         var model = new TraineeFormViewModel
         {
             CourseId = courseId,
-            ReturnUrl = SafeReturnUrl(returnUrl)
+            ReturnUrl = SafeReturnUrl(returnUrl),
+            Mode = mode == "existing" || studentId.HasValue ? "existing" : "new",
+            StudentSearch = q
         };
+
+        if (studentId.HasValue)
+        {
+            await PopulateExistingStudentAsync(model, studentId.Value);
+            if (model.StudentId is null) return NotFound();
+        }
+        else if (model.Mode == "existing" && !string.IsNullOrWhiteSpace(q))
+        {
+            await SearchStudentsAsync(model, q);
+        }
+
         await BuildTraineeFormAsync(model);
         return View(model);
     }
@@ -308,6 +370,7 @@ public class ApplicationsController : Controller
         if (!CanManage) return Forbid();
 
         model.ReturnUrl = SafeReturnUrl(model.ReturnUrl);
+        model.Mode = model.StudentId.HasValue ? "existing" : "new";
         var course = await FindCourseForTraineeAsync(model);
         if (!await ValidateTraineeAsync(model, course))
         {
@@ -336,6 +399,9 @@ public class ApplicationsController : Controller
             SpecializationNameSnapshot = academic?.Specialization.SpecializationName
         };
 
+        if (model.StudentId.HasValue)
+            return await CreateForExistingStudentAsync(model, batch, profile, processedBy);
+
         Application application;
         try
         {
@@ -354,6 +420,9 @@ public class ApplicationsController : Controller
             await BuildTraineeFormAsync(model);
             return View(model);
         }
+
+        if (model.MarkVerified)
+            await MarkVerifiedAsync(application.StudentId, profile.Email);
 
         if (model.AcceptImmediately)
         {
@@ -381,6 +450,255 @@ public class ApplicationsController : Controller
 
         return RedirectToAction(nameof(Details), new { id = application.ApplicationId });
     }
+
+    private async Task<IActionResult> CreateForExistingStudentAsync(
+        TraineeFormViewModel model, CourseBatch batch, StudentProfile profile, string processedBy)
+    {
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == model.StudentId!.Value);
+        if (student == null) return NotFound();
+        if (student.Status == StudentStatuses.Merged)
+        {
+            ModelState.AddModelError(string.Empty, "هذا الملف مدموج في هوية أخرى ولا يمكن التسجيل عليه.");
+            await BuildTraineeFormAsync(model);
+            return View(model);
+        }
+        if (User.AllowedCourseIds() is { } allowed && !allowed.Contains(batch.CourseId))
+            return Forbid();
+
+        var normalizedEmail = StudentDirectoryService.NormalizeEmail(profile.Email);
+        if (await _db.Students.AnyAsync(s =>
+                s.Phone == profile.Phone && s.StudentId != student.StudentId &&
+                s.Status != StudentStatuses.Merged))
+        {
+            ModelState.AddModelError(nameof(model.Phone), "رقم الهاتف مسجل لطالب آخر.");
+        }
+        if (normalizedEmail is not null &&
+            await _db.Students.AnyAsync(s =>
+                s.Email != null && s.Email.Trim().ToLower() == normalizedEmail &&
+                s.StudentId != student.StudentId && s.Status != StudentStatuses.Merged))
+        {
+            ModelState.AddModelError(nameof(model.Email), "البريد الإلكتروني مسجل لطالب آخر.");
+        }
+        if (!ModelState.IsValid)
+        {
+            await BuildTraineeFormAsync(model);
+            return View(model);
+        }
+
+        var activeEnrollment = await _db.Registrations
+            .Include(r => r.Batch)
+            .Where(r => r.StudentId == student.StudentId && r.CourseId == batch.CourseId &&
+                        (r.Status == EnrollmentStatuses.PendingPayment ||
+                         r.Status == EnrollmentStatuses.Accepted ||
+                         r.Status == EnrollmentStatuses.Suspended))
+            .OrderByDescending(r => r.RegistrationDate)
+            .FirstOrDefaultAsync();
+
+        if (activeEnrollment?.BatchId == batch.BatchId)
+        {
+            ModelState.AddModelError(string.Empty,
+                "الطالب مسجّل بالفعل في هذه الدفعة. اختر دفعة أخرى للنقل أو راجع قيده الحالي.");
+            await BuildTraineeFormAsync(model);
+            return View(model);
+        }
+
+        var activeApplication = await _db.Applications
+            .Where(a => a.StudentId == student.StudentId && a.CourseId == batch.CourseId &&
+                        (a.Stage == ApplicationStages.Submitted ||
+                         a.Stage == ApplicationStages.UnderReview ||
+                         a.Stage == ApplicationStages.Waitlisted))
+            .OrderByDescending(a => a.SubmittedAt)
+            .FirstOrDefaultAsync();
+
+        if (activeApplication?.BatchId == batch.BatchId)
+        {
+            ModelState.AddModelError(string.Empty,
+                "لدى الطالب طلب قائم بالفعل في هذه الدفعة.");
+            await BuildTraineeFormAsync(model);
+            return View(model);
+        }
+
+        var oldPhone = student.Phone;
+        var oldEmail = StudentDirectoryService.NormalizeEmail(student.Email);
+        student.FullName = profile.FullNameArabic;
+        student.FullNameArabic = profile.FullNameArabic;
+        student.FullNameEnglish = NullIfBlank(profile.FullNameEnglish);
+        student.Gender = profile.Gender;
+        student.Phone = profile.Phone;
+        student.Email = normalizedEmail;
+        student.HeardFrom = NullIfBlank(profile.HeardFrom);
+        student.UniversityId = profile.UniversityId;
+        student.UniversityNameSnapshot = profile.UniversityNameSnapshot;
+        student.CollegeId = profile.CollegeId;
+        student.CollegeNameSnapshot = profile.CollegeNameSnapshot;
+        student.AcademicSpecializationId = profile.AcademicSpecializationId;
+        student.SpecializationNameSnapshot = profile.SpecializationNameSnapshot;
+        student.AcademicLevel = profile.AcademicLevel;
+        if (!string.Equals(oldPhone, profile.Phone, StringComparison.Ordinal))
+            student.PhoneVerifiedAt = null;
+        if (!string.Equals(oldEmail, normalizedEmail, StringComparison.Ordinal))
+            student.EmailVerifiedAt = null;
+        student.UpdatedAt = DateTime.Now;
+        await _db.SaveChangesAsync();
+
+        if (model.MarkVerified)
+            await MarkVerifiedAsync(student.StudentId, profile.Email);
+
+        if (activeEnrollment != null)
+        {
+            try
+            {
+                await _workflow.TransferAsync(activeEnrollment.RegistrationId, batch.BatchId, processedBy);
+                TempData["Success"] =
+                    $"تم نقل الطالب من الدفعة {activeEnrollment.Batch?.BatchCode ?? "-"} إلى {batch.BatchCode} بدلاً من إنشاء قيد جديد.";
+                return RedirectToAction(nameof(Index));
+            }
+            catch (InvalidOperationException ex)
+            {
+                ModelState.AddModelError(string.Empty, ex.Message);
+                await BuildTraineeFormAsync(model);
+                return View(model);
+            }
+        }
+
+        if (activeApplication != null)
+        {
+            activeApplication.BatchId = batch.BatchId;
+            activeApplication.SeatHeldUntil = null;
+            await _db.SaveChangesAsync();
+            await _audit.LogAsync(processedBy, "TransferApplication", "Application",
+                activeApplication.ApplicationId, null, $"Batch {batch.BatchCode}");
+            TempData["Success"] = $"تم نقل الطلب {activeApplication.ApplicationNumber} إلى الدفعة {batch.BatchCode}.";
+            return RedirectToAction(nameof(Details), new { id = activeApplication.ApplicationId });
+        }
+
+        Application application;
+        try
+        {
+            application = await _workflow.SubmitAsync(new ApplicationSubmission
+            {
+                BatchId = batch.BatchId,
+                Profile = profile,
+                Source = ApplicationSources.Staff,
+                CreatedBy = processedBy,
+                BypassRegistrationWindow = true
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            await BuildTraineeFormAsync(model);
+            return View(model);
+        }
+
+        if (model.AcceptImmediately)
+        {
+            try
+            {
+                var result = await _workflow.ApproveAsync(application.ApplicationId, processedBy);
+                TempData["Success"] = result.Stage == ApplicationStages.Waitlisted
+                    ? "أُنشئ الطلب لكن الدفعة ممتلئة؛ بقي في قائمة الانتظار دون فاتورة."
+                    : $"تم تسجيل الطالب واعتماده، وأُنشئ القيد والفاتورة للطلب {application.ApplicationNumber}.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["Error"] = $"أُنشئ الطلب {application.ApplicationNumber}، لكن تعذّر اعتماده: {ex.Message}";
+            }
+        }
+        else
+        {
+            TempData["Success"] = $"تمت إضافة الطلب {application.ApplicationNumber} للطالب الموجود.";
+        }
+
+        return RedirectToAction(nameof(Details), new { id = application.ApplicationId });
+    }
+
+    private async Task PopulateExistingStudentAsync(TraineeFormViewModel model, int studentId)
+    {
+        var student = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.StudentId == studentId);
+        if (student == null || student.Status == StudentStatuses.Merged) return;
+
+        if (User.AllowedCourseIds() is { } allowed && !await StudentTouchesCoursesAsync(studentId, allowed))
+            return;
+
+        model.StudentId = student.StudentId;
+        model.FullNameArabic = student.FullNameArabic ?? student.FullName;
+        model.FullNameEnglish = student.FullNameEnglish;
+        model.Gender = student.Gender;
+        model.Phone = student.Phone;
+        model.Email = student.Email;
+        model.HeardFrom = student.HeardFrom;
+        model.UniversityId = student.UniversityId;
+        model.CollegeId = student.CollegeId;
+        model.AcademicSpecializationId = student.AcademicSpecializationId;
+        model.AcademicLevel = student.AcademicLevel;
+
+        model.ExistingEnrollments = await _db.Registrations.AsNoTracking()
+            .Where(r => r.StudentId == studentId)
+            .OrderByDescending(r => r.RegistrationDate)
+            .Select(r => new TraineeEnrollmentRow(
+                r.RegistrationId,
+                r.RequestNumber ?? string.Empty,
+                r.Course.CourseNameArabic ?? r.Course.CourseName,
+                r.Batch != null ? r.Batch.BatchCode : string.Empty,
+                r.Status,
+                r.Status == EnrollmentStatuses.PendingPayment ||
+                r.Status == EnrollmentStatuses.Accepted ||
+                r.Status == EnrollmentStatuses.Suspended))
+            .Take(12)
+            .ToListAsync();
+    }
+
+    private async Task SearchStudentsAsync(TraineeFormViewModel model, string q)
+    {
+        var term = q.Trim();
+        if (term.Length == 0) return;
+
+        var query = _db.Students.AsNoTracking()
+            .Where(s => s.Status != StudentStatuses.Merged)
+            .Where(s => s.FullName.Contains(term) ||
+                        s.StudentNumber.Contains(term) ||
+                        s.Phone.Contains(term) ||
+                        (s.Email != null && s.Email.Contains(term)));
+
+        if (User.AllowedCourseIds() is { } allowed)
+            query = query.Where(s =>
+                s.Enrollments.Any(r => allowed.Contains(r.CourseId)) ||
+                s.Applications.Any(a => allowed.Contains(a.CourseId)));
+
+        model.StudentResults = await query
+            .OrderBy(s => s.FullName)
+            .Take(25)
+            .Select(s => new StudentSearchRow(
+                s.StudentId,
+                s.StudentNumber,
+                s.FullName,
+                s.Phone,
+                s.Email,
+                s.Enrollments.Count(),
+                s.Applications.Count()))
+            .ToListAsync();
+    }
+
+    private async Task MarkVerifiedAsync(int studentId, string? email)
+    {
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId);
+        if (student == null) return;
+
+        var now = DateTime.Now;
+        if (!string.IsNullOrWhiteSpace(student.Phone))
+            student.PhoneVerifiedAt ??= now;
+        if (!string.IsNullOrWhiteSpace(email))
+            student.EmailVerifiedAt ??= now;
+        student.UpdatedAt = now;
+        await _db.SaveChangesAsync();
+        await _notifications.ReleaseAwaitingVerificationAsync(studentId);
+    }
+
+    private async Task<bool> StudentTouchesCoursesAsync(int studentId, IReadOnlyCollection<int> allowed) =>
+        await _db.Students.AnyAsync(s => s.StudentId == studentId &&
+            (s.Enrollments.Any(r => allowed.Contains(r.CourseId)) ||
+             s.Applications.Any(a => allowed.Contains(a.CourseId))));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -665,6 +983,24 @@ public class ApplicationsController : Controller
 
         model.CourseRequiresAcademicDetails =
             model.Courses.FirstOrDefault(c => c.CourseId == model.CourseId)?.RequiresAcademicDetails == true;
+
+        if (model.StudentId.HasValue)
+        {
+            model.ExistingEnrollments = await _db.Registrations.AsNoTracking()
+                .Where(r => r.StudentId == model.StudentId.Value)
+                .OrderByDescending(r => r.RegistrationDate)
+                .Select(r => new TraineeEnrollmentRow(
+                    r.RegistrationId,
+                    r.RequestNumber ?? string.Empty,
+                    r.Course.CourseNameArabic ?? r.Course.CourseName,
+                    r.Batch != null ? r.Batch.BatchCode : string.Empty,
+                    r.Status,
+                    r.Status == EnrollmentStatuses.PendingPayment ||
+                    r.Status == EnrollmentStatuses.Accepted ||
+                    r.Status == EnrollmentStatuses.Suspended))
+                .Take(12)
+                .ToListAsync();
+        }
     }
 
     private static string? NullIfBlank(string? value) =>

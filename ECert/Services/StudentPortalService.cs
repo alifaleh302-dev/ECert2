@@ -323,6 +323,8 @@ public partial class StudentPortalService
         var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId, ct);
         if (student is null) return "تعذر العثور على الحساب.";
 
+        if (!string.Equals(student.Phone, normalized, StringComparison.Ordinal))
+            student.PhoneVerifiedAt = null;
         student.Phone = normalized;
         student.UpdatedAt = DateTime.Now;
         await _db.SaveChangesAsync(ct);

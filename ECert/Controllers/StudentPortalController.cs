@@ -247,8 +247,8 @@ public class StudentPortalController : Controller
         }
 
         TempData["portal_profile_notice"] = result.NameChangeRequested
-            ? "تم حفظ التغييرات، وتغيير الاسم بانتظار موافقة الإدارة."
-            : "تم تحديث بياناتك.";
+            ? "تم إرسال طلب تعديل البيانات إلى الإدارة، وسيُطبّق بعد الموافقة."
+            : "لم تتغير البيانات.";
         return RedirectToAction(nameof(Profile));
     }
 

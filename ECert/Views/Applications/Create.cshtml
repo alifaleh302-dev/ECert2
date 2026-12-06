@@ -1,8 +1,10 @@
 @model TraineeFormViewModel
 @{
-    ViewData["Title"] = "متدرب جديد";
-    ViewData["PageIcon"] = "bi-person-plus";
-    ViewData["PageDesc"] = "أضف طلب التحاق يدوياً لطالب جديد أو موجود";
+    var existingMode = Model.Mode == "existing";
+    var selectedStudent = Model.IsExistingStudent;
+    ViewData["Title"] = selectedStudent ? "تسجيل طالب موجود" : existingMode ? "اختيار طالب" : "متدرب جديد";
+    ViewData["PageIcon"] = selectedStudent ? "bi-person-check" : "bi-person-plus";
+    ViewData["PageDesc"] = "أضف طلب التحاق يدوياً لطالب جديد أو سجّل طالباً موجوداً في دورة ودفعة";
     ViewData["BreadcrumbParent"] = "طلبات الالتحاق";
     ViewData["BreadcrumbParentController"] = "Applications";
     Layout = "_AdminLayout";
@@ -15,18 +17,100 @@
     </div>
 </div>
 
-<div class="a-card">
-    <div class="a-card__header">
-        <h2 class="a-card__title"><i class="bi bi-person-plus" aria-hidden="true"></i> بيانات المتدرب الجديد</h2>
-    </div>
-    <div class="a-card__body">
-        <div class="a-note a-note--info mb-4">
-            <i class="bi bi-info-circle" aria-hidden="true"></i>
-            <div>يُنشأ سجل الطالب وطلب الالتحاق تلقائياً. اختر «اعتماد مباشر» لإنشاء القيد والفاتورة فوراً، أو اتركه ليبقى الطلب في صندوق المراجعة.</div>
-        </div>
-        <partial name="_TraineeForm" model="Model" />
-    </div>
+<div class="mb-3 d-flex gap-2">
+    <a asp-action="Create" asp-route-courseId="@Model.CourseId"
+       class="btn @(existingMode ? "btn-outline-primary" : "btn-primary")">
+        <i class="bi bi-person-plus"></i> طالب جديد
+    </a>
+    <a asp-action="Create" asp-route-mode="existing" asp-route-courseId="@Model.CourseId"
+       class="btn @(existingMode ? "btn-primary" : "btn-outline-primary")">
+        <i class="bi bi-search"></i> طالب موجود
+    </a>
 </div>
+
+@if (existingMode && !selectedStudent)
+{
+    <div class="a-card">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-search" aria-hidden="true"></i> ابحث عن الطالب</h2>
+        </div>
+        <div class="a-card__body">
+            <form asp-action="Create" method="get" class="mb-3">
+                <input type="hidden" name="mode" value="existing" />
+                <input type="hidden" name="courseId" value="@Model.CourseId" />
+                <div class="input-group">
+                    <input name="q" value="@Model.StudentSearch" class="form-control"
+                           placeholder="ابحث بالاسم أو رقم الطالب أو الهاتف أو البريد" autofocus />
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> بحث</button>
+                </div>
+            </form>
+
+            @if (!string.IsNullOrWhiteSpace(Model.StudentSearch))
+            {
+                if (Model.StudentResults.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr><th>رقم الطالب</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>القيود</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var student in Model.StudentResults)
+                            {
+                                <tr>
+                                    <td dir="ltr">@student.StudentNumber</td>
+                                    <td>@student.FullName</td>
+                                    <td dir="ltr">@student.Phone</td>
+                                    <td dir="ltr">@student.Email</td>
+                                    <td>@student.EnrollmentCount / @student.ApplicationCount</td>
+                                    <td class="text-end">
+                                        <a asp-action="Create" asp-route-studentId="@student.StudentId"
+                                           asp-route-courseId="@Model.CourseId" class="btn btn-sm btn-primary">
+                                            اختيار وتسجيل
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="a-note a-note--info">
+                        <i class="bi bi-info-circle"></i>
+                        <div>لا يوجد طالب مطابق. جرّب بحثاً آخر أو أضف طالباً جديداً.</div>
+                    </div>
+                }
+            }
+            else
+            {
+                <p class="a-hint mb-0">اكتب كلمة بحث لعرض الطلاب. لا يتم إنشاء أي سجل قبل اختيار الطالب.</p>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="a-card">
+        <div class="a-card__header">
+            <h2 class="a-card__title">
+                <i class="bi @(selectedStudent ? "bi-person-check" : "bi-person-plus")" aria-hidden="true"></i>
+                @(selectedStudent ? "تسجيل طالب موجود في دورة" : "بيانات المتدرب الجديد")
+            </h2>
+        </div>
+        <div class="a-card__body">
+            @if (!selectedStudent)
+            {
+                <div class="a-note a-note--info mb-4">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    <div>يُنشأ سجل الطالب وطلب الالتحاق تلقائياً. اختر «اعتماد مباشر» لإنشاء القيد والفاتورة فوراً، أو اتركه ليبقى الطلب في صندوق المراجعة.</div>
+                </div>
+            }
+            <partial name="_TraineeForm" model="Model" />
+        </div>
+    </div>
+}
 
 @section Styles {
     <link href="~/css/registrations.css" rel="stylesheet" asp-append-version="true" />

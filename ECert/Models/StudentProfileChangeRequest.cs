@@ -30,6 +30,27 @@ public class StudentProfileChangeRequest
     [StringLength(30)]
     public string? RequestedPhone { get; set; }
 
+    [StringLength(20)]
+    public string? RequestedGender { get; set; }
+
+    public int? RequestedUniversityId { get; set; }
+
+    public int? RequestedCollegeId { get; set; }
+
+    public int? RequestedAcademicSpecializationId { get; set; }
+
+    [StringLength(80)]
+    public string? RequestedAcademicLevel { get; set; }
+
+    [StringLength(160)]
+    public string? RequestedUniversityName { get; set; }
+
+    [StringLength(160)]
+    public string? RequestedCollegeName { get; set; }
+
+    [StringLength(160)]
+    public string? RequestedSpecializationName { get; set; }
+
     [Required]
     [StringLength(20)]
     public string Status { get; set; } = StudentProfileChangeRequestStatuses.Pending;
@@ -49,6 +70,7 @@ public static class StudentProfileChangeRequestKinds
 {
     public const string Name = "Name";
     public const string Phone = "Phone";
+    public const string Profile = "Profile";
 }
 
 public static class StudentProfileChangeRequestStatuses

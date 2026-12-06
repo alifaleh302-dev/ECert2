@@ -69,25 +69,18 @@
 <div class="pt-card mt-3">
     <h2 class="pt-card__title mb-3"><i class="bi bi-person-lines-fill"></i> بياناتي</h2>
 
-    @if (profileEdit.HasPendingNameRequest)
+    @if (profileEdit.HasPendingProfileRequest)
     {
         <div class="pt-alert is-info">
             <i class="bi bi-hourglass-split"></i>
-            <span>لديك طلب تعديل اسم قيد المراجعة لدى الإدارة، وسيُحدّث اسمك بعد الموافقة عليه.</span>
+            <span>لديك طلب تعديل بيانات قيد المراجعة لدى الإدارة، وسيُحدّث ملفك بعد الموافقة عليه.</span>
         </div>
     }
-    @if (profileEdit.NameEditRequiresApproval)
+    else
     {
         <div class="pt-alert is-info">
             <i class="bi bi-shield-check"></i>
-            <span>بعد إصدار شهادة، يُرسل أي تغيير على الاسم كطلب إلى الإدارة للموافقة عليه قبل تطبيقه.</span>
-        </div>
-    }
-    else if (!profileEdit.NameEditAllowed)
-    {
-        <div class="pt-alert is-info">
-            <i class="bi bi-info-circle"></i>
-            <span>لا يمكن تعديل الاسم من البوابة حاليًا. تواصل مع الإدارة عند الحاجة.</span>
+            <span>أي تغيير على الاسم أو الجنس أو البيانات الجامعية يُرسل كطلب إلى الإدارة للموافقة عليه قبل تطبيقه.</span>
         </div>
     }
 

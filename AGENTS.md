@@ -477,6 +477,27 @@ dotnet test ECert.slnx
 - **الاختبارات:** `MobileApiTests` يغطي تسجيل الجهاز ونقله بين حسابين والحذف ورفض
   المنصة غير المدعومة؛ `push_repository_test.dart` يغطي عقد POST/DELETE في Flutter.
 
+## 24. توثيق حساب الطالب وتقييد الإشعارات
+
+- **معنى «موثّق»:** `Student.EmailVerifiedAt != null` أو `Student.PhoneVerifiedAt != null`
+  (واحد يكفي). الأدوات في `Models/StudentVerification.cs`.
+- **متى يُضبط:** نجاح OTP واتساب/بريد في `StudentOtpService`، أو موظف عبر
+  `StudentsController.VerifyAccount`، أو خيار «توثيق الحساب يدوياً» في نموذج المتدرب.
+- **البوابة:** تغيير البريد يضبط `EmailVerifiedAt` بعد تأكيد الرمز على البريد الجديد.
+  تغيير الواتساب عبر البوابة يُصفّر `PhoneVerifiedAt` لأن الرمز يُرسل للرقم الحالي؛
+  موافقة الإدارة على تغيير الرقم تضبطه من جديد.
+- **تقييد الإرسال:** `NotificationService.SendAsync` ينشئ Inbox دائماً، لكنه يحفظ
+  الصف الخارجي بحالة `AwaitingVerification` ولا يرسل واتساب/بريد/Push حتى التوثيق.
+  `ReleaseAwaitingVerificationAsync` يحرّر الصفوف بعد التوثيق.
+- **الاستثناءات المقصودة:** رموز OTP نفسها تُرسل قبل التوثيق (هي وسيلة التوثيق)،
+  والإرسال اليدوي من `ApplicationsController.SendManualWhatsApp` يتجاوز البوابة
+  (`bypassVerification: true`) لأنه إجراء موظف واعٍ.
+- **طلبات تعديل البيانات:** الاسم/الجنس/البيانات الجامعية من البوابة تُحفظ في
+  `StudentProfileChangeRequests` بنوع `Profile` وتنتظر موافقة الإدارة؛ لا تُطبّق مباشرة.
+- **إعادة استخدام الطالب:** `Applications/Create?mode=existing` يبحث بالاسم/الرقم/الهاتف،
+  ويعيد استخدام `StudentId` بدل إنشاء هوية جديدة. إن كان للطالب قيد نشط في نفس الدورة
+  بدفعة أخرى، يُنفّذ `EnrollmentWorkflowService.TransferAsync` بدل إنشاء قيد ثانٍ.
+
 ### المتبقي بعد الموجة 7
 
 - **تشغيل Push فعلياً:** يحتاج مفاتيح Firebase/APNs واختباراً على جهاز حقيقي؛

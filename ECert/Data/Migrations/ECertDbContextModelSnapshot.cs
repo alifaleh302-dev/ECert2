@@ -141,6 +141,9 @@ namespace ECert.Data.Migrations
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("longtext");
 
+                    b.Property<DateTime?>("PushSentAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("Recipient")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -162,7 +165,12 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("int");
+
                     b.HasKey("NotificationId");
+
+                    b.HasIndex("StudentId", "Status");
 
                     b.ToTable("Notifications");
                 });
@@ -2761,6 +2769,9 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
 
+                    b.Property<DateTime?>("PhoneVerifiedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("SpecializationNameSnapshot")
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)");
@@ -2918,8 +2929,22 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("RequestedAcademicLevel")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<int?>("RequestedAcademicSpecializationId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("RequestedCollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestedCollegeName")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
 
                     b.Property<string>("RequestedFullNameArabic")
                         .HasMaxLength(100)
@@ -2929,9 +2954,24 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<string>("RequestedGender")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<string>("RequestedPhone")
                         .HasMaxLength(30)
                         .HasColumnType("varchar(30)");
+
+                    b.Property<string>("RequestedSpecializationName")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<int?>("RequestedUniversityId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestedUniversityName")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -3308,6 +3348,16 @@ namespace ECert.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("College");
+                });
+
+            modelBuilder.Entity("ECert.Models.AppNotification", b =>
+                {
+                    b.HasOne("ECert.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("ECert.Models.Application", b =>

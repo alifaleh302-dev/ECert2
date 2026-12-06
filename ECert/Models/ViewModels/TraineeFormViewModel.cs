@@ -10,9 +10,15 @@ namespace ECert.Models.ViewModels;
 public class TraineeFormViewModel
 {
     public int? RegistrationId { get; set; }
+    public int? StudentId { get; set; }
     public string? RequestNumber { get; set; }
     public string? Status { get; set; }
     public string? ReturnUrl { get; set; }
+    public string? Mode { get; set; }
+    public string? StudentSearch { get; set; }
+    public List<StudentSearchRow> StudentResults { get; set; } = new();
+    public List<TraineeEnrollmentRow> ExistingEnrollments { get; set; } = new();
+    public bool IsExistingStudent => StudentId.HasValue;
 
     [Required(ErrorMessage = "الاسم بالعربية مطلوب")]
     [StringLength(100)]
@@ -66,6 +72,10 @@ public class TraineeFormViewModel
     [Display(Name = "اعتماد المتدرب مباشرة وإنشاء الفاتورة")]
     public bool AcceptImmediately { get; set; }
 
+    /// <summary>Staff confirms the phone/email they entered, so queued notifications can be released.</summary>
+    [Display(Name = "توثيق الحساب يدوياً بعد التحقق من البيانات")]
+    public bool MarkVerified { get; set; }
+
     // Display-only.
     public bool IsEdit => RegistrationId.HasValue;
     public bool CourseLocked { get; set; }
@@ -80,3 +90,20 @@ public class TraineeFormViewModel
     public List<AcademicSpecialization> Specializations { get; set; } = new();
     public List<AcademicLevelOption> Levels { get; set; } = new();
 }
+
+public sealed record StudentSearchRow(
+    int StudentId,
+    string StudentNumber,
+    string FullName,
+    string Phone,
+    string? Email,
+    int EnrollmentCount,
+    int ApplicationCount);
+
+public sealed record TraineeEnrollmentRow(
+    int RegistrationId,
+    string RequestNumber,
+    string CourseName,
+    string BatchCode,
+    string Status,
+    bool OccupiesSeat);

@@ -429,14 +429,31 @@ public class StudentPortalTests
         });
 
         Assert.Equal("/portal/profile", response.RequestMessage?.RequestUri?.AbsolutePath);
+        var pending = await Factory.WithDbAsync(db => db.StudentProfileChangeRequests.AsNoTracking()
+            .Where(r => r.StudentId == seed.StudentId &&
+                        r.Kind == StudentProfileChangeRequestKinds.Profile &&
+                        r.Status == StudentProfileChangeRequestStatuses.Pending)
+            .Select(r => new
+            {
+                r.RequestedUniversityId,
+                r.RequestedCollegeId,
+                r.RequestedAcademicSpecializationId,
+                r.RequestedAcademicLevel
+            })
+            .SingleAsync());
+        Assert.Equal(universityId, pending.RequestedUniversityId);
+        Assert.Equal(collegeId, pending.RequestedCollegeId);
+        Assert.Equal(specializationId, pending.RequestedAcademicSpecializationId);
+        Assert.Equal(level, pending.RequestedAcademicLevel);
+
         var stored = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
             .Where(s => s.StudentId == seed.StudentId)
             .Select(s => new { s.UniversityId, s.CollegeId, s.AcademicSpecializationId, s.AcademicLevel })
             .SingleAsync());
-        Assert.Equal(universityId, stored.UniversityId);
-        Assert.Equal(collegeId, stored.CollegeId);
-        Assert.Equal(specializationId, stored.AcademicSpecializationId);
-        Assert.Equal(level, stored.AcademicLevel);
+        Assert.Null(stored.UniversityId);
+        Assert.Null(stored.CollegeId);
+        Assert.Null(stored.AcademicSpecializationId);
+        Assert.Null(stored.AcademicLevel);
     }
 
     [Fact]
@@ -508,7 +525,7 @@ public class StudentPortalTests
 
         var pending = await Factory.WithDbAsync(db => db.StudentProfileChangeRequests.AsNoTracking()
             .SingleAsync(r => r.StudentId == seed.StudentId &&
-                             r.Kind == StudentProfileChangeRequestKinds.Name &&
+                             r.Kind == StudentProfileChangeRequestKinds.Profile &&
                              r.Status == StudentProfileChangeRequestStatuses.Pending));
         var unchanged = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
             .Where(s => s.StudentId == seed.StudentId).Select(s => s.FullNameArabic).SingleAsync());

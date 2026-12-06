@@ -490,5 +490,35 @@
                 </div>
             </div>
         }
+
+        @if (canManage && student != null)
+        {
+            <div class="a-card mt-3">
+                <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-whatsapp" aria-hidden="true"></i> رسالة واتساب يدوية</h2>
+                </div>
+                <div class="a-card__body">
+                    <p class="a-hint">تُرسل حتى لو كان حساب المتقدم غير موثّق. لا تُرسل تلقائياً.</p>
+                    <form asp-action="SendManualWhatsApp" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.ApplicationId" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <label class="form-label small mb-1" for="waTemplate">قالب سريع</label>
+                        <select id="waTemplate" name="template" class="form-select form-select-sm mb-2">
+                            <option value="">رسالة مخصصة</option>
+                            <option value="received">استلام الطلب</option>
+                            <option value="documents">طلب مستندات ناقصة</option>
+                            <option value="payment">تذكير بالدفع</option>
+                        </select>
+                        <label class="form-label small mb-1" for="waMessage">نص الرسالة</label>
+                        <textarea id="waMessage" name="message" class="form-control mb-2" rows="3" maxlength="1000"
+                                  placeholder="اكتب رسالتك هنا، أو اختر قالباً أعلاه."></textarea>
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-whatsapp"></i> إرسال عبر واتساب
+                        </button>
+                    </form>
+                </div>
+            </div>
+        }
     </div>
 </div>

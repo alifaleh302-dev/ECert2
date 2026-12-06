@@ -10,6 +10,10 @@ public class AppNotification
     [Display(Name = "المستلم")]
     public string Recipient { get; set; } = string.Empty;
 
+    /// <summary>Set when the recipient resolves to a student; keeps queued delivery tied to the identity.</summary>
+    public int? StudentId { get; set; }
+    public Student? Student { get; set; }
+
     [Display(Name = "رقم الهاتف")]
     public string? PhoneNumber { get; set; }
 
@@ -30,10 +34,13 @@ public class AppNotification
     [Display(Name = "الحالة")]
     [StringLength(40)]
     public string Status { get; set; } = "Pending";
-    // Pending, Sent, Failed
+    // Pending, Queued, Sent, Failed, AwaitingVerification
 
     [Display(Name = "وقت الإرسال")]
     public DateTime? SentAt { get; set; }
+
+    /// <summary>Set once a push was attempted for a queued notification, so release cannot push twice.</summary>
+    public DateTime? PushSentAt { get; set; }
 
     [Display(Name = "عدد المحاولات")]
     public int RetryCount { get; set; } = 0;

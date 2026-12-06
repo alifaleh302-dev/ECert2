@@ -333,6 +333,15 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<StudentProfileChangeRequest>()
             .HasIndex(r => new { r.StudentId, r.Status, r.RequestedAt });
 
+        modelBuilder.Entity<AppNotification>()
+            .HasOne(n => n.Student)
+            .WithMany()
+            .HasForeignKey(n => n.StudentId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<AppNotification>()
+            .HasIndex(n => new { n.StudentId, n.Status });
+
         modelBuilder.Entity<StudentNotificationRead>()
             .HasOne<Student>()
             .WithMany()

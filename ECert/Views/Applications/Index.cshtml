@@ -38,7 +38,8 @@
     <div class="page-actions d-flex flex-wrap gap-2">
         @if (canManage)
         {
-            <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-person-plus"></i> متدرب جديد</a>
+            <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-person-plus"></i> طالب جديد</a>
+            <a asp-action="Create" asp-route-mode="existing" asp-route-returnUrl="@returnUrl" class="btn btn-outline-primary"><i class="bi bi-person-check"></i> تسجيل طالب موجود</a>
             <a asp-action="Import" class="btn btn-outline-primary"><i class="bi bi-cloud-arrow-up"></i> استيراد</a>
         }
         <a asp-action="ExportXlsx" asp-route-stage="@activeStage" asp-route-search="@activeSearch"

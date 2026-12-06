@@ -91,12 +91,12 @@ public class StudentProfileService
         };
 
         edit.HasValidCertificate = hasValidCertificate;
-        edit.HasPendingNameRequest = pendingKinds.Contains(StudentProfileChangeRequestKinds.Name);
+        edit.HasPendingNameRequest = pendingKinds.Contains(StudentProfileChangeRequestKinds.Name) ||
+            pendingKinds.Contains(StudentProfileChangeRequestKinds.Profile);
+        edit.HasPendingProfileRequest = pendingKinds.Contains(StudentProfileChangeRequestKinds.Profile);
         edit.HasPendingPhoneRequest = pendingKinds.Contains(StudentProfileChangeRequestKinds.Phone);
-        edit.NameEditAllowed = !hasValidCertificate ||
-            string.IsNullOrWhiteSpace(student.FullNameArabic) ||
-            string.IsNullOrWhiteSpace(student.FullNameEnglish);
-        edit.NameEditRequiresApproval = !edit.NameEditAllowed;
+        edit.NameEditAllowed = true;
+        edit.NameEditRequiresApproval = true;
 
         edit.Universities = await _db.Universities.AsNoTracking()
             .Where(u => u.IsActive)
@@ -242,87 +242,86 @@ public class StudentProfileService
             }
         }
 
-        var hasValidCertificate = await HasValidCertificateAsync(studentId, ct);
-        var namesBlank =
-            string.IsNullOrWhiteSpace(student.FullNameArabic) ||
-            string.IsNullOrWhiteSpace(student.FullNameEnglish);
-        var directNameEdit = !hasValidCertificate || namesBlank;
+        if (!modelStateValid || errors.Count > 0)
+            return ProfileUpdateResult.Invalid(errors);
 
         var requestedArabic = (model.FullNameArabic ?? string.Empty).Trim();
         var requestedEnglish = (model.FullNameEnglish ?? string.Empty).Trim();
         var currentArabic = (student.FullNameArabic ?? string.Empty).Trim();
         var currentEnglish = (student.FullNameEnglish ?? string.Empty).Trim();
-        var namesDiffer =
+        var requestedGender = gender ?? student.Gender;
+        var requestedUniversityId = academicSupplied ? university!.UniversityId : student.UniversityId;
+        var requestedCollegeId = academicSupplied ? college!.CollegeId : student.CollegeId;
+        var requestedSpecializationId = academicSupplied
+            ? specialization!.AcademicSpecializationId
+            : student.AcademicSpecializationId;
+        var requestedLevel = academicSupplied ? level : student.AcademicLevel;
+        var requestedUniversityName = academicSupplied
+            ? university!.UniversityName
+            : student.UniversityNameSnapshot;
+        var requestedCollegeName = academicSupplied
+            ? college!.CollegeName
+            : student.CollegeNameSnapshot;
+        var requestedSpecializationName = academicSupplied
+            ? specialization!.SpecializationName
+            : student.SpecializationNameSnapshot;
+
+        var hasChanges =
             !string.Equals(requestedArabic, currentArabic, StringComparison.Ordinal) ||
-            !string.Equals(requestedEnglish, currentEnglish, StringComparison.Ordinal);
+            !string.Equals(requestedEnglish, currentEnglish, StringComparison.Ordinal) ||
+            !string.Equals(requestedGender, student.Gender, StringComparison.Ordinal) ||
+            requestedUniversityId != student.UniversityId ||
+            requestedCollegeId != student.CollegeId ||
+            requestedSpecializationId != student.AcademicSpecializationId ||
+            !string.Equals(requestedLevel, student.AcademicLevel, StringComparison.Ordinal);
 
-        var requestNameChange = false;
-        if (!directNameEdit && namesDiffer)
+        if (!hasChanges)
+            return ProfileUpdateResult.Updated(false);
+
+        var pendingProfile = await _db.StudentProfileChangeRequests.AnyAsync(r =>
+            r.StudentId == studentId &&
+            r.Status == StudentProfileChangeRequestStatuses.Pending &&
+            (r.Kind == StudentProfileChangeRequestKinds.Profile ||
+             r.Kind == StudentProfileChangeRequestKinds.Name), ct);
+        if (pendingProfile)
         {
-            var pendingName = await _db.StudentProfileChangeRequests.AnyAsync(r =>
-                r.StudentId == studentId &&
-                r.Status == StudentProfileChangeRequestStatuses.Pending &&
-                r.Kind == StudentProfileChangeRequestKinds.Name, ct);
-            if (pendingName)
-                Add(nameof(PortalProfileEditViewModel.FullNameArabic),
-                    "لديك طلب تغيير اسم قيد المراجعة بالفعل.");
-            else
-                requestNameChange = true;
-        }
-
-        if (!modelStateValid || errors.Count > 0)
+            Add(nameof(PortalProfileEditViewModel.FullNameArabic),
+                "لديك طلب تعديل بيانات قيد المراجعة بالفعل.");
             return ProfileUpdateResult.Invalid(errors);
-
-        var oldSummary = $"الاسم: {student.FullName} | الجنس: {student.Gender ?? "-"}";
-
-        if (academicSupplied)
-        {
-            student.UniversityId = university!.UniversityId;
-            student.UniversityNameSnapshot = university.UniversityName;
-            student.CollegeId = college!.CollegeId;
-            student.CollegeNameSnapshot = college.CollegeName;
-            student.AcademicSpecializationId = specialization!.AcademicSpecializationId;
-            student.SpecializationNameSnapshot = specialization.SpecializationName;
-            student.AcademicLevel = level;
-        }
-        if (gender is not null)
-            student.Gender = gender;
-
-        if (directNameEdit)
-        {
-            student.FullNameArabic = NullIfBlank(requestedArabic);
-            student.FullNameEnglish = NullIfBlank(requestedEnglish);
-            if (!string.IsNullOrWhiteSpace(requestedArabic))
-                student.FullName = requestedArabic;
-        }
-        else if (requestNameChange)
-        {
-            _db.StudentProfileChangeRequests.Add(new StudentProfileChangeRequest
-            {
-                StudentId = studentId,
-                Kind = StudentProfileChangeRequestKinds.Name,
-                RequestedFullNameArabic = NullIfBlank(requestedArabic),
-                RequestedFullNameEnglish = NullIfBlank(requestedEnglish),
-                Status = StudentProfileChangeRequestStatuses.Pending
-            });
         }
 
-        student.UpdatedAt = DateTime.Now;
+        _db.StudentProfileChangeRequests.Add(new StudentProfileChangeRequest
+        {
+            StudentId = studentId,
+            Kind = StudentProfileChangeRequestKinds.Profile,
+            RequestedFullNameArabic = NullIfBlank(requestedArabic),
+            RequestedFullNameEnglish = NullIfBlank(requestedEnglish),
+            RequestedGender = NullIfBlank(requestedGender),
+            RequestedUniversityId = requestedUniversityId,
+            RequestedCollegeId = requestedCollegeId,
+            RequestedAcademicSpecializationId = requestedSpecializationId,
+            RequestedAcademicLevel = NullIfBlank(requestedLevel),
+            RequestedUniversityName = NullIfBlank(requestedUniversityName),
+            RequestedCollegeName = NullIfBlank(requestedCollegeName),
+            RequestedSpecializationName = NullIfBlank(requestedSpecializationName),
+            Status = StudentProfileChangeRequestStatuses.Pending
+        });
+
         await _db.SaveChangesAsync(ct);
 
-        var newSummary = requestNameChange
-            ? $"الاسم: {student.FullName} | الجنس: {student.Gender ?? "-"} | طلب تغيير اسم قيد المراجعة"
-            : $"الاسم: {student.FullName} | الجنس: {student.Gender ?? "-"}";
-        await _audit.LogAsync($"student:{studentId}", "UpdateProfile", "Student", studentId,
-            oldSummary, newSummary, clientIp);
+        var oldSummary = $"الاسم: {student.FullName} | الجنس: {student.Gender ?? "-"}";
+        await _audit.LogAsync($"student:{studentId}", "RequestProfileChange", "Student", studentId,
+            oldSummary, "طلب تعديل بيانات قيد مراجعة الإدارة", clientIp);
 
-        return ProfileUpdateResult.Updated(requestNameChange);
+        return ProfileUpdateResult.Updated(true);
     }
 
     private Task<bool> HasValidCertificateAsync(int studentId, CancellationToken ct) =>
         _db.Certificates.AsNoTracking().AnyAsync(c =>
             c.Registration != null &&
-            c.Registration.StudentId == studentId, ct);
+            c.Registration.StudentId == studentId &&
+            c.RevokedAt == null &&
+            c.Status != "Revoked", ct);
 
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

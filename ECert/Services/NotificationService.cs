@@ -52,6 +52,7 @@ public static class NotificationTemplateRenderer
 public class NotificationService
 {
     private const string WhatsAppChannel = NotificationChannels.WhatsApp;
+    private const string AwaitingVerificationStatus = "AwaitingVerification";
     private const string PortalLoginPath = "/portal/login";
     private const string TemplateLanguage = "ar";
     private const int DedupeKeyMaxLength = 128;
@@ -94,10 +95,12 @@ public class NotificationService
         string? entityType = null,
         int? entityId = null,
         int? studentId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool bypassVerification = false)
     {
         channel = await ResolveChannelAsync(channel);
         var student = await ResolveStudentAsync(studentId, phone, email, ct);
+        var isVerified = student is null || student.IsVerified() || bypassVerification;
 
         var template = await FindTemplateAsync(type, channel, ct);
         var variables = BuildVariables(recipient, message, type, channel, entityType, entityId, student);
@@ -132,7 +135,7 @@ public class NotificationService
 
             // A single event can be sent through more than one channel; PushSentAt makes the
             // push once-per-inbox-row rather than once-per-channel.
-            if (_push.IsConfigured && inbox.PushSentAt is null &&
+            if (isVerified && _push.IsConfigured && inbox.PushSentAt is null &&
                 await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct))
             {
                 var claimed = await _db.InAppNotifications
@@ -155,6 +158,7 @@ public class NotificationService
         var notification = new AppNotification
         {
             Recipient = recipient,
+            StudentId = student?.StudentId,
             PhoneNumber = phone,
             Email = email,
             NotificationType = type,
@@ -165,6 +169,14 @@ public class NotificationService
             RelatedEntityType = entityType,
             RelatedEntityId = entityId
         };
+
+        if (!isVerified)
+        {
+            notification.Status = AwaitingVerificationStatus;
+            _db.Notifications.Add(notification);
+            await _db.SaveChangesAsync(ct);
+            return;
+        }
 
         if (IsWhatsApp(channel))
         {
@@ -188,6 +200,66 @@ public class NotificationService
 
         _db.Notifications.Add(notification);
         await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Delivers everything that was held back while the account was unverified. Called after an
+    /// email/WhatsApp OTP succeeds or after staff mark the account verified.
+    /// </summary>
+    public async Task<int> ReleaseAwaitingVerificationAsync(int studentId, CancellationToken ct = default)
+    {
+        var pending = await _db.Notifications
+            .Where(n => n.StudentId == studentId && n.Status == AwaitingVerificationStatus)
+            .OrderBy(n => n.NotificationId)
+            .ToListAsync(ct);
+        if (pending.Count == 0) return 0;
+
+        var pushed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var notification in pending)
+        {
+            if (IsWhatsApp(notification.Channel))
+            {
+                if (string.IsNullOrWhiteSpace(notification.PhoneNumber))
+                {
+                    notification.Status = "Failed";
+                    notification.ErrorMessage = "لا يوجد رقم هاتف لإرسال رسالة واتساب.";
+                }
+                else
+                {
+                    notification.Status = "Queued";
+                    await _queue.EnqueueAsync(new WhatsAppMessageJob(
+                        notification.NotificationId, notification.Recipient,
+                        notification.PhoneNumber, notification.Message));
+                }
+            }
+            else
+            {
+                // SMS/email remain simulated in this build, matching the normal send path.
+                notification.Status = "Sent";
+                notification.SentAt = DateTime.Now;
+            }
+
+            if (_push.IsConfigured && notification.PushSentAt is null &&
+                await _inbox.IsChannelEnabledAsync(studentId, notification.NotificationType,
+                    NotificationChannels.Push, ct))
+            {
+                var pushKey = $"{notification.NotificationType}|{notification.RelatedEntityType}|{notification.RelatedEntityId}";
+                if (pushed.Add(pushKey))
+                {
+                    notification.PushSentAt = DateTime.Now;
+                    await _push.SendAsync(
+                        studentId,
+                        NotificationTypes.Title(notification.NotificationType),
+                        NotificationTemplateRenderer.StripPortalLinkLine(notification.Message),
+                        NotificationTypes.Url(notification.NotificationType),
+                        notification.NotificationType,
+                        NotificationTypes.Priority(notification.NotificationType), ct);
+                }
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return pending.Count;
     }
 
     public async Task RetryAsync(int notificationId)

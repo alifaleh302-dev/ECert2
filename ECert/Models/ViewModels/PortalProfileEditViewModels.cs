@@ -37,6 +37,7 @@ public class PortalProfileEditViewModel
 
     public bool HasValidCertificate { get; set; }
     public bool HasPendingNameRequest { get; set; }
+    public bool HasPendingProfileRequest { get; set; }
     public bool HasPendingPhoneRequest { get; set; }
 
     public List<AcademicOption> Universities { get; set; } = new();

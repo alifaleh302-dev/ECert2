@@ -130,7 +130,7 @@ public class EnrollmentWorkflowService
             (hasSeat
                 ? "طلبك قيد المراجعة وسنبلغك بالقرار."
                 : "الدفعة مكتملة العدد وأُضفت إلى قائمة الانتظار."),
-            "WhatsApp", "Application", application.ApplicationId);
+            "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
 
         await transaction.CommitAsync(ct);
         return application;
@@ -222,7 +222,7 @@ public class EnrollmentWorkflowService
             await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
                 "ApplicationRejected",
                 $"نأسف لإبلاغك بأن طلبك {application.ApplicationNumber} لم يُقبل. السبب: {reason}",
-                "WhatsApp", "Application", application.ApplicationId);
+                "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
         }
 
         return application;
@@ -279,7 +279,7 @@ public class EnrollmentWorkflowService
                 "ApplicationCancelled",
                 $"تم إلغاء طلبك {application.ApplicationNumber}." +
                 (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
-                "WhatsApp", "Application", application.ApplicationId);
+                "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
         }
 
         if (application.BatchId > 0)
@@ -447,7 +447,7 @@ public class EnrollmentWorkflowService
             await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
                 "EnrollmentTransferred",
                 $"تم نقلك من الدفعة {previousCode ?? "-"} إلى الدفعة {target.BatchCode}.",
-                "WhatsApp", "Enrollment", enrollment.RegistrationId);
+                "WhatsApp", "Enrollment", enrollment.RegistrationId, studentId: student.StudentId);
         }
 
         if (previousBatchId.HasValue)
@@ -610,7 +610,7 @@ public class EnrollmentWorkflowService
                 "EnrollmentActivated",
                 $"تم تأكيد تسجيلك في دفعة {enrollment.Batch?.BatchCode ?? string.Empty}. " +
                 "يمكنك الآن متابعة دوراتك وفواتيرك من بوابة الطالب.",
-                "WhatsApp", "Enrollment", enrollment.RegistrationId);
+                "WhatsApp", "Enrollment", enrollment.RegistrationId, studentId: student.StudentId);
         }
 
         return true;
@@ -764,7 +764,7 @@ public class EnrollmentWorkflowService
             $"تم قبولك مبدئياً في دفعة {batch.BatchCode}. " +
             $"مقعدك محجوز حتى {application.SeatHeldUntil:yyyy-MM-dd HH:mm}. " +
             $"فاتورتك {invoice.InvoiceNumber} بمبلغ {invoice.TotalAmount:0.##}.",
-            "WhatsApp", "Application", application.ApplicationId);
+            "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
     }
 
     /// <summary>Promotes the oldest waitlisted applications while seats remain.</summary>

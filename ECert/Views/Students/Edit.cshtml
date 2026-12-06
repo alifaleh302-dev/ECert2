@@ -1,9 +1,14 @@
 @model ECert.Models.Student
+@using ECert.Models
 @{
     ViewData["Title"] = "تعديل بيانات الطالب";
     ViewData["PageIcon"] = "bi-pencil-square";
     ViewData["PageDesc"] = Model.StudentNumber;
     Layout = "_AdminLayout";
+    var universities = ViewBag.Universities as List<University> ?? new();
+    var colleges = ViewBag.Colleges as List<College> ?? new();
+    var specializations = ViewBag.Specializations as List<AcademicSpecialization> ?? new();
+    var levels = ViewBag.Levels as List<AcademicLevelOption> ?? new();
 }
 <div class="page-header">
     <partial name="_PageHeader" />
@@ -20,20 +25,76 @@
                 <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
             </div>
 
-            <div class="a-field">
-                <label class="a-label a-label--required" for="fullName">الاسم الكامل</label>
-                <input id="fullName" name="fullName" value="@Model.FullName" class="form-control" required />
+            <div class="a-form__grid a-form__grid--2">
+                <div class="a-field">
+                    <label class="a-label a-label--required" for="fullNameArabic">الاسم بالعربية</label>
+                    <input id="fullNameArabic" name="fullNameArabic" value="@(Model.FullNameArabic ?? Model.FullName)" class="form-control" required />
+                </div>
+                <div class="a-field">
+                    <label class="a-label" for="fullNameEnglish">الاسم بالإنجليزية</label>
+                    <input id="fullNameEnglish" name="fullNameEnglish" value="@Model.FullNameEnglish" class="form-control" dir="ltr" />
+                </div>
+                <div class="a-field">
+                    <label class="a-label a-label--required" for="phone">رقم الهاتف</label>
+                    <input id="phone" name="phone" value="@Model.Phone" class="form-control" dir="ltr" required />
+                    <span class="a-hint">يُستخدم لمطابقة الطالب في كل تسجيل جديد ولدخول البوابة.</span>
+                </div>
+                <div class="a-field">
+                    <label class="a-label" for="email">البريد الإلكتروني</label>
+                    <input id="email" name="email" type="email" value="@Model.Email" class="form-control" dir="ltr" />
+                </div>
+                <div class="a-field">
+                    <label class="a-label" for="gender">الجنس</label>
+                    <select id="gender" name="gender" class="form-select">
+                        <option value="">اختر</option>
+                        <option value="Male" selected="@(Model.Gender == "Male" ? "selected" : null)">ذكر</option>
+                        <option value="Female" selected="@(Model.Gender == "Female" ? "selected" : null)">أنثى</option>
+                    </select>
+                </div>
             </div>
 
-            <div class="a-field">
-                <label class="a-label a-label--required" for="phone">رقم الهاتف</label>
-                <input id="phone" name="phone" value="@Model.Phone" class="form-control" dir="ltr" required />
-                <span class="a-hint">يُستخدم لمطابقة الطالب في كل تسجيل جديد ولدخول البوابة.</span>
-            </div>
-
-            <div class="a-field">
-                <label class="a-label" for="email">البريد الإلكتروني</label>
-                <input id="email" name="email" type="email" value="@Model.Email" class="form-control" dir="ltr" />
+            <h3 class="tf-legend mt-3">البيانات الجامعية</h3>
+            <div class="a-form__grid a-form__grid--2">
+                <div class="a-field">
+                    <label class="a-label" for="universityId">الجامعة</label>
+                    <select id="universityId" name="universityId" class="form-select" data-edit-university>
+                        <option value="">بدون بيانات جامعية</option>
+                        @foreach (var university in universities)
+                        {
+                            <option value="@university.UniversityId" selected="@(Model.UniversityId == university.UniversityId ? "selected" : null)">@university.UniversityName</option>
+                        }
+                    </select>
+                </div>
+                <div class="a-field">
+                    <label class="a-label" for="collegeId">الكلية</label>
+                    <select id="collegeId" name="collegeId" class="form-select" data-edit-college>
+                        <option value="">اختر الكلية</option>
+                        @foreach (var college in colleges)
+                        {
+                            <option value="@college.CollegeId" data-university-id="@college.UniversityId" selected="@(Model.CollegeId == college.CollegeId ? "selected" : null)">@college.CollegeName</option>
+                        }
+                    </select>
+                </div>
+                <div class="a-field">
+                    <label class="a-label" for="academicSpecializationId">التخصص</label>
+                    <select id="academicSpecializationId" name="academicSpecializationId" class="form-select" data-edit-specialization>
+                        <option value="">اختر التخصص</option>
+                        @foreach (var specialization in specializations)
+                        {
+                            <option value="@specialization.AcademicSpecializationId" data-college-id="@specialization.CollegeId" selected="@(Model.AcademicSpecializationId == specialization.AcademicSpecializationId ? "selected" : null)">@specialization.SpecializationName</option>
+                        }
+                    </select>
+                </div>
+                <div class="a-field">
+                    <label class="a-label" for="academicLevel">المستوى الدراسي</label>
+                    <select id="academicLevel" name="academicLevel" class="form-select" data-edit-level>
+                        <option value="">اختر المستوى</option>
+                        @foreach (var level in levels)
+                        {
+                            <option value="@level.LevelName" data-specialization-id="@level.AcademicSpecializationId" selected="@(Model.AcademicLevel == level.LevelName ? "selected" : null)">@level.LevelName</option>
+                        }
+                    </select>
+                </div>
             </div>
 
             <div class="a-field">
@@ -48,3 +109,39 @@
         </form>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const university = document.querySelector('[data-edit-university]');
+            const college = document.querySelector('[data-edit-college]');
+            const specialization = document.querySelector('[data-edit-specialization]');
+            const level = document.querySelector('[data-edit-level]');
+
+            const filter = (select, attribute, parent) => {
+                const value = parent.value;
+                [...select.options].forEach(option => {
+                    if (!option.value) return;
+                    const parentId = option.dataset[attribute];
+                    option.hidden = Boolean(value) && parentId && parentId !== value;
+                });
+            };
+
+            university?.addEventListener('change', () => {
+                college.value = '';
+                specialization.value = '';
+                level.value = '';
+                filter(college, 'universityId', university);
+            });
+            college?.addEventListener('change', () => {
+                specialization.value = '';
+                level.value = '';
+                filter(specialization, 'collegeId', college);
+            });
+            specialization?.addEventListener('change', () => {
+                level.value = '';
+                filter(level, 'specializationId', specialization);
+            });
+        })();
+    </script>
+}

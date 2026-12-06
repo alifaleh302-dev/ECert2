@@ -15,12 +15,15 @@ public class StudentsController : Controller
     private readonly ECertDbContext _db;
     private readonly StudentMergeService _merge;
     private readonly AuditLogService _audit;
+    private readonly NotificationService _notifications;
 
-    public StudentsController(ECertDbContext db, StudentMergeService merge, AuditLogService audit)
+    public StudentsController(ECertDbContext db, StudentMergeService merge, AuditLogService audit,
+        NotificationService notifications)
     {
         _db = db;
         _merge = merge;
         _audit = audit;
+        _notifications = notifications;
     }
 
     private bool HasPermission(string permission) =>
@@ -142,12 +145,16 @@ public class StudentsController : Controller
         if (User.AllowedCourseIds() is { } allowed && !await StudentTouchesCoursesAsync(id, allowed))
             return Forbid();
 
+        await PopulateStudentEditOptionsAsync();
         return View(student);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, string fullName, string phone, string? email, string? notes)
+    public async Task<IActionResult> Edit(int id, string? fullName, string? fullNameArabic,
+        string? fullNameEnglish, string phone, string? email, string? gender,
+        int? universityId, int? collegeId, int? academicSpecializationId, string? academicLevel,
+        string? notes)
     {
         if (!CanManage) return Forbid();
 
@@ -190,18 +197,67 @@ public class StudentsController : Controller
             return RedirectToAction(nameof(Edit), new { id });
         }
 
-        if (string.IsNullOrWhiteSpace(fullName))
+        var arabic = string.IsNullOrWhiteSpace(fullNameArabic) ? fullName?.Trim() : fullNameArabic.Trim();
+        if (string.IsNullOrWhiteSpace(arabic))
         {
             TempData["Error"] = "اسم الطالب مطلوب.";
             return RedirectToAction(nameof(Edit), new { id });
         }
 
-        student.FullName = fullName.Trim();
-        student.FullNameArabic = fullName.Trim();
-        student.Phone = normalized;
+        if (gender is not (null or "Male" or "Female"))
+        {
+            TempData["Error"] = "قيمة الجنس غير صالحة.";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+
+        University? university = null;
+        College? college = null;
+        AcademicSpecialization? specialization = null;
+        var level = academicLevel?.Trim();
+        var hasAcademic = universityId.HasValue || collegeId.HasValue ||
+                          academicSpecializationId.HasValue || !string.IsNullOrWhiteSpace(level);
+        if (hasAcademic)
+        {
+            if (!universityId.HasValue || !collegeId.HasValue ||
+                !academicSpecializationId.HasValue || string.IsNullOrWhiteSpace(level))
+            {
+                TempData["Error"] = "أكمل البيانات الجامعية: الجامعة والكلية والتخصص والمستوى.";
+                return RedirectToAction(nameof(Edit), new { id });
+            }
+
+            university = await _db.Universities.FirstOrDefaultAsync(u => u.UniversityId == universityId);
+            college = await _db.Colleges.FirstOrDefaultAsync(c => c.CollegeId == collegeId);
+            specialization = await _db.AcademicSpecializations
+                .FirstOrDefaultAsync(s => s.AcademicSpecializationId == academicSpecializationId);
+            if (university == null || college == null || specialization == null ||
+                college.UniversityId != university.UniversityId ||
+                specialization.CollegeId != college.CollegeId ||
+                !await _db.AcademicLevelOptions.AnyAsync(l =>
+                    l.AcademicSpecializationId == specialization.AcademicSpecializationId &&
+                    l.LevelName == level))
+            {
+                TempData["Error"] = "البيانات الجامعية غير متسلسلة بشكل صحيح.";
+                return RedirectToAction(nameof(Edit), new { id });
+            }
+        }
+
+        student.FullName = arabic;
+        student.FullNameArabic = arabic;
+        student.FullNameEnglish = string.IsNullOrWhiteSpace(fullNameEnglish) ? null : fullNameEnglish.Trim();
+        if (!string.Equals(student.Phone, normalized, StringComparison.Ordinal))
+            student.PhoneVerifiedAt = null;
         if (!string.Equals(StudentDirectoryService.NormalizeEmail(student.Email), normalizedEmail, StringComparison.Ordinal))
             student.EmailVerifiedAt = null;
+        student.Phone = normalized;
         student.Email = normalizedEmail;
+        student.Gender = gender;
+        student.UniversityId = university?.UniversityId;
+        student.UniversityNameSnapshot = university?.UniversityName;
+        student.CollegeId = college?.CollegeId;
+        student.CollegeNameSnapshot = college?.CollegeName;
+        student.AcademicSpecializationId = specialization?.AcademicSpecializationId;
+        student.SpecializationNameSnapshot = specialization?.SpecializationName;
+        student.AcademicLevel = hasAcademic ? level : null;
         student.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
         student.UpdatedAt = DateTime.Now;
 
@@ -209,6 +265,51 @@ public class StudentsController : Controller
         await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "Student", student.StudentId, null, student.FullName);
 
         TempData["Success"] = "تم تحديث بيانات الطالب.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    private async Task PopulateStudentEditOptionsAsync()
+    {
+        ViewBag.Universities = await _db.Universities.AsNoTracking()
+            .OrderByDescending(u => u.IsActive).ThenBy(u => u.UniversityName).ToListAsync();
+        ViewBag.Colleges = await _db.Colleges.AsNoTracking()
+            .OrderByDescending(c => c.IsActive).ThenBy(c => c.CollegeName).ToListAsync();
+        ViewBag.Specializations = await _db.AcademicSpecializations.AsNoTracking()
+            .OrderByDescending(s => s.IsActive).ThenBy(s => s.SpecializationName).ToListAsync();
+        ViewBag.Levels = await _db.AcademicLevelOptions.AsNoTracking()
+            .OrderByDescending(l => l.IsActive).ThenBy(l => l.SortOrder).ThenBy(l => l.LevelName).ToListAsync();
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> VerifyAccount(int id)
+    {
+        if (!CanManage) return Forbid();
+
+        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == id);
+        if (student == null) return NotFound();
+        if (student.Status == StudentStatuses.Merged)
+        {
+            TempData["Error"] = "هذا الملف مدموج في هوية أخرى ولا يمكن توثيقه.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        if (User.AllowedCourseIds() is { } allowed && !await StudentTouchesCoursesAsync(id, allowed))
+            return Forbid();
+
+        var now = DateTime.Now;
+        if (!string.IsNullOrWhiteSpace(student.Phone))
+            student.PhoneVerifiedAt ??= now;
+        if (!string.IsNullOrWhiteSpace(student.Email))
+            student.EmailVerifiedAt ??= now;
+        student.UpdatedAt = now;
+
+        await _db.SaveChangesAsync();
+        await _notifications.ReleaseAwaitingVerificationAsync(student.StudentId);
+        await _audit.LogAsync(User.Identity?.Name ?? "", "VerifyAccount", "Student", student.StudentId,
+            null, "Account marked verified by staff");
+
+        TempData["Success"] = "تم توثيق حساب الطالب وإرسال الإشعارات المعلّقة.";
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -344,6 +445,42 @@ public class StudentsController : Controller
             }
             student.UpdatedAt = DateTime.Now;
         }
+        else if (request.Kind == StudentProfileChangeRequestKinds.Profile)
+        {
+            var arabic = string.IsNullOrWhiteSpace(request.RequestedFullNameArabic)
+                ? student.FullNameArabic
+                : request.RequestedFullNameArabic.Trim();
+            var english = string.IsNullOrWhiteSpace(request.RequestedFullNameEnglish)
+                ? student.FullNameEnglish
+                : request.RequestedFullNameEnglish.Trim();
+            var gender = string.IsNullOrWhiteSpace(request.RequestedGender)
+                ? student.Gender
+                : request.RequestedGender.Trim();
+
+            if (gender is not (null or "Male" or "Female"))
+            {
+                TempData["Error"] = "قيمة الجنس في الطلب غير صالحة.";
+                return RedirectToAction(nameof(Details), new { id = request.StudentId });
+            }
+
+            if (!string.IsNullOrWhiteSpace(arabic))
+            {
+                student.FullNameArabic = arabic;
+                student.FullName = arabic;
+            }
+            if (!string.IsNullOrWhiteSpace(english))
+                student.FullNameEnglish = english;
+            student.Gender = gender;
+
+            student.UniversityId = request.RequestedUniversityId;
+            student.UniversityNameSnapshot = request.RequestedUniversityName;
+            student.CollegeId = request.RequestedCollegeId;
+            student.CollegeNameSnapshot = request.RequestedCollegeName;
+            student.AcademicSpecializationId = request.RequestedAcademicSpecializationId;
+            student.SpecializationNameSnapshot = request.RequestedSpecializationName;
+            student.AcademicLevel = request.RequestedAcademicLevel;
+            student.UpdatedAt = DateTime.Now;
+        }
         else if (request.Kind == StudentProfileChangeRequestKinds.Phone)
         {
             var normalized = PhoneNumbers.Normalize(request.RequestedPhone);
@@ -364,6 +501,7 @@ public class StudentsController : Controller
             }
 
             student.Phone = normalized;
+            student.PhoneVerifiedAt = DateTime.Now;
             student.UpdatedAt = DateTime.Now;
         }
         else

@@ -72,11 +72,14 @@ public class StudentMergeService
         // SaveChanges could otherwise update the keeper first and trip the unique index.
         var duplicateEmail = duplicate.Email;
         var duplicateEmailVerifiedAt = duplicate.EmailVerifiedAt;
+        var duplicatePhone = duplicate.Phone;
+        var duplicatePhoneVerifiedAt = duplicate.PhoneVerifiedAt;
         duplicate.Email = null;
         duplicate.EmailVerifiedAt = null;
         await _db.SaveChangesAsync(ct);
 
-        MergeProfile(keeper, duplicate, duplicateEmail, duplicateEmailVerifiedAt);
+        MergeProfile(keeper, duplicate, duplicateEmail, duplicateEmailVerifiedAt,
+            duplicatePhone, duplicatePhoneVerifiedAt);
 
         if (keeper.UserId == null && duplicate.UserId != null)
             keeper.UserId = duplicate.UserId;
@@ -152,7 +155,8 @@ public class StudentMergeService
     }
 
     private static void MergeProfile(Student keeper, Student duplicate,
-        string? duplicateEmail, DateTime? duplicateEmailVerifiedAt)
+        string? duplicateEmail, DateTime? duplicateEmailVerifiedAt,
+        string? duplicatePhone, DateTime? duplicatePhoneVerifiedAt)
     {
         keeper.FullNameArabic ??= duplicate.FullNameArabic;
         keeper.FullNameEnglish ??= duplicate.FullNameEnglish;
@@ -165,6 +169,14 @@ public class StudentMergeService
         {
             keeper.Email = StudentDirectoryService.NormalizeEmail(duplicateEmail);
             keeper.EmailVerifiedAt = duplicateEmailVerifiedAt;
+        }
+
+        if (keeper.PhoneVerifiedAt is null &&
+            duplicatePhoneVerifiedAt != null &&
+            !string.IsNullOrWhiteSpace(duplicatePhone) &&
+            string.Equals(keeper.Phone, duplicatePhone, StringComparison.Ordinal))
+        {
+            keeper.PhoneVerifiedAt = duplicatePhoneVerifiedAt;
         }
 
         keeper.HeardFrom ??= duplicate.HeardFrom;
