@@ -15,7 +15,13 @@ public class CoursesApiController : ControllerBase
 {
     private readonly ECertDbContext _db;
     private readonly AuditLogService _audit;
-    public CoursesApiController(ECertDbContext db, AuditLogService audit) { _db = db; _audit = audit; }
+    private readonly NumberSequenceService _numbers;
+    public CoursesApiController(ECertDbContext db, AuditLogService audit, NumberSequenceService numbers)
+    {
+        _db = db;
+        _audit = audit;
+        _numbers = numbers;
+    }
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
 
@@ -84,7 +90,7 @@ public class CoursesApiController : ControllerBase
         var batch = new CourseBatch
         {
             CourseId = course.CourseId,
-            BatchCode = $"B-{DateTime.Now.Year}-001",
+            BatchCode = await _numbers.NextBatchCodeAsync(),
             Name = "الدفعة الأولى",
             Price = req.Price,
             Status = status == CourseStatuses.Published ? BatchStatuses.Published : BatchStatuses.Draft,
@@ -144,7 +150,7 @@ public class CoursesApiController : ControllerBase
             batch = new CourseBatch
             {
                 CourseId = id,
-                BatchCode = $"B-{DateTime.Now.Year}-001",
+                BatchCode = await _numbers.NextBatchCodeAsync(),
                 Name = "الدفعة الأولى",
                 DeliveryMode = DeliveryModes.InPerson,
                 SeatHoldHours = 72,

@@ -18,6 +18,7 @@ public sealed class NumberSequenceService
     private const string Applications = "Application";
     private const string Registrations = "Registration";
     private const string Students = "Student";
+    private const string Batches = "Batch";
 
     private readonly ECertDbContext _db;
     private readonly ILogger<NumberSequenceService> _logger;
@@ -37,12 +38,37 @@ public sealed class NumberSequenceService
     public Task<string> NextStudentNumberAsync(CancellationToken ct = default) =>
         NextAsync(Students, "STU", "Students", "StudentNumber", ct);
 
-    private async Task<string> NextAsync(
+    /// <summary>
+    /// Allocates the next batch code in <c>YYYY-NNN</c> form. The counter is shared by every course,
+    /// so the year's sequence is global. The existence check only matters when a code was inserted
+    /// outside the generator (for example, an old manual row); the database's unique index remains
+    /// the final guarantee.
+    /// </summary>
+    public async Task<string> NextBatchCodeAsync(CancellationToken ct = default)
+    {
+        var year = DateTime.Now.Year;
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var code = await NextCoreAsync(
+                Batches, $"{year}-", year, "CourseBatches", "BatchCode", 3, ct);
+            if (!await _db.CourseBatches.AnyAsync(b => b.BatchCode == code, ct))
+                return code;
+        }
+
+        throw new InvalidOperationException("Unable to allocate a unique batch code.");
+    }
+
+    private Task<string> NextAsync(
         string name, string prefix, string table, string column, CancellationToken ct)
     {
         var year = DateTime.Now.Year;
-        var effectivePrefix = $"{prefix}-{year}-";
+        return NextCoreAsync(name, $"{prefix}-{year}-", year, table, column, 5, ct);
+    }
 
+    private async Task<string> NextCoreAsync(
+        string name, string effectivePrefix, int year, string table, string column, int digits,
+        CancellationToken ct)
+    {
         var connection = _db.Database.GetDbConnection();
         var openedHere = false;
         if (connection.State != ConnectionState.Open)
@@ -99,7 +125,7 @@ public sealed class NumberSequenceService
                 "Allocated {Name} number {Value} for {Year} ({Path}).",
                 name, value, year, existing is null ? "insert" : "update");
 
-            return $"{effectivePrefix}{value:D5}";
+            return $"{effectivePrefix}{value.ToString($"D{digits}")}";
         }
         catch
         {

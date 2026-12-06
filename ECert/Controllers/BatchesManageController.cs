@@ -20,15 +20,18 @@ public class BatchesManageController : Controller
     private readonly EnrollmentWorkflowService _workflow;
     private readonly AuditLogService _audit;
     private readonly CourseCommandService _courses;
+    private readonly NumberSequenceService _numbers;
 
     public BatchesManageController(ECertDbContext db, BatchCapacityService capacity,
-        EnrollmentWorkflowService workflow, AuditLogService audit, CourseCommandService courses)
+        EnrollmentWorkflowService workflow, AuditLogService audit, CourseCommandService courses,
+        NumberSequenceService numbers)
     {
         _db = db;
         _capacity = capacity;
         _workflow = workflow;
         _audit = audit;
         _courses = courses;
+        _numbers = numbers;
     }
 
     private bool HasPermission(string permission) =>
@@ -140,14 +143,14 @@ public class BatchesManageController : Controller
         if (course == null || !User.CanAccessCourse(course.CourseId))
             return Forbid();
 
-        if (string.IsNullOrWhiteSpace(batch.BatchCode))
-            batch.BatchCode = await SuggestBatchCodeAsync(course.CourseId);
+        batch.BatchCode = await _numbers.NextBatchCodeAsync();
+        ModelState.Remove(nameof(batch.BatchCode));
 
         batch.SelectedInstructorIds = CourseInstructorSync.NormalizeIds(batch.SelectedInstructorIds);
         foreach (var issue in await _courses.ValidateInstructorsAsync(batch.SelectedInstructorIds))
             ModelState.AddModelError(issue.Field, issue.Message);
 
-        if (!await ValidateBatchAsync(batch))
+        if (!ValidateBatch(batch))
         {
             ViewBag.Courses = await CoursesForPickerAsync();
             ViewBag.Instructors = await InstructorsForPickerAsync();
@@ -225,19 +228,21 @@ public class BatchesManageController : Controller
             return Forbid();
 
         form.BatchId = id;
+        // The code is assigned at creation and is never editable afterwards.
+        form.BatchCode = batch.BatchCode;
+        ModelState.Remove(nameof(form.BatchCode));
         form.SelectedInstructorIds = CourseInstructorSync.NormalizeIds(form.SelectedInstructorIds);
         foreach (var issue in await _courses.ValidateInstructorsAsync(form.SelectedInstructorIds))
             ModelState.AddModelError(issue.Field, issue.Message);
 
-        if (!await ValidateBatchAsync(form))
+        if (!ValidateBatch(form))
         {
             ViewBag.Courses = await CoursesForPickerAsync();
             ViewBag.Instructors = await InstructorsForPickerAsync();
             return View(form);
         }
 
-        var occupied = await _db.Registrations.CountAsync(r =>
-            r.BatchId == id && EnrollmentStatuses.OccupiesSeat(r.Status));
+        var occupied = await _capacity.OccupiedSeatsAsync(id);
         if (form.Capacity > 0 && form.Capacity < occupied)
         {
             ModelState.AddModelError(nameof(form.Capacity),
@@ -248,7 +253,6 @@ public class BatchesManageController : Controller
 
         var previousCapacity = batch.Capacity;
         batch.CourseId = form.CourseId;
-        batch.BatchCode = form.BatchCode.Trim();
         batch.Name = form.Name;
         batch.StartDate = form.StartDate;
         batch.EndDate = form.EndDate;
@@ -456,7 +460,7 @@ public class BatchesManageController : Controller
         var copy = new CourseBatch
         {
             CourseId = source.CourseId,
-            BatchCode = await SuggestBatchCodeAsync(source.CourseId),
+            BatchCode = await _numbers.NextBatchCodeAsync(),
             Name = source.Name,
             Schedule = source.Schedule,
             DeliveryMode = source.DeliveryMode,
@@ -512,37 +516,15 @@ public class BatchesManageController : Controller
         return RedirectToAction(nameof(Edit), new { id = copy.BatchId });
     }
 
-    private async Task<bool> ValidateBatchAsync(CourseBatch batch)
+    private bool ValidateBatch(CourseBatch batch)
     {
-        if (string.IsNullOrWhiteSpace(batch.BatchCode))
-            ModelState.AddModelError(nameof(batch.BatchCode), "رمز الدفعة مطلوب.");
-
         if (batch.Capacity < 0)
             ModelState.AddModelError(nameof(batch.Capacity), "السعة لا يمكن أن تكون سالبة.");
 
         if (batch.StartDate.HasValue && batch.EndDate.HasValue && batch.EndDate < batch.StartDate)
             ModelState.AddModelError(nameof(batch.EndDate), "تاريخ النهاية يجب أن يكون بعد البداية.");
 
-        if (await _db.CourseBatches.AnyAsync(b =>
-                b.CourseId == batch.CourseId &&
-                b.BatchCode == batch.BatchCode &&
-                b.BatchId != batch.BatchId))
-            ModelState.AddModelError(nameof(batch.BatchCode), "رمز الدفعة مستخدم في هذه الدورة.");
-
         return ModelState.IsValid;
-    }
-
-    private async Task<string> SuggestBatchCodeAsync(int courseId)
-    {
-        var year = DateTime.Now.Year;
-        for (var suffix = 1; suffix < 1000; suffix++)
-        {
-            var code = $"B-{year}-{suffix:D3}";
-            if (!await _db.CourseBatches.AnyAsync(b => b.CourseId == courseId && b.BatchCode == code))
-                return code;
-        }
-
-        return $"B-{year}-{Guid.NewGuid():N}"[..12];
     }
 
     private async Task<List<Instructor>> InstructorsForPickerAsync() =>

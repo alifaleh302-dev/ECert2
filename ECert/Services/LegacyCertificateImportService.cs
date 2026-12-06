@@ -28,17 +28,20 @@ public sealed class LegacyCertificateImportService
     private readonly CertificateSecurityService _security;
     private readonly CertificateQrService _qr;
     private readonly AuditLogService _audit;
+    private readonly NumberSequenceService _numbers;
 
     public LegacyCertificateImportService(
         ECertDbContext db,
         CertificateSecurityService security,
         CertificateQrService qr,
-        AuditLogService audit)
+        AuditLogService audit,
+        NumberSequenceService numbers)
     {
         _db = db;
         _security = security;
         _qr = qr;
         _audit = audit;
+        _numbers = numbers;
     }
 
     /// <summary>Parses and validates an uploaded workbook without touching the database.</summary>
@@ -238,7 +241,7 @@ public sealed class LegacyCertificateImportService
             var batch = new CourseBatch
             {
                 CourseId = course.CourseId,
-                BatchCode = $"B-{DateTime.Now.Year}-001",
+                BatchCode = await _numbers.NextBatchCodeAsync(),
                 Name = "دفعة الاستيراد",
                 Price = 0,
                 Status = BatchStatuses.Completed,

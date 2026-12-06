@@ -57,7 +57,7 @@ public static class DbSeeder
             "Remove the variable now.", AdminPasswordResetVariable);
     }
 
-    public static void Seed(ECertDbContext db, ILogger? logger = null)
+    public static void Seed(ECertDbContext db, ILogger? logger = null, NumberSequenceService? numbers = null)
     {
         SyncPermissionCatalog(db);
         RemoveDefaultNonAdminAccounts(db);
@@ -124,11 +124,15 @@ public static class DbSeeder
         db.Courses.AddRange(courses);
         db.SaveChanges();
 
+        var sequence = numbers ?? new NumberSequenceService(
+            db, Microsoft.Extensions.Logging.Abstractions.NullLogger<NumberSequenceService>.Instance);
+        string NextBatchCode() => sequence.NextBatchCodeAsync().GetAwaiter().GetResult();
+
         db.CourseBatches.AddRange(
             new CourseBatch
             {
                 CourseId = courses[0].CourseId,
-                BatchCode = $"B-{DateTime.Today.Year}-001",
+                BatchCode = NextBatchCode(),
                 Name = "الدفعة الأولى",
                 StartDate = DateTime.Today.AddDays(7),
                 EndDate = DateTime.Today.AddDays(37),
@@ -144,7 +148,7 @@ public static class DbSeeder
             new CourseBatch
             {
                 CourseId = courses[1].CourseId,
-                BatchCode = $"B-{DateTime.Today.Year}-001",
+                BatchCode = NextBatchCode(),
                 Name = "الدفعة الأولى",
                 StartDate = DateTime.Today.AddDays(14),
                 EndDate = DateTime.Today.AddDays(60),
@@ -160,7 +164,7 @@ public static class DbSeeder
             new CourseBatch
             {
                 CourseId = courses[2].CourseId,
-                BatchCode = $"B-{DateTime.Today.Year}-001",
+                BatchCode = NextBatchCode(),
                 Name = "الدفعة الأولى",
                 StartDate = DateTime.Today.AddDays(21),
                 EndDate = DateTime.Today.AddDays(42),

@@ -17,8 +17,10 @@ public class CourseBatch
     public int CourseId { get; set; }
     public Course? Course { get; set; }
 
-    /// <summary>Short code unique within the course, e.g. WEB-2026-01.</summary>
-    [Required]
+    /// <summary>
+    /// Automatic, globally sequenced code in <c>YYYY-NNN</c> form. Assigned once at creation and
+    /// never edited; legacy codes such as <c>B-2026-001</c> remain valid.
+    /// </summary>
     [StringLength(40)]
     [Display(Name = "رمز الدفعة")]
     public string BatchCode { get; set; } = string.Empty;

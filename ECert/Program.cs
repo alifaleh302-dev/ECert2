@@ -609,7 +609,7 @@ using (var scope = app.Services.CreateScope())
         // The portal's one-time-code table; created after Students exists because it references it.
         var studentPortalMigration = scope.ServiceProvider.GetRequiredService<StudentPortalSchemaMigrationService>();
         await studentPortalMigration.EnsureAsync();
-        DbSeeder.Seed(db, bootstrapLogger);
+        DbSeeder.Seed(db, bootstrapLogger, scope.ServiceProvider.GetRequiredService<NumberSequenceService>());
         DbSeeder.SeedHomepageCms(db);
         // Structured content and notification tables, then the one-time mirror of legacy Posts.
         // Runs after seeding so the seeded posts are mirrored too; LegacyPostId keeps it idempotent.

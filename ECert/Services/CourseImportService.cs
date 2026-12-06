@@ -40,11 +40,13 @@ public class CourseImportService
 
     private readonly ECertDbContext _db;
     private readonly AuditLogService _audit;
+    private readonly NumberSequenceService _numbers;
 
-    public CourseImportService(ECertDbContext db, AuditLogService audit)
+    public CourseImportService(ECertDbContext db, AuditLogService audit, NumberSequenceService numbers)
     {
         _db = db;
         _audit = audit;
+        _numbers = numbers;
     }
 
     public ExportFile BuildImportTemplate()
@@ -137,7 +139,7 @@ public class CourseImportService
                 var batch = new CourseBatch
                 {
                     CourseId = item.course.CourseId,
-                    BatchCode = $"B-{DateTime.Now.Year}-001",
+                    BatchCode = await _numbers.NextBatchCodeAsync(ct),
                     Name = "الدفعة الأولى",
                     Price = item.row.Price,
                     DiscountType = item.row.DiscountType,

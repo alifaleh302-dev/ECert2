@@ -38,7 +38,6 @@ public class EnrollmentAdminUiTests
         {
             new KeyValuePair<string, string>("CourseId", courseId.ToString()),
             new KeyValuePair<string, string>("SelectedInstructorIds", instructorId.ToString()),
-            new KeyValuePair<string, string>("BatchCode", $"B-{Guid.NewGuid():N}"[..8]),
             new KeyValuePair<string, string>("Name", "دفعة اختبار الواجهة"),
             new KeyValuePair<string, string>("Capacity", "15"),
             new KeyValuePair<string, string>("SeatHoldHours", "24"),
@@ -53,6 +52,7 @@ public class EnrollmentAdminUiTests
         Assert.Equal(15, batch.Capacity);
         Assert.Equal(24, batch.SeatHoldHours);
         Assert.Equal(PaymentPolicies.FullPayment, batch.PaymentPolicy);
+        Assert.Matches($@"^{DateTime.Now.Year}-\d{{3,}}$", batch.BatchCode);
     }
 
     [Fact]
