@@ -29,6 +29,9 @@ public sealed class StudentProfile
 /// </summary>
 public class StudentDirectoryService
 {
+    private const string EmailInUseMessage =
+        "تعذر استخدام هذا البريد الإلكتروني. استخدم بريداً آخر أو سجّل الدخول إلى بوابة الطالب.";
+
     private readonly ECertDbContext _db;
     private readonly NumberSequenceService _numbers;
 
@@ -108,6 +111,13 @@ public class StudentDirectoryService
                          s.Status != StudentStatuses.Merged, ct), ct, nullWhenMerged: true);
         }
 
+        // The unique EmailKey index rejects a second active row with the same address. A verified
+        // owner was reused above; an unverified one cannot be trusted, so the applicant must pick
+        // another address instead of hitting a database error mid-transaction.
+        var willUseEmail = student == null || string.IsNullOrWhiteSpace(student.Email);
+        if (willUseEmail && normalizedEmail != null)
+            await EnsureEmailAvailableAsync(normalizedEmail, student?.StudentId ?? 0, ct);
+
         if (student == null)
         {
             student = new Student
@@ -118,15 +128,44 @@ public class StudentDirectoryService
             };
             _db.Students.Add(student);
             ApplyProfile(student, profile);
-            await _db.SaveChangesAsync(ct);
+            await SaveStudentAsync(student, normalizedEmail, ct);
             return student;
         }
 
         ApplyProfile(student, profile);
         student.UpdatedAt = DateTime.Now;
-        await _db.SaveChangesAsync(ct);
+        await SaveStudentAsync(student, normalizedEmail, ct);
         return student;
     }
+
+    private async Task EnsureEmailAvailableAsync(string email, int studentId, CancellationToken ct)
+    {
+        var taken = await _db.Students.AsNoTracking().AnyAsync(s =>
+            s.StudentId != studentId &&
+            s.Status != StudentStatuses.Merged &&
+            s.Email != null &&
+            s.Email.Trim().ToLower() == email, ct);
+
+        if (taken) throw new InvalidOperationException(EmailInUseMessage);
+    }
+
+    private async Task SaveStudentAsync(Student student, string? normalizedEmail, CancellationToken ct)
+    {
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (normalizedEmail != null && IsDuplicateEmail(ex))
+        {
+            // Two requests can pass the check together; the unique index keeps one row. Detach the
+            // loser so the request can re-render the form instead of surfacing a 500.
+            _db.Entry(student).State = EntityState.Detached;
+            throw new InvalidOperationException(EmailInUseMessage);
+        }
+    }
+
+    private static bool IsDuplicateEmail(DbUpdateException ex) =>
+        ex.InnerException?.Message.Contains("EmailKey", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>
     /// Fills blank fields from the applicant. Existing identity fields are never overwritten: a

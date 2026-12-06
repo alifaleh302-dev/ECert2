@@ -1,4 +1,5 @@
 using System.Net;
+using ECert.Models;
 using ECert.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -96,6 +97,53 @@ public class PublicRegistrationFormTests
 
         // Public submissions no longer write directly into the enrollments table.
         Assert.Null(await _fixture.Factory.FindRegistrationByPhoneAsync("+967771234567"));
+    }
+
+    [Fact]
+    public async Task Post_with_an_email_owned_by_another_unverified_student_returns_the_form_not_a_500()
+    {
+        var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
+        var email = $"duplicate-{Guid.NewGuid():N}@example.com";
+        var existingPhone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
+        var newPhone = $"7{Random.Shared.Next(10000000, 99999999)}";
+
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            db.Students.Add(new Student
+            {
+                StudentNumber = $"STU-{Guid.NewGuid():N}"[..30],
+                FullName = "مالك البريد",
+                FullNameArabic = "مالك البريد",
+                FullNameEnglish = "Email Owner",
+                Gender = "Male",
+                Phone = existingPhone,
+                Email = email,
+                Status = StudentStatuses.Active,
+                CreatedAt = DateTime.Now
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var client = AppClient.Create(_fixture.Factory);
+        var response = await client.PostFormAsync(
+            $"/Registration/Register?courseId={courseId}",
+            "/Registration/Register",
+            new Dictionary<string, string>
+            {
+                ["CourseId"] = courseId.ToString(),
+                ["FullNameArabic"] = "طالب جديد",
+                ["FullNameEnglish"] = "New Student",
+                ["Gender"] = "Male",
+                ["Phone"] = newPhone,
+                ["Email"] = email
+            });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("تعذر استخدام هذا البريد الإلكتروني", System.Net.WebUtility.HtmlDecode(html));
+        Assert.Null(await _fixture.Factory.WithDbAsync(db =>
+            db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == $"+967{newPhone}")));
     }
 
     [Fact]
