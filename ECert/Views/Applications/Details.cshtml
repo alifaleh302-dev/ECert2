@@ -1,5 +1,6 @@
 @model ECert.Models.Application
 @using ECert.Models
+@using ECert.Models.ViewModels
 @{
     ViewData["Title"] = $"الطلب {Model.ApplicationNumber}";
     ViewData["PageIcon"] = "bi-file-earmark-person";
@@ -9,6 +10,7 @@
     Layout = "_AdminLayout";
 
     bool canManage = ViewBag.CanManage is bool cm && cm;
+    bool canMessage = ViewBag.CanMessage is bool cmsg && cmsg;
     bool canManageEnrollments = ViewBag.CanManageEnrollments is bool cme && cme;
     bool canCompleteBatch = ViewBag.CanCompleteBatch is bool ccb && ccb;
     var transferBatches = ViewBag.TransferBatches as List<CourseBatch> ?? new();
@@ -433,6 +435,7 @@
                                         <span class="d-block mt-1">إذا كانت الدفعة ممتلئة فسيبقى الطلب في قائمة الانتظار دون إصدار فاتورة.</span>
                                     }
                                 </div>
+                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("approve", true))
                             </form>
 
                             <form asp-action="Waitlist" asp-route-id="@Model.ApplicationId" method="post" class="mb-2">
@@ -441,6 +444,7 @@
                                 <button type="submit" class="btn btn-outline-warning w-100" aria-label="نقل الطلب @Model.ApplicationNumber إلى قائمة الانتظار">
                                     <i class="bi bi-hourglass-split" aria-hidden="true"></i> قائمة الانتظار
                                 </button>
+                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("waitlist", true))
                             </form>
 
                             <form asp-action="Reject" asp-route-id="@Model.ApplicationId" method="post">
@@ -448,6 +452,7 @@
                                 <input type="hidden" name="returnUrl" value="@returnUrl" />
                                 <label class="form-label small mb-1" for="rejectionReason">سبب الرفض (مطلوب)</label>
                                 <textarea id="rejectionReason" name="reason" class="form-control mb-2" rows="2" placeholder="اكتب سبب الرفض ليُرسل للمتقدم" required></textarea>
+                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("reject", true))
                                 <button type="submit" class="btn btn-outline-danger w-100" aria-label="رفض الطلب @Model.ApplicationNumber">
                                     <i class="bi bi-x-circle" aria-hidden="true"></i> رفض الطلب
                                 </button>
@@ -469,6 +474,7 @@
                             <input type="hidden" name="returnUrl" value="@returnUrl" />
                             <label class="form-label small mb-1" for="cancelReason">سبب الإلغاء (اختياري)</label>
                             <input id="cancelReason" name="reason" class="form-control mb-2" maxlength="500" placeholder="سبب الإلغاء (اختياري)" />
+                            @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("cancel", true))
                             <button type="submit" class="btn btn-outline-danger w-100" aria-label="إلغاء الطلب @Model.ApplicationNumber">
                                 <i class="bi bi-slash-circle" aria-hidden="true"></i> إلغاء الطلب
                             </button>
@@ -491,34 +497,69 @@
             </div>
         }
 
-        @if (canManage && student != null)
+        @if (canMessage)
         {
             <div class="a-card mt-3">
                 <div class="a-card__header">
-                    <h2 class="a-card__title"><i class="bi bi-whatsapp" aria-hidden="true"></i> رسالة واتساب يدوية</h2>
+                    <h2 class="a-card__title"><i class="bi bi-chat-dots" aria-hidden="true"></i> مراسلة المتقدم</h2>
                 </div>
                 <div class="a-card__body">
-                    <p class="a-hint">تُرسل حتى لو كان حساب المتقدم غير موثّق. لا تُرسل تلقائياً.</p>
-                    <form asp-action="SendManualWhatsApp" method="post">
+                    <p class="a-hint">رسالة يدوية لا تغيّر مرحلة الطلب. تُحفظ في السجل وتظهر للموظف بحالتها الفعلية.</p>
+                    <form asp-action="SendMessage" method="post">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.ApplicationId" />
                         <input type="hidden" name="returnUrl" value="@returnUrl" />
-                        <label class="form-label small mb-1" for="waTemplate">قالب سريع</label>
-                        <select id="waTemplate" name="template" class="form-select form-select-sm mb-2">
-                            <option value="">رسالة مخصصة</option>
-                            <option value="received">استلام الطلب</option>
-                            <option value="documents">طلب مستندات ناقصة</option>
-                            <option value="payment">تذكير بالدفع</option>
-                        </select>
-                        <label class="form-label small mb-1" for="waMessage">نص الرسالة</label>
-                        <textarea id="waMessage" name="message" class="form-control mb-2" rows="3" maxlength="1000"
-                                  placeholder="اكتب رسالتك هنا، أو اختر قالباً أعلاه."></textarea>
+                        @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("standalone", false))
                         <button type="submit" class="btn btn-success w-100">
-                            <i class="bi bi-whatsapp"></i> إرسال عبر واتساب
+                            <i class="bi bi-send" aria-hidden="true"></i> إرسال الرسالة
                         </button>
                     </form>
                 </div>
             </div>
         }
+
+        @if (canMessage)
+        {
+            @await Html.PartialAsync("_MessageConfirmation")
+            @await Html.PartialAsync("_MessageTimeline")
+        }
+
+<script nonce="@Context.Items["CspNonce"]">
+(function () {
+    document.querySelectorAll('[data-message-composer]').forEach(function (composer) {
+        var channel = composer.querySelector('[data-message-channel]');
+        var template = composer.querySelector('[data-message-template]');
+        var body = composer.querySelector('[data-message-body]');
+        var masked = composer.querySelector('[data-message-masked]');
+        var preview = composer.querySelector('[data-message-preview]');
+
+        function updateMasked() {
+            if (!channel || !masked) return;
+            var option = channel.options[channel.selectedIndex];
+            masked.textContent = option && option.dataset.masked ? option.dataset.masked : 'لا توجد وجهة موثّقة';
+        }
+
+        function updatePreview() {
+            if (!preview || !body) return;
+            var text = body.value.trim();
+            preview.classList.toggle('d-none', text.length === 0);
+            preview.textContent = text;
+        }
+
+        if (template && body) {
+            template.addEventListener('change', function () {
+                var option = template.options[template.selectedIndex];
+                if (body.value.trim().length === 0 && option && option.dataset.body) {
+                    body.value = option.dataset.body;
+                }
+                updatePreview();
+            });
+        }
+        if (body) body.addEventListener('input', updatePreview);
+        if (channel) channel.addEventListener('change', updateMasked);
+        updateMasked();
+    });
+})();
+</script>
     </div>
 </div>

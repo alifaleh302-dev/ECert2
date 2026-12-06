@@ -45,9 +45,10 @@ public static class NotificationTemplateRenderer
 /// <summary>
 /// Records every user-facing notification and dispatches it. The in-app inbox row is written first,
 /// so the student keeps the message even when an external channel fails. Templates are rendered when
-/// an active template exists; otherwise the caller's message is used. SMS and email are still
-/// simulated (the row is marked sent immediately); WhatsApp rows are queued and delivered by
-/// <see cref="WhatsAppBackgroundService"/>, which writes the real outcome back to the same row.
+/// an active template exists; otherwise the caller's message is used. There is no SMS gateway: a
+/// non-WhatsApp row is recorded as NotConfigured instead of a simulated Sent. WhatsApp rows are
+/// queued and delivered by <see cref="WhatsAppBackgroundService"/>, which writes the real outcome
+/// back to the same row.
 /// </summary>
 public class NotificationService
 {
@@ -194,9 +195,12 @@ public class NotificationService
             return;
         }
 
-        // In production, integrate with SMS/Email gateway here. Until then the row is simulated.
-        notification.Status = "Sent";
-        notification.SentAt = DateTime.Now;
+        // There is no SMS gateway. Never mark a simulated SMS as sent; keep the row honest so the
+        // notifications list shows the channel is unavailable instead of a fake success.
+        notification.Status = "NotConfigured";
+        notification.ErrorMessage = IsEmail(channel)
+            ? "قناة البريد الإلكتروني غير مفعّلة في الإشعارات التلقائية."
+            : "قناة الرسائل النصية غير مفعّلة؛ استخدم واتساب أو البريد الإلكتروني.";
 
         _db.Notifications.Add(notification);
         await _db.SaveChangesAsync(ct);
@@ -234,9 +238,10 @@ public class NotificationService
             }
             else
             {
-                // SMS/email remain simulated in this build, matching the normal send path.
-                notification.Status = "Sent";
-                notification.SentAt = DateTime.Now;
+                notification.Status = "NotConfigured";
+                notification.ErrorMessage = IsEmail(notification.Channel)
+                    ? "قناة البريد الإلكتروني غير مفعّلة في الإشعارات التلقائية."
+                    : "قناة الرسائل النصية غير مفعّلة؛ استخدم واتساب أو البريد الإلكتروني.";
             }
 
             if (_push.IsConfigured && notification.PushSentAt is null &&
@@ -279,17 +284,17 @@ public class NotificationService
             return;
         }
 
-        // Simulate retry
-        notification.Status = "Sent";
-        notification.SentAt = DateTime.Now;
-        notification.ErrorMessage = null;
+        notification.Status = "NotConfigured";
+        notification.ErrorMessage = IsEmail(notification.Channel)
+            ? "قناة البريد الإلكتروني غير مفعّلة في الإشعارات التلقائية."
+            : "قناة الرسائل النصية غير مفعّلة؛ استخدم واتساب أو البريد الإلكتروني.";
         await _db.SaveChangesAsync();
     }
 
     /// <summary>
     /// "SMS" is the app's generic "message the trainee" channel and has no gateway behind it, so a
-    /// configured WhatsApp number takes it over. Without WhatsApp, the previous simulated behaviour
-    /// is untouched.
+    /// configured WhatsApp number takes it over. Without WhatsApp the row is recorded as
+    /// NotConfigured rather than a simulated success.
     /// </summary>
     private async Task<string> ResolveChannelAsync(string requested)
     {
@@ -421,4 +426,7 @@ public class NotificationService
 
     private static bool IsWhatsApp(string? channel) =>
         string.Equals(channel, WhatsAppChannel, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsEmail(string? channel) =>
+        string.Equals(channel, NotificationChannels.Email, StringComparison.OrdinalIgnoreCase);
 }

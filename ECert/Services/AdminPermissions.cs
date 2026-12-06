@@ -15,6 +15,7 @@ public static class AdminPermissions
     public const string ViewRegistrations = "view-registrations";
     public const string ManageApplications = "manage-applications";
     public const string ViewApplications = "view-applications";
+    public const string MessageApplicants = "message-applicants";
     public const string ManageBatches = "manage-batches";
     public const string ViewBatches = "view-batches";
     public const string ManageStudents = "manage-students";
@@ -78,6 +79,7 @@ public static class AdminPermissions
         new(ViewRegistrations, "مشاهدة القيود والعمليات المالية (قراءة فقط)", "إدارة التدريب"),
         new(ManageApplications, "إدارة طلبات الالتحاق", "إدارة التدريب"),
         new(ViewApplications, "مشاهدة طلبات الالتحاق (قراءة فقط)", "إدارة التدريب"),
+        new(MessageApplicants, "مراسلة المتقدمين يدوياً", "إدارة التدريب"),
         new(ManageBatches, "إدارة الدفعات", "إدارة التدريب"),
         new(ViewBatches, "مشاهدة الدفعات (قراءة فقط)", "إدارة التدريب"),
         new(ManageStudents, "إدارة الطلاب", "إدارة التدريب"),
@@ -144,7 +146,7 @@ public static class AdminPermissions
             // Intake decisions require the application permissions; the registration permissions
             // stay here so roles that only manage enrollments keep access to the post-admission
             // actions that now live on the application details page.
-            ["Applications"] = new[] { ManageApplications, ViewApplications, ManageRegistrations, ViewRegistrations },
+            ["Applications"] = new[] { ManageApplications, ViewApplications, MessageApplicants, ManageRegistrations, ViewRegistrations },
             ["BatchesManage"] = new[] { ManageBatches, ViewBatches },
             ["BatchReports"] = new[] { ManageBatches, ViewBatches },
             ["Students"] = new[] { ManageStudents, ViewStudents },
@@ -278,6 +280,7 @@ public static class AdminPermissions
         {
             new PermissionRow("القيود والعمليات المالية", ViewRegistrations, ManageRegistrations, null),
             new PermissionRow("طلبات الالتحاق", ViewApplications, ManageApplications, null),
+            new PermissionRow("مراسلة المتقدمين", null, MessageApplicants, null),
             new PermissionRow("الدفعات", ViewBatches, ManageBatches, null),
             new PermissionRow("الطلاب", ViewStudents, ManageStudents, null),
             new PermissionRow("الدورات", ViewCourses, ManageCourses, null),

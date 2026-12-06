@@ -33,6 +33,7 @@ public class EnrollmentWorkflowService
     private readonly RegistrationInvoiceService _invoices;
     private readonly AuditLogService _audit;
     private readonly NotificationService _notifications;
+    private readonly ApplicationMessagingPolicy _messagingPolicy;
     private readonly StudentEnrollmentStatusService _enrollmentStatus;
     private readonly NumberSequenceService _numbers;
 
@@ -43,6 +44,7 @@ public class EnrollmentWorkflowService
         RegistrationInvoiceService invoices,
         AuditLogService audit,
         NotificationService notifications,
+        ApplicationMessagingPolicy messagingPolicy,
         StudentEnrollmentStatusService enrollmentStatus,
         NumberSequenceService numbers)
     {
@@ -52,6 +54,7 @@ public class EnrollmentWorkflowService
         _invoices = invoices;
         _audit = audit;
         _notifications = notifications;
+        _messagingPolicy = messagingPolicy;
         _enrollmentStatus = enrollmentStatus;
         _numbers = numbers;
     }
@@ -128,13 +131,12 @@ public class EnrollmentWorkflowService
             application.ApplicationId, null,
             $"Batch {batch.BatchCode}; stage {application.Stage}; student {student.StudentNumber}");
 
-        await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
-            "ApplicationSubmitted",
+        await NotifyApplicantAsync(student, "ApplicationSubmitted",
             $"تم استلام طلبك {application.ApplicationNumber} للدفعة {batch.BatchCode}. " +
             (hasSeat
                 ? "طلبك قيد المراجعة وسنبلغك بالقرار."
                 : "الدفعة مكتملة العدد وأُضفت إلى قائمة الانتظار."),
-            "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
+            "Application", application.ApplicationId, ct);
 
         await transaction.CommitAsync(ct);
         return application;
@@ -221,13 +223,9 @@ public class EnrollmentWorkflowService
         await _audit.LogAsync(by, "Reject", "Application", application.ApplicationId, null, $"Reason: {reason}");
 
         var student = application.Student ?? await _db.Students.FindAsync(new object?[] { application.StudentId }, ct);
-        if (student != null)
-        {
-            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
-                "ApplicationRejected",
-                $"نأسف لإبلاغك بأن طلبك {application.ApplicationNumber} لم يُقبل. السبب: {reason}",
-                "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
-        }
+        await NotifyApplicantAsync(student, "ApplicationRejected",
+            $"نأسف لإبلاغك بأن طلبك {application.ApplicationNumber} لم يُقبل. السبب: {reason}",
+            "Application", application.ApplicationId, ct);
 
         return application;
     }
@@ -279,11 +277,10 @@ public class EnrollmentWorkflowService
 
         if (application.Student is { } student)
         {
-            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
-                "ApplicationCancelled",
+            await NotifyApplicantAsync(student, "ApplicationCancelled",
                 $"تم إلغاء طلبك {application.ApplicationNumber}." +
                 (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
-                "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
+                "Application", application.ApplicationId, ct);
         }
 
         if (application.BatchId > 0)
@@ -448,10 +445,9 @@ public class EnrollmentWorkflowService
 
         if (enrollment.Student is { } student)
         {
-            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
-                "EnrollmentTransferred",
+            await NotifyApplicantAsync(student, "EnrollmentTransferred",
                 $"تم نقلك من الدفعة {previousCode ?? "-"} إلى الدفعة {target.BatchCode}.",
-                "WhatsApp", "Enrollment", enrollment.RegistrationId, studentId: student.StudentId);
+                "Enrollment", enrollment.RegistrationId, ct);
         }
 
         if (previousBatchId.HasValue)
@@ -684,14 +680,10 @@ public class EnrollmentWorkflowService
             $"Invoice {invoice!.InvoiceNumber}; paid {invoice.PaidAmount}");
 
         var student = enrollment.Student;
-        if (student != null)
-        {
-            await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
-                "EnrollmentActivated",
-                $"تم تأكيد تسجيلك في دفعة {enrollment.Batch?.BatchCode ?? string.Empty}. " +
-                "يمكنك الآن متابعة دوراتك وفواتيرك من بوابة الطالب.",
-                "WhatsApp", "Enrollment", enrollment.RegistrationId, studentId: student.StudentId);
-        }
+        await NotifyApplicantAsync(student, "EnrollmentActivated",
+            $"تم تأكيد تسجيلك في دفعة {enrollment.Batch?.BatchCode ?? string.Empty}. " +
+            "يمكنك الآن متابعة دوراتك وفواتيرك من بوابة الطالب.",
+            "Enrollment", enrollment.RegistrationId, ct);
 
         return true;
     }
@@ -840,12 +832,25 @@ public class EnrollmentWorkflowService
             $"Enrollment {enrollment.RegistrationId}; invoice {invoice.InvoiceNumber}; " +
             $"hold until {application.SeatHeldUntil:yyyy-MM-dd HH:mm}");
 
-        await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
-            "ApplicationApproved",
+        await NotifyApplicantAsync(student, "ApplicationApproved",
             $"تم قبولك مبدئياً في دفعة {batch.BatchCode}. " +
             $"مقعدك محجوز حتى {application.SeatHeldUntil:yyyy-MM-dd HH:mm}. " +
             $"فاتورتك {invoice.InvoiceNumber} بمبلغ {invoice.TotalAmount:0.##}.",
-            "WhatsApp", "Application", application.ApplicationId, studentId: student.StudentId);
+            "Application", application.ApplicationId, ct);
+    }
+
+    /// <summary>
+    /// Automatic lifecycle notifications are for verified student accounts only. A guest application
+    /// gets just the OTP and employee messages; the employee log is the visible channel until the
+    /// contact is verified.
+    /// </summary>
+    private async Task NotifyApplicantAsync(Student? student, string type, string message,
+        string entityType, int entityId, CancellationToken ct)
+    {
+        if (!_messagingPolicy.ShouldSendAutomaticNotifications(student)) return;
+
+        await _notifications.SendAsync(student!.FullName, student.Phone, student.Email, type, message,
+            "WhatsApp", entityType, entityId, studentId: student.StudentId, ct: ct);
     }
 
     /// <summary>Promotes the oldest waitlisted applications while seats remain.</summary>

@@ -1,0 +1,25 @@
+@model IReadOnlyList<ECert.Models.ViewModels.ApplicationMessageTimelineItem>
+@using ECert.Models
+@{
+    var messages = Model ?? Array.Empty<ECert.Models.ViewModels.ApplicationMessageTimelineItem>();
+}
+@if (messages.Count > 0)
+{
+    <div class="a-card mt-3">
+        <div class="a-card__header">
+            <h2 class="a-card__title"><i class="bi bi-chat-left-text" aria-hidden="true"></i> رسائل الإدارة</h2>
+        </div>
+        <div class="a-card__body">
+            @foreach (var message in messages)
+            {
+                <div class="border rounded-3 p-2 mb-2">
+                    <div class="small text-muted mb-1">
+                        @ApplicationMessageChannels.Label(message.Channel) —
+                        @message.CreatedAt.ToString("yyyy-MM-dd HH:mm")
+                    </div>
+                    <div class="small" style="white-space: pre-line">@message.Body</div>
+                </div>
+            }
+        </div>
+    </div>
+}
