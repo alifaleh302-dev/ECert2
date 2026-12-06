@@ -523,10 +523,6 @@ public class ApplicationMessagingTests
         _fixture.Factory.WithDbAsync(db => db.Applications.AsNoTracking()
             .SingleAsync(a => a.ApplicationId == applicationId));
 
-    private Task<Student> LoadStudentAsync(int studentId) =>
-        _fixture.Factory.WithDbAsync(db => db.Students.AsNoTracking()
-            .SingleAsync(s => s.StudentId == studentId));
-
     private async Task MarkVerifiedAsync(int applicationId, string channel, string destination)
     {
         using var scope = _fixture.Factory.Services.CreateScope();
@@ -567,7 +563,7 @@ public class ApplicationMessagingTests
             await Task.Delay(500);
         }
 
-        Assert.True(false,
+        Assert.Fail(
             $"Delivery row for message {messageId} stayed {deliveryStatus ?? "missing"}; expected {expectedStatus}.");
     }
 

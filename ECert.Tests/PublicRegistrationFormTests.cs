@@ -47,6 +47,7 @@ public class PublicRegistrationFormTests
         Assert.Contains("name=\"FullNameArabic\"", html);
         Assert.Contains("name=\"FullNameEnglish\"", html);
         Assert.Contains("name=\"Phone\"", html);
+        Assert.Contains("site-navbar", html);
     }
 
     /// <summary>Returns the markup of the registration form element.</summary>
