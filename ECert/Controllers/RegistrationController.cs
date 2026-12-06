@@ -201,7 +201,7 @@ public class RegistrationController : Controller
             {
                 BatchId = batch.BatchId,
                 Source = ApplicationSources.Public,
-                CertificateFeeSelected = model.WantsCertificate && course.CertificateFee != null,
+                CertificateFeeSelected = model.WantsCertificate && batch.CertificateFee != null,
                 Profile = new StudentProfile
                 {
                     FullNameArabic = model.FullNameArabic!.Trim(),
@@ -333,7 +333,9 @@ public class RegistrationController : Controller
         model.CourseNameArabic = course.CourseNameArabic;
         model.IncludeAcademicDetails = course.RequiresAcademicDetails || model.IncludeAcademicDetails;
         var batch = model.BatchId.HasValue
-            ? await _db.CourseBatches.AsNoTracking().FirstOrDefaultAsync(b => b.BatchId == model.BatchId.Value)
+            ? await _db.CourseBatches.AsNoTracking()
+                .Include(b => b.Fees)
+                .FirstOrDefaultAsync(b => b.BatchId == model.BatchId.Value)
             : null;
         PopulateFeeOptions(model, course, batch);
         await PopulateAcademicDisplayNamesAsync(model);
