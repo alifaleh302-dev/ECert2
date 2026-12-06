@@ -58,7 +58,7 @@
                                     <span class="fw-semibold">@student.ActiveCount</span> نشط
                                     <span class="text-muted">/ @student.EnrollmentCount إجمالي</span>
                                 </td>
-                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@StudentStatuses.Label(student.Status)</span></td>
+                                <td><span class="badge @(student.Status == StudentStatuses.Inactive ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@StudentStatuses.Label(student.Status)</span></td>
                                 <td class="text-end">
                                     <a asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-secondary">الملف</a>
                                 </td>

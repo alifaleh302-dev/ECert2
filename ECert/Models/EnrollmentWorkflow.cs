@@ -251,7 +251,7 @@ public static class StudentStatuses
 
     public static string Label(string? status) => status switch
     {
-        Inactive => "غير نشط",
+        Inactive => "معطّل",
         Merged => "مدموج",
         _ => "نشط"
     };

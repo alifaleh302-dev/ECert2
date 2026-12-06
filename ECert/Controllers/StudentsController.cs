@@ -16,14 +16,16 @@ public class StudentsController : Controller
     private readonly StudentMergeService _merge;
     private readonly AuditLogService _audit;
     private readonly NotificationService _notifications;
+    private readonly StudentAccountService _accounts;
 
     public StudentsController(ECertDbContext db, StudentMergeService merge, AuditLogService audit,
-        NotificationService notifications)
+        NotificationService notifications, StudentAccountService accounts)
     {
         _db = db;
         _merge = merge;
         _audit = audit;
         _notifications = notifications;
+        _accounts = accounts;
     }
 
     private bool HasPermission(string permission) =>
@@ -310,6 +312,61 @@ public class StudentsController : Controller
             null, "Account marked verified by staff");
 
         TempData["Success"] = "تم توثيق حساب الطالب وإرسال الإشعارات المعلّقة.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisableAccount(int id, string? reason)
+    {
+        if (!CanManage) return Forbid();
+
+        if (!await _db.Students.AnyAsync(s => s.StudentId == id)) return NotFound();
+        if (User.AllowedCourseIds() is { } allowed && !await StudentTouchesCoursesAsync(id, allowed))
+            return Forbid();
+
+        var result = await _accounts.DisableAsync(id, User.Identity?.Name ?? string.Empty, reason);
+        switch (result.Status)
+        {
+            case StudentAccountChangeStatus.Disabled:
+                TempData["Success"] =
+                    "تم تعطيل حساب الطالب وإلغاء جلساته وأجهزته. لن يستطيع الدخول حتى يُعاد تفعيله.";
+                break;
+            case StudentAccountChangeStatus.AlreadyDisabled:
+                TempData["Info"] = "حساب الطالب معطّل بالفعل.";
+                break;
+            case StudentAccountChangeStatus.Merged:
+                TempData["Error"] = "هذا الملف مدموج في هوية أخرى ولا يمكن تعطيله.";
+                break;
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EnableAccount(int id)
+    {
+        if (!CanManage) return Forbid();
+
+        if (!await _db.Students.AnyAsync(s => s.StudentId == id)) return NotFound();
+        if (User.AllowedCourseIds() is { } allowed && !await StudentTouchesCoursesAsync(id, allowed))
+            return Forbid();
+
+        var result = await _accounts.EnableAsync(id, User.Identity?.Name ?? string.Empty);
+        switch (result.Status)
+        {
+            case StudentAccountChangeStatus.Enabled:
+                TempData["Success"] = "تم إعادة تفعيل حساب الطالب. يمكنه تسجيل الدخول من جديد.";
+                break;
+            case StudentAccountChangeStatus.AlreadyEnabled:
+                TempData["Info"] = "حساب الطالب نشط بالفعل.";
+                break;
+            case StudentAccountChangeStatus.Merged:
+                TempData["Error"] = "هذا الملف مدموج في هوية أخرى ولا يمكن تفعيله.";
+                break;
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 

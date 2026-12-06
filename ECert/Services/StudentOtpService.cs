@@ -138,6 +138,9 @@ public sealed class StudentOtpService
         if (challenge is null || challenge.Student is null)
             return new OtpVerification(false, null, "الرمز غير صحيح أو انتهت صلاحيته.");
 
+        if (!StudentAuthService.IsEligible(challenge.Student))
+            return new OtpVerification(false, null, "الحساب غير متاح حاليًا. راجع الإدارة.");
+
         var now = DateTime.Now;
         if (challenge.ConsumedAt is not null || challenge.ExpiresAt < now || challenge.Attempts >= MaxAttempts)
             return new OtpVerification(false, null, "انتهت صلاحية الرمز. اطلب رمزًا جديدًا.");

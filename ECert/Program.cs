@@ -246,6 +246,7 @@ builder.Services.AddScoped<ContentNotificationSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<StudentAuthService>();
+builder.Services.AddScoped<StudentAccountService>();
 builder.Services.AddScoped<StudentAccessTokenService>();
 builder.Services.AddScoped<StudentLoginService>();
 builder.Services.AddScoped<StudentSecurityNotificationService>();

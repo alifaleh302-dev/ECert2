@@ -498,6 +498,27 @@ dotnet test ECert.slnx
   ويعيد استخدام `StudentId` بدل إنشاء هوية جديدة. إن كان للطالب قيد نشط في نفس الدورة
   بدفعة أخرى، يُنفّذ `EnrollmentWorkflowService.TransferAsync` بدل إنشاء قيد ثانٍ.
 
+## 25. تعطيل حساب الطالب وإعادة تفعيله
+
+- **الحالة:** `Student.Status = StudentStatuses.Inactive` («معطّل»). لا تُحذف بيانات
+  الطالب أو قيوده أو شهاداته؛ التعطيل يوقف الوصول فقط.
+- **الواجهة:** زر «تعطيل الحساب» / «إعادة تفعيل الحساب» في `Students/Details`،
+  ويتطلب `ManageStudents` ونفس نطاق الدورات المفروض على الملف.
+- **ماذا يُلغى عند التعطيل:** `StudentAccountService.DisableAsync` يغيّر الحالة
+  ويلغي كل `StudentRefreshTokens` النشطة، ويحذف `StudentPushDevices`، ويستهلك كل
+  `StudentOtpChallenges` غير المستخدمة، ثم يكتب سجل تدقيق `DisableStudentAccount`.
+  العملية داخل transaction واحدة.
+- **كيف يُرفض الوصول:** `StudentAuthService.IsEligible` و`StudentLoginService` يرفضان
+  غير النشط، و`StudentBearerAuthenticationHandler` يعيد قراءة الحالة كل طلب،
+  و`OnValidatePrincipal` يرفض كوكي البوابة ويُسجّل الخروج. كما يتحقق
+  `StudentOtpService.VerifyAsync` من الأهلية قبل قبول أي رمز.
+- **إعادة التفعيل:** تعيد الحالة `Active` فقط؛ لا تُستعاد الجلسات أو الأجهزة،
+  فيسجّل الطالب الدخول من جديد.
+- **التسجيل العام:** نموذج التسجيل العام قد ينشئ طلباً جديداً لهوية معطّلة، لكنه
+  لا يمنح وصولاً للبوابة أو التطبيق؛ الموظف يرى الطلب ويقرر.
+- **الاختبارات:** `StudentAccountStatusTests` يغطي التعطيل وإلغاء رموز التجديد
+  والأجهزة والرموز، ورفض دخول البوابة، وإعادة التفعيل.
+
 ### المتبقي بعد الموجة 7
 
 - **تشغيل Push فعلياً:** يحتاج مفاتيح Firebase/APNs واختباراً على جهاز حقيقي؛

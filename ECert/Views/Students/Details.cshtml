@@ -15,6 +15,7 @@
     var mergedDuplicates = ViewBag.MergedDuplicates as List<Student> ?? new();
     var profileChangeRequests = ViewBag.ProfileChangeRequests as List<StudentProfileChangeRequest> ?? new();
     var isMerged = Model.Status == StudentStatuses.Merged;
+    var isInactive = Model.Status == StudentStatuses.Inactive;
 }
 <div class="page-header">
     <partial name="_PageHeader" />
@@ -26,6 +27,21 @@
                class="btn btn-success"><i class="bi bi-journal-plus"></i> إلحاق بدورة</a>
             <a asp-action="Edit" asp-route-id="@Model.StudentId" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل البيانات</a>
             <a asp-action="Merge" asp-route-id="@Model.StudentId" class="btn btn-outline-danger"><i class="bi bi-people"></i> دمج هوية مكررة</a>
+            @if (isInactive)
+            {
+                <form asp-action="EnableAccount" asp-route-id="@Model.StudentId" method="post" class="d-inline"
+                      data-confirm="إعادة تفعيل حساب هذا الطالب والسماح له بالدخول من جديد؟">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-play-circle"></i> إعادة تفعيل الحساب</button>
+                </form>
+            }
+            else
+            {
+                <form asp-action="DisableAccount" asp-route-id="@Model.StudentId" method="post" class="d-inline"
+                      data-confirm="تعطيل حساب الطالب؟ سيتم إلغاء جلساته وأجهزته ولن يستطيع الدخول حتى يُعاد تفعيله."
+                      data-confirm-tone="danger">
+                    <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-circle"></i> تعطيل الحساب</button>
+                </form>
+            }
         }
     </div>
 </div>
@@ -45,6 +61,14 @@
         {
             <span class="text-muted small">@Model.MergedAt.Value.ToString("yyyy-MM-dd HH:mm")</span>
         }
+    </div>
+}
+
+@if (isInactive)
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="alert">
+        <i class="bi bi-pause-circle" aria-hidden="true"></i>
+        <span>حساب الطالب معطّل: لا يستطيع الدخول إلى البوابة أو التطبيق، وأُلغيت جلساته وأجهزته. يمكن إعادة تفعيله من زر «إعادة تفعيل الحساب».</span>
     </div>
 }
 
@@ -80,7 +104,7 @@
                 </div>
                 <div class="mb-2">
                     <div class="text-muted small">الحالة</div>
-                    <span class="badge bg-secondary-subtle text-secondary-emphasis">@StudentStatuses.Label(Model.Status)</span>
+                    <span class="badge @(isInactive ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@StudentStatuses.Label(Model.Status)</span>
                     @if (Model.IsVerified())
                     {
                         <span class="badge bg-success-subtle text-success-emphasis ms-1">حساب موثّق</span>
