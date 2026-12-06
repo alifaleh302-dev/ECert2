@@ -51,19 +51,16 @@ public class RegistrationPrefillAndSecurityAlertTests
     }
 
     [Fact]
-    public async Task Guest_submission_for_an_existing_phone_sends_a_security_alert_and_keeps_identity()
+    public async Task Guest_submission_for_an_existing_phone_is_not_disclosed_and_is_not_linked()
     {
         var phone = NewPhone();
         var email = NewEmail();
         var seed = await Factory.SeedPortalStudentAsync(phone, email: email, fullName: "مالك الحساب");
         var courseId = await Factory.FirstOpenCourseIdAsync();
-        var courseName = await Factory.WithDbAsync(db =>
-            db.Courses.Where(c => c.CourseId == courseId).Select(c => c.CourseNameArabic).FirstAsync());
+        var normalizedPhone = PhoneNumbers.Normalize(phone)!;
 
         var client = AppClient.Create(Factory);
-        var response = await client.PostFormAsync(
-            $"/Registration/Register?courseId={courseId}",
-            "/Registration/Register",
+        var (draftToken, otpToken) = await GuestRegistrationFlow.StartAsync(client, courseId,
             new Dictionary<string, string>
             {
                 ["CourseId"] = courseId.ToString(),
@@ -73,35 +70,48 @@ public class RegistrationPrefillAndSecurityAlertTests
                 ["Phone"] = LocalPhone(phone),
                 ["Email"] = email
             });
+
+        // The response is the same OTP step for a known and an unknown phone: no account disclosure.
+        Assert.Null(await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.SubmittedPhone == normalizedPhone)));
+
+        var code = Factory.Messages.LastCodeFor(normalizedPhone);
+        Assert.NotNull(code);
+
+        var reviewHtml = System.Net.WebUtility.HtmlDecode(
+            await GuestRegistrationFlow.VerifyAsync(client, courseId, draftToken, otpToken, code!));
+        Assert.Contains("راجع طلبك", reviewHtml);
+        Assert.DoesNotContain("مالك الحساب", reviewHtml);
+
+        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken, otpToken);
         response.EnsureSuccessStatusCode();
         var responseHtml = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", responseHtml);
+        Assert.DoesNotContain("مالك الحساب", responseHtml);
 
+        // The application is stored exactly as entered and stays unresolved: nothing is linked.
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
-            .Include(a => a.Student)
-            .FirstOrDefaultAsync(a => a.StudentId == seed.StudentId && a.CourseId == courseId));
+            .FirstOrDefaultAsync(a => a.SubmittedPhone == normalizedPhone));
         Assert.NotNull(application);
-        Assert.Equal(seed.StudentId, application!.StudentId);
+        Assert.Null(application!.StudentId);
+        Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
+        Assert.Equal("اسم من النموذج العام", application.SubmittedFullNameArabic);
 
+        // No security-alert notification or email reveals that an account already exists.
         var alerts = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
             .Where(n => n.NotificationType == "ApplicationSecurityAlert" &&
                         n.RelatedEntityType == "Application" &&
                         n.RelatedEntityId == application.ApplicationId)
             .ToListAsync());
-        Assert.NotEmpty(alerts);
-        Assert.Contains(alerts, n => n.Message.Contains(application.ApplicationNumber, StringComparison.Ordinal));
-        Assert.Contains(alerts, n => n.Message.Contains(courseName!, StringComparison.Ordinal));
-        Assert.Contains(alerts, n => n.Message.Contains("إذا لم تكن أنت", StringComparison.Ordinal));
-        Assert.Contains(Factory.Messages.Sent, m =>
-            m.Channel == "Email" &&
-            m.Destination == email &&
-            m.Code.Contains(application.ApplicationNumber, StringComparison.Ordinal));
+        Assert.Empty(alerts);
+        Assert.DoesNotContain(Factory.Messages.Sent, m => m.Destination == email);
 
+        // The existing student is untouched.
         var student = await Factory.WithDbAsync(db => db.Students.AsNoTracking()
             .FirstAsync(s => s.StudentId == seed.StudentId));
         Assert.Equal("مالك الحساب", student.FullNameArabic);
         Assert.Equal(email, student.Email);
-        Assert.Equal(PhoneNumbers.Normalize(phone), student.Phone);
+        Assert.Equal(normalizedPhone, student.Phone);
     }
 
     private async Task<(int UniversityId, int CollegeId, int SpecializationId, string Level)> AssignAcademicProfileAsync(int studentId)

@@ -1,0 +1,127 @@
+@model ECert.Models.ViewModels.GuestManageViewModel
+@{
+    ViewData["Title"] = "تعديل الطلب";
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4 p-md-5">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <div>
+                        <h1 class="h4 mb-1">تعديل الطلب</h1>
+                        <p class="text-muted mb-0">
+                            رقم الطلب <strong dir="ltr">@Model.ApplicationNumber</strong>
+                            — @Model.CourseName — الدفعة @Model.BatchCode
+                        </p>
+                    </div>
+                    <span class="badge text-bg-success"><i class="bi bi-shield-check"></i> تم التحقق</span>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.Error))
+                {
+                    <div class="alert alert-danger" role="alert">@Model.Error</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.Success))
+                {
+                    <div class="alert alert-success" role="status">@Model.Success</div>
+                }
+
+                <form asp-action="UpdateGuest" method="post" novalidate>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="token" value="@Model.Token" />
+                    <input type="hidden" name="otpToken" value="@Model.OtpToken" />
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="FullNameArabic">الاسم بالعربية</label>
+                            <input id="FullNameArabic" name="FullNameArabic" value="@Model.Form.FullNameArabic"
+                                   class="form-control" dir="rtl" required maxlength="100" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="FullNameEnglish">الاسم بالإنجليزية</label>
+                            <input id="FullNameEnglish" name="FullNameEnglish" value="@Model.Form.FullNameEnglish"
+                                   class="form-control" dir="ltr" required maxlength="100" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="Email">البريد الإلكتروني</label>
+                            <input id="Email" name="Email" type="email" value="@Model.Form.Email"
+                                   class="form-control" dir="ltr" maxlength="150" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="Phone">رقم الواتساب</label>
+                            <input id="Phone" value="@Model.Phone" class="form-control" dir="ltr" readonly />
+                            <div class="form-text">لا يمكن تغيير رقم الهاتف من رابط التعديل.</div>
+                        </div>
+                        <div class="col-12">
+                            <fieldset>
+                                <legend class="form-label">الجنس</legend>
+                                <div class="d-flex gap-3">
+                                    <label class="form-check">
+                                        <input class="form-check-input" type="radio" name="Gender" value="Male"
+                                               @(Model.Form.Gender == "Male" ? "checked" : null) />
+                                        <span class="form-check-label">ذكر</span>
+                                    </label>
+                                    <label class="form-check">
+                                        <input class="form-check-input" type="radio" name="Gender" value="Female"
+                                               @(Model.Form.Gender == "Female" ? "checked" : null) />
+                                        <span class="form-check-label">أنثى</span>
+                                    </label>
+                                </div>
+                            </fieldset>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(Model.UniversityName) ||
+                             !string.IsNullOrWhiteSpace(Model.CollegeName) ||
+                             !string.IsNullOrWhiteSpace(Model.SpecializationName))
+                        {
+                            <div class="col-12">
+                                <div class="border rounded-3 p-3">
+                                    <h2 class="h6 text-muted">البيانات الأكاديمية</h2>
+                                    <div class="row small">
+                                        <div class="col-md-6">الجامعة: @(Model.UniversityName ?? "—")</div>
+                                        <div class="col-md-6">الكلية: @(Model.CollegeName ?? "—")</div>
+                                        <div class="col-md-6">التخصص: @(Model.SpecializationName ?? "—")</div>
+                                        <div class="col-md-6">المستوى: @(Model.AcademicLevel ?? "—")</div>
+                                    </div>
+                                    <p class="small text-muted mb-0 mt-2">
+                                        لتغيير البيانات الأكاديمية تواصل مع إدارة المركز.
+                                    </p>
+                                </div>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.CertificateFeeName))
+                        {
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="WantsCertificate"
+                                           name="WantsCertificate" value="true"
+                                           @(Model.Form.WantsCertificate ? "checked" : null) />
+                                    <label class="form-check-label" for="WantsCertificate">
+                                        أرغب في الحصول على شهادة (@Model.CertificateFeeName — @Model.CertificateFeeAmount?.ToString("0.##"))
+                                    </label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-lg mt-4 w-100">
+                        <i class="bi bi-save"></i> حفظ التعديلات
+                    </button>
+                </form>
+
+                <hr class="my-4" />
+
+                <form asp-action="CancelGuest" method="post"
+                      data-csp-confirm="هل أنت متأكد من إلغاء الطلب؟ لا يمكن التراجع.">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="token" value="@Model.Token" />
+                    <input type="hidden" name="otpToken" value="@Model.OtpToken" />
+                    <label class="form-label" for="reason">سبب الإلغاء (اختياري)</label>
+                    <textarea id="reason" name="reason" class="form-control mb-2" rows="2" maxlength="500"></textarea>
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="bi bi-x-circle"></i> إلغاء الطلب
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

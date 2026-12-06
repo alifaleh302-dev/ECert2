@@ -1,0 +1,66 @@
+@model ECert.Models.ViewModels.GuestManageVerifyViewModel
+@{
+    ViewData["Title"] = "تأكيد الهوية";
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4 p-md-5">
+                <h1 class="h4">إدارة الطلب</h1>
+                <p class="text-muted">
+                    لتعديل الطلب <strong dir="ltr">@Model.ApplicationNumber</strong> أو إلغائه،
+                    أكّد ملكية رقم الواتساب أولاً.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(Model.CourseName))
+                {
+                    <dl class="row small text-muted mb-3">
+                        <dt class="col-4">الدورة</dt>
+                        <dd class="col-8">@Model.CourseName</dd>
+                        <dt class="col-4">الدفعة</dt>
+                        <dd class="col-8">@Model.BatchCode</dd>
+                    </dl>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.Error))
+                {
+                    <div class="alert alert-danger" role="alert">@Model.Error</div>
+                }
+
+                @if (string.IsNullOrWhiteSpace(Model.OtpToken))
+                {
+                    <form asp-action="SendManageOtp" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-whatsapp"></i> إرسال رمز إلى @Model.MaskedPhone
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="alert alert-success small" role="status">
+                        أرسلنا رمزاً إلى <strong dir="ltr">@Model.MaskedPhone</strong>. صلاحية الرمز خمس دقائق.
+                    </div>
+                    <form asp-action="VerifyManageOtp" method="post" novalidate>
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <input type="hidden" name="otpToken" value="@Model.OtpToken" />
+                        <div class="mb-3">
+                            <label for="code" class="form-label">رمز التحقق</label>
+                            <input id="code" name="code" class="form-control form-control-lg text-center"
+                                   inputmode="numeric" autocomplete="one-time-code" maxlength="6" minlength="6"
+                                   pattern="[0-9]{6}" dir="ltr" required />
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">تحقق وعرض الطلب</button>
+                    </form>
+                    <form asp-action="SendManageOtp" method="post" class="mt-3 text-center">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <button type="submit" class="btn btn-link">إعادة إرسال الرمز</button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+</div>
