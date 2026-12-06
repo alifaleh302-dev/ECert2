@@ -102,7 +102,10 @@ public class EnrollmentWorkflowService
             SubmittedCollegeName = submission.Profile.CollegeNameSnapshot?.Trim(),
             SubmittedSpecializationName = submission.Profile.SpecializationNameSnapshot?.Trim(),
             SubmittedAcademicLevel = submission.Profile.AcademicLevel?.Trim(),
-            ReusedExistingStudent = existing is not null
+            ReusedExistingStudent = existing is not null,
+            IdentityStatus = ApplicationIdentityStatuses.Linked,
+            IdentityResolvedAt = now,
+            IdentityResolvedBy = submission.CreatedBy ?? submission.Source
         };
 
         foreach (var fee in batch.Fees.Where(f => f.IsActive))
@@ -164,8 +167,9 @@ public class EnrollmentWorkflowService
         if (application.Stage == ApplicationStages.UnderReview)
             return application;
 
-        if (application.Stage != ApplicationStages.Submitted)
-            throw new InvalidOperationException("لا يمكن بدء المراجعة إلا لطلب جديد.");
+        if (application.Stage != ApplicationStages.Submitted &&
+            application.Stage != ApplicationStages.CorrectionRequested)
+            throw new InvalidOperationException("لا يمكن بدء المراجعة إلا لطلب جديد أو طلب بحاجة إلى تصحيح.");
 
         application.Stage = ApplicationStages.UnderReview;
 
@@ -208,7 +212,7 @@ public class EnrollmentWorkflowService
             throw new InvalidOperationException("لا يمكن رفض طلب تحوّل إلى قيد؛ استخدم الانسحاب.");
 
         if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview
-            or ApplicationStages.Waitlisted))
+            or ApplicationStages.Waitlisted or ApplicationStages.CorrectionRequested))
             throw new InvalidOperationException("لا يمكن رفض هذا الطلب في مرحلته الحالية.");
 
         application.Stage = ApplicationStages.Rejected;
@@ -220,7 +224,9 @@ public class EnrollmentWorkflowService
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(by, "Reject", "Application", application.ApplicationId, null, $"Reason: {reason}");
 
-        var student = application.Student ?? await _db.Students.FindAsync(new object?[] { application.StudentId }, ct);
+        var student = application.Student;
+        if (student == null && application.StudentId is int studentId)
+            student = await _db.Students.FindAsync(new object?[] { studentId }, ct);
         if (student != null)
         {
             await _notifications.SendAsync(student.FullName, student.Phone, student.Email,
@@ -540,7 +546,8 @@ public class EnrollmentWorkflowService
             (a.Stage == ApplicationStages.Submitted ||
              a.Stage == ApplicationStages.UnderReview ||
              a.Stage == ApplicationStages.Waitlisted ||
-             a.Stage == ApplicationStages.Approved), ct);
+             a.Stage == ApplicationStages.Approved ||
+             a.Stage == ApplicationStages.CorrectionRequested), ct);
 
         var pendingRefunds = await _db.Refunds.AsNoTracking().CountAsync(r =>
             r.RegistrationId != 0 &&
@@ -612,7 +619,8 @@ public class EnrollmentWorkflowService
             (a.Stage == ApplicationStages.Submitted ||
              a.Stage == ApplicationStages.UnderReview ||
              a.Stage == ApplicationStages.Waitlisted ||
-             a.Stage == ApplicationStages.Approved), ct);
+             a.Stage == ApplicationStages.Approved ||
+             a.Stage == ApplicationStages.CorrectionRequested), ct);
         if (openApplications > 0)
             throw new InvalidOperationException(
                 $"توجد {openApplications} طلبات مفتوحة. أنهِ مراجعتها قبل إلغاء الدفعة.");
@@ -754,6 +762,9 @@ public class EnrollmentWorkflowService
 
     private async Task ApproveCoreAsync(Application application, string by, CancellationToken ct)
     {
+        if (application.IsIdentityUnresolved || application.StudentId is null)
+            throw new InvalidOperationException("لا يمكن قبول طلب هويته غير محلولة؛ اربط الطلب بطالب أو أنشئ طالباً أولاً.");
+
         if (application.Stage is ApplicationStages.Enrolled or ApplicationStages.Approved)
             return;
 
@@ -769,8 +780,8 @@ public class EnrollmentWorkflowService
             return;
         }
 
-        if (application.Student == null)
-            application.Student = await _db.Students.FindAsync(new object?[] { application.StudentId }, ct);
+        if (application.Student == null && application.StudentId is int studentId)
+            application.Student = await _db.Students.FindAsync(new object?[] { studentId }, ct);
 
         var batch = application.Batch ?? await _db.CourseBatches
             .Include(b => b.Course)
@@ -856,7 +867,9 @@ public class EnrollmentWorkflowService
         while (promoted < 25 && await _capacity.HasCapacityAsync(batchId, ct))
         {
             var next = await _db.Applications
-                .Where(a => a.BatchId == batchId && a.Stage == ApplicationStages.Waitlisted)
+                .Where(a => a.BatchId == batchId && a.Stage == ApplicationStages.Waitlisted &&
+                            a.StudentId != null &&
+                            a.IdentityStatus != ApplicationIdentityStatuses.Unresolved)
                 .OrderBy(a => a.WaitlistedAt ?? a.SubmittedAt)
                 .ThenBy(a => a.ApplicationId)
                 .FirstOrDefaultAsync(ct);

@@ -60,43 +60,56 @@ public class PublicRegistrationFormTests
     }
 
     [Fact]
-    public async Task Post_without_country_email_or_heardfrom_creates_a_yemeni_application()
+    public async Task Post_without_country_email_or_heardfrom_creates_an_unresolved_guest_application()
     {
         var courseId = await _fixture.Factory.FirstOpenCourseIdAsync();
         var client = AppClient.Create(_fixture.Factory);
+        var phone = "77" + Random.Shared.Next(1000000, 9999999).ToString("D7");
+        var normalizedPhone = ECert.Services.PhoneNumbers.Normalize(phone)!;
 
-        var response = await client.PostFormAsync(
-            $"/Registration/Register?courseId={courseId}",
-            "/Registration/Register",
+        var (draftToken, otpToken) = await GuestRegistrationFlow.StartAsync(client, courseId,
             new Dictionary<string, string>
             {
                 ["CourseId"] = courseId.ToString(),
                 ["FullNameArabic"] = "طالب اختبار",
                 ["FullNameEnglish"] = "Test Student",
                 ["Gender"] = "Male",
-                ["Phone"] = "771234567"
+                ["Phone"] = phone
             });
 
+        // The visitor must verify the phone before anything is persisted.
+        Assert.Null(await _fixture.Factory.WithDbAsync(db =>
+            db.Applications.AsNoTracking().FirstOrDefaultAsync(a => a.SubmittedPhone == normalizedPhone)));
+
+        var code = _fixture.Factory.Messages.LastCodeFor(normalizedPhone);
+        Assert.NotNull(code);
+
+        var reviewHtml = System.Net.WebUtility.HtmlDecode(
+            await GuestRegistrationFlow.VerifyAsync(client, courseId, draftToken, otpToken, code!));
+        Assert.Contains("راجع طلبك", reviewHtml);
+
+        var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken, otpToken);
         response.EnsureSuccessStatusCode();
-        var html = await response.Content.ReadAsStringAsync();
+        var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", html);
 
-        // The visitor never picked a country, yet the number is stored with the Yemeni dial code.
+        // No student is created or linked: the application stays explicitly unresolved.
         var student = await _fixture.Factory.WithDbAsync(db =>
-            db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == "+967771234567"));
-        Assert.NotNull(student);
-        Assert.Null(student!.Email);
+            db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Phone == normalizedPhone));
+        Assert.Null(student);
 
         var application = await _fixture.Factory.WithDbAsync(db =>
-            db.Applications.AsNoTracking().Include(a => a.Student)
-                .SingleOrDefaultAsync(a => a.Student!.Phone == "+967771234567"));
+            db.Applications.AsNoTracking()
+                .SingleOrDefaultAsync(a => a.SubmittedPhone == normalizedPhone));
         Assert.NotNull(application);
-        Assert.Equal(ECert.Models.ApplicationStages.Submitted, application!.Stage);
+        Assert.Null(application!.StudentId);
+        Assert.Equal(ECert.Models.ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
+        Assert.Equal(ECert.Models.ApplicationStages.Submitted, application.Stage);
         Assert.Equal(courseId, application.CourseId);
         Assert.True(application.BatchId > 0);
 
         // Public submissions no longer write directly into the enrollments table.
-        Assert.Null(await _fixture.Factory.FindRegistrationByPhoneAsync("+967771234567"));
+        Assert.Null(await _fixture.Factory.FindRegistrationByPhoneAsync(normalizedPhone));
     }
 
     [Fact]

@@ -217,7 +217,7 @@ public class EnrollmentLifecycleTests
         using (var scope = _fixture.Factory.Services.CreateScope())
         {
             var merge = scope.ServiceProvider.GetRequiredService<StudentMergeService>();
-            var result = await merge.MergeAsync(duplicateApplication.StudentId, keeperApplication.StudentId, "test");
+            var result = await merge.MergeAsync(duplicateApplication.StudentId!.Value, keeperApplication.StudentId!.Value, "test");
             Assert.Equal(keeperApplication.StudentId, result.KeeperStudentId);
             Assert.Equal(1, result.MovedEnrollments);
             Assert.Equal(1, result.MovedApplications);
@@ -258,7 +258,7 @@ public class EnrollmentLifecycleTests
         var merge = scope.ServiceProvider.GetRequiredService<StudentMergeService>();
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => merge.MergeAsync(second.StudentId, first.StudentId, "test"));
+            () => merge.MergeAsync(second.StudentId!.Value, first.StudentId!.Value, "test"));
 
         var statuses = await _fixture.Factory.WithDbAsync(db =>
             db.Students.Where(s => s.StudentId == first.StudentId || s.StudentId == second.StudentId)

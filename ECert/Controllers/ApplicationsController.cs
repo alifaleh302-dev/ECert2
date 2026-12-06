@@ -506,7 +506,8 @@ public class ApplicationsController : Controller
             .Where(a => a.StudentId == student.StudentId && a.CourseId == batch.CourseId &&
                         (a.Stage == ApplicationStages.Submitted ||
                          a.Stage == ApplicationStages.UnderReview ||
-                         a.Stage == ApplicationStages.Waitlisted))
+                         a.Stage == ApplicationStages.Waitlisted ||
+                         a.Stage == ApplicationStages.CorrectionRequested))
             .OrderByDescending(a => a.SubmittedAt)
             .FirstOrDefaultAsync();
 
@@ -680,8 +681,9 @@ public class ApplicationsController : Controller
             .ToListAsync();
     }
 
-    private async Task MarkVerifiedAsync(int studentId, string? email)
+    private async Task MarkVerifiedAsync(int? studentId, string? email)
     {
+        if (studentId is null) return;
         var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId);
         if (student == null) return;
 
@@ -692,7 +694,7 @@ public class ApplicationsController : Controller
             student.EmailVerifiedAt ??= now;
         student.UpdatedAt = now;
         await _db.SaveChangesAsync();
-        await _notifications.ReleaseAwaitingVerificationAsync(studentId);
+        await _notifications.ReleaseAwaitingVerificationAsync(studentId.Value);
     }
 
     private async Task<bool> StudentTouchesCoursesAsync(int studentId, IReadOnlyCollection<int> allowed) =>

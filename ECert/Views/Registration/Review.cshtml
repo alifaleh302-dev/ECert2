@@ -1,0 +1,136 @@
+@model ECert.Models.ViewModels.GuestReviewViewModel
+@{
+    ViewData["Title"] = "مراجعة الطلب";
+    var draft = Model.Draft;
+    var total = Model.BasePrice + (draft.WantsCertificate ? Model.CertificateFeeAmount ?? 0m : 0m);
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-9">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4 p-md-5">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                    <div>
+                        <span class="badge text-bg-success mb-2"><i class="bi bi-check-circle"></i> تم التحقق من الرقم</span>
+                        <h1 class="h4 mb-1">راجع طلبك قبل الإرسال</h1>
+                        <p class="text-muted mb-0">تأكد من صحة البيانات. يمكنك تعديلها عبر الرابط الآمن بعد الإرسال وقبل بدء المراجعة.</p>
+                    </div>
+                    <a asp-action="Register" asp-route-courseId="@draft.CourseId" asp-route-batchId="@draft.BatchId"
+                       class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-arrow-right"></i> رجوع
+                    </a>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.Error))
+                {
+                    <div class="alert alert-danger" role="alert">@Model.Error</div>
+                }
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="border rounded-3 p-3 h-100">
+                            <h2 class="h6 text-muted">البيانات الشخصية</h2>
+                            <dl class="mb-0">
+                                <dt class="small text-muted">الاسم بالعربية</dt>
+                                <dd class="fw-semibold">@draft.FullNameArabic</dd>
+                                <dt class="small text-muted">الاسم بالإنجليزية</dt>
+                                <dd class="fw-semibold" dir="ltr">@draft.FullNameEnglish</dd>
+                                <dt class="small text-muted">الجنس</dt>
+                                <dd class="mb-0">@(draft.Gender == "Female" ? "أنثى" : "ذكر")</dd>
+                            </dl>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="border rounded-3 p-3 h-100">
+                            <h2 class="h6 text-muted">التواصل</h2>
+                            <dl class="mb-0">
+                                <dt class="small text-muted">رقم الواتساب (موثّق)</dt>
+                                <dd class="fw-semibold" dir="ltr">@draft.Phone</dd>
+                                <dt class="small text-muted">البريد الإلكتروني</dt>
+                                <dd class="mb-0" dir="ltr">@(string.IsNullOrWhiteSpace(draft.Email) ? "—" : draft.Email)</dd>
+                            </dl>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="border rounded-3 p-3">
+                            <h2 class="h6 text-muted">الدورة والدفعة</h2>
+                            <dl class="row mb-0">
+                                <dt class="col-sm-3 small text-muted">الدورة</dt>
+                                <dd class="col-sm-9 fw-semibold">@Model.CourseName</dd>
+                                <dt class="col-sm-3 small text-muted">الدفعة</dt>
+                                <dd class="col-sm-9">
+                                    @Model.BatchCode
+                                    @if (!string.IsNullOrWhiteSpace(Model.BatchName))
+                                    {
+                                        <span class="text-muted">— @Model.BatchName</span>
+                                    }
+                                </dd>
+                                @if (Model.BatchStartDate.HasValue)
+                                {
+                                    <dt class="col-sm-3 small text-muted">تاريخ البدء</dt>
+                                    <dd class="col-sm-9">@Model.BatchStartDate.Value.ToString("yyyy-MM-dd")</dd>
+                                }
+                            </dl>
+                        </div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(draft.UniversityName) ||
+                         !string.IsNullOrWhiteSpace(draft.CollegeName) ||
+                         !string.IsNullOrWhiteSpace(draft.SpecializationName) ||
+                         !string.IsNullOrWhiteSpace(draft.AcademicLevel))
+                    {
+                        <div class="col-12">
+                            <div class="border rounded-3 p-3">
+                                <h2 class="h6 text-muted">البيانات الأكاديمية</h2>
+                                <dl class="row mb-0">
+                                    <dt class="col-sm-3 small text-muted">الجامعة</dt>
+                                    <dd class="col-sm-9">@(draft.UniversityName ?? "—")</dd>
+                                    <dt class="col-sm-3 small text-muted">الكلية</dt>
+                                    <dd class="col-sm-9">@(draft.CollegeName ?? "—")</dd>
+                                    <dt class="col-sm-3 small text-muted">التخصص</dt>
+                                    <dd class="col-sm-9">@(draft.SpecializationName ?? "—")</dd>
+                                    <dt class="col-sm-3 small text-muted">المستوى</dt>
+                                    <dd class="col-sm-9">@(draft.AcademicLevel ?? "—")</dd>
+                                </dl>
+                            </div>
+                        </div>
+                    }
+                    <div class="col-12">
+                        <div class="border rounded-3 p-3">
+                            <h2 class="h6 text-muted">الرسوم</h2>
+                            <div class="d-flex justify-content-between">
+                                <span>رسوم الدورة</span>
+                                <span>@Model.BasePrice.ToString("0.##")</span>
+                            </div>
+                            @if (draft.WantsCertificate && Model.CertificateFeeAmount.HasValue)
+                            {
+                                <div class="d-flex justify-content-between text-muted">
+                                    <span>@Model.CertificateFeeName</span>
+                                    <span>@Model.CertificateFeeAmount.Value.ToString("0.##")</span>
+                                </div>
+                            }
+                            <hr />
+                            <div class="d-flex justify-content-between fw-bold">
+                                <span>الإجمالي التقديري</span>
+                                <span>@total.ToString("0.##")</span>
+                            </div>
+                            <p class="small text-muted mb-0 mt-2">تُصدر الفاتورة بعد قبول الطلب من إدارة المركز.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info mt-4" role="note">
+                    <i class="bi bi-info-circle"></i>
+                    بعد الإرسال ستظهر لك روابط آمنة لتعديل الطلب أو إلغائه قبل أن تبدأ الإدارة مراجعته.
+                </div>
+
+                <form asp-action="SubmitGuest" method="post" class="mt-4">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="draftToken" value="@Model.DraftToken" />
+                    <input type="hidden" name="otpToken" value="@Model.OtpToken" />
+                    <button type="submit" class="btn btn-success btn-lg w-100">
+                        <i class="bi bi-send-check"></i> تأكيد وإرسال الطلب
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

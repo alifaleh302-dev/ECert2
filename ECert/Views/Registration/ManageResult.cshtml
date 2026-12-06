@@ -1,0 +1,21 @@
+@model ECert.Models.ViewModels.GuestManageResultViewModel
+@{
+    ViewData["Title"] = Model.Success ? "تم تنفيذ الطلب" : "تعذر تنفيذ الطلب";
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm border-0 text-center">
+            <div class="card-body p-4 p-md-5">
+                <i class="bi @(Model.Success ? "bi-check-circle-fill text-success" : "bi-x-circle-fill text-danger")"
+                   style="font-size:4rem;" aria-hidden="true"></i>
+                <h1 class="h4 mt-3">@(Model.Success ? "تم بنجاح" : "تعذر إتمام العملية")</h1>
+                @if (!string.IsNullOrWhiteSpace(Model.ApplicationNumber))
+                {
+                    <p class="text-muted">رقم الطلب <strong dir="ltr">@Model.ApplicationNumber</strong></p>
+                }
+                <p>@Model.Message</p>
+                <a asp-controller="PublicCourses" asp-action="Index" class="btn btn-primary">تصفح الدورات</a>
+            </div>
+        </div>
+    </div>
+</div>

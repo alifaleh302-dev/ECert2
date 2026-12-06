@@ -22,6 +22,7 @@ public class BatchReportService
     {
         ApplicationStages.Draft,
         ApplicationStages.Submitted,
+        ApplicationStages.CorrectionRequested,
         ApplicationStages.UnderReview,
         ApplicationStages.Approved,
         ApplicationStages.Rejected,

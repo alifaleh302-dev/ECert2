@@ -1,0 +1,17 @@
+@model ECert.Models.ViewModels.GuestManageUnavailableViewModel
+@{
+    ViewData["Title"] = "الرابط غير متاح";
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm border-0 text-center">
+            <div class="card-body p-4 p-md-5">
+                <i class="bi @(Model.ReviewStarted ? "bi-shield-lock-fill text-warning" : "bi-link-45deg text-secondary")"
+                   style="font-size:4rem;" aria-hidden="true"></i>
+                <h1 class="h4 mt-3">@(Model.ReviewStarted ? "بدأت المراجعة" : "الرابط غير متاح")</h1>
+                <p class="text-muted">@Model.Message</p>
+                <a asp-controller="PublicCourses" asp-action="Index" class="btn btn-primary">تصفح الدورات</a>
+            </div>
+        </div>
+    </div>
+</div>

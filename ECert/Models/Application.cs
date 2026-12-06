@@ -18,9 +18,30 @@ public class Application
     [Display(Name = "رقم الطلب")]
     public string ApplicationNumber { get; set; } = string.Empty;
 
-    [Required]
-    public int StudentId { get; set; }
+    /// <summary>
+    /// The resolved identity. Guest applications stay null until staff links an existing student or
+    /// creates one, so the public form never manufactures a placeholder student row.
+    /// </summary>
+    public int? StudentId { get; set; }
     public Student? Student { get; set; }
+
+    /// <summary>Whether <see cref="StudentId"/> is resolved, and how it was resolved.</summary>
+    [StringLength(20)]
+    public string IdentityStatus { get; set; } = ApplicationIdentityStatuses.Linked;
+
+    public DateTime? IdentityResolvedAt { get; set; }
+
+    [StringLength(100)]
+    public string? IdentityResolvedBy { get; set; }
+
+    [StringLength(500)]
+    public string? IdentityResolutionNote { get; set; }
+
+    /// <summary>Last time the guest edited the submitted snapshot through the secure link.</summary>
+    public DateTime? SubmittedDataUpdatedAt { get; set; }
+
+    public bool IsIdentityUnresolved =>
+        StudentId is null || IdentityStatus == ApplicationIdentityStatuses.Unresolved;
 
     [Required]
     public int BatchId { get; set; }

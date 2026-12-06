@@ -1,0 +1,52 @@
+@model ECert.Models.ViewModels.GuestSuccessViewModel
+@{
+    ViewData["Title"] = "تم استلام طلبك";
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-7">
+        <div class="card shadow-sm border-0 text-center">
+            <div class="card-body p-4 p-md-5">
+                <i class="bi @(Model.Waitlisted ? "bi-hourglass-split text-warning" : "bi-check-circle-fill text-success")"
+                   style="font-size:4.5rem;" aria-hidden="true"></i>
+                <h1 class="h4 mt-3">@(Model.Waitlisted ? "تم إدراجك في قائمة الانتظار" : "تم استلام طلبك بنجاح")</h1>
+                <p class="text-muted">
+                    شكراً <strong>@Model.FullNameArabic</strong>.
+                    تم تسجيل طلبك في دورة <strong>@Model.CourseName</strong>
+                    @if (!string.IsNullOrWhiteSpace(Model.BatchCode))
+                    {
+                        <span>— الدفعة <strong>@Model.BatchCode</strong></span>
+                    }.
+                </p>
+
+                <div class="alert alert-info text-start" role="note">
+                    <div class="d-flex justify-content-between">
+                        <span>رقم الطلب</span>
+                        <strong dir="ltr">@Model.ApplicationNumber</strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span>الحالة</span>
+                        <strong>@Model.Stage</strong>
+                    </div>
+                    <hr />
+                    <p class="small mb-0">
+                        سيراجع فريق المركز الطلب ويتحقق من هويتك قبل القبول. احتفظ بالرابط الآمن أدناه
+                        لتعديل بياناتك أو إلغاء الطلب قبل بدء المراجعة.
+                    </p>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <a href="@Model.ManageUrl" class="btn btn-primary">
+                        <i class="bi bi-shield-lock"></i> إدارة الطلب (تعديل أو إلغاء)
+                    </a>
+                    <a asp-controller="PublicCourses" asp-action="Index" class="btn btn-outline-secondary">
+                        تصفح دورات أخرى
+                    </a>
+                </div>
+
+                <p class="small text-muted mt-3 mb-0">
+                    رابط الإدارة خاص بك ولا يجب مشاركته. يتطلب تأكيد رقم واتساب في كل مرة.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>

@@ -234,6 +234,7 @@ public class CourseFeeTests
             Phone = $"+9677{Random.Shared.Next(10000000, 99999999)}",
             CourseId = courseId,
             BatchId = await db.CourseBatches.Where(b => b.CourseId == courseId)
+                .OrderBy(b => b.BatchId)
                 .Select(b => (int?)b.BatchId).FirstAsync(),
             Status = "Accepted",
             AcceptedDate = DateTime.Now,
@@ -343,12 +344,18 @@ public class CourseFeeTests
         course.Status = CourseStatuses.Published;
         if (status == "Completed")
         {
+            var price = await db.CourseBatches
+                .Where(b => b.CourseId == courseId)
+                .OrderBy(b => b.BatchId)
+                .Select(b => b.Price)
+                .FirstOrDefaultAsync();
             var batch = new CourseBatch
             {
                 CourseId = courseId,
                 BatchCode = $"B-{Guid.NewGuid():N}"[..12],
                 Status = BatchStatuses.Completed,
                 Capacity = 20,
+                Price = price,
                 StartDate = DateTime.Today.AddDays(-30),
                 EndDate = DateTime.Today.AddDays(-1),
                 CreatedAt = DateTime.Now
