@@ -67,8 +67,7 @@ public class ApplicationsBulkDecisionService
         var selected = await query.ToListAsync(ct);
 
         var eligible = selected
-            .Where(a => a.Stage is ApplicationStages.Submitted
-                or ApplicationStages.UnderReview
+            .Where(a => a.Stage is ApplicationStages.UnderReview
                 or ApplicationStages.Waitlisted)
             .ToList();
         var skipped = selectedIds.Count - eligible.Count;

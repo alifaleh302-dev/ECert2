@@ -22,4 +22,4 @@ public sealed record ApplicationMessageChannelOption(
     string? Reason);
 
 /// <summary>Prefix keeps the ids unique when the composer is rendered inside several decision forms.</summary>
-public sealed record ApplicationMessageComposerModel(string Prefix, bool WithToggle);
+public sealed record ApplicationMessageComposerModel(string Prefix, bool WithToggle, bool Compact = false);

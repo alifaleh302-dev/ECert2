@@ -309,9 +309,11 @@ public class StudentsController : Controller
         await _db.SaveChangesAsync();
         await _notifications.ReleaseAwaitingVerificationAsync(student.StudentId);
         await _audit.LogAsync(User.Identity?.Name ?? "", "VerifyAccount", "Student", student.StudentId,
-            null, "Account marked verified by staff");
+            null, "Contact channel marked verified by staff");
 
-        TempData["Success"] = "تم توثيق حساب الطالب وإرسال الإشعارات المعلّقة.";
+        TempData["Success"] = student.HasPassword()
+            ? "تم توثيق جهة الاتصال؛ الحساب موثّق لأن كلمة المرور مفعّلة."
+            : "تم توثيق جهة الاتصال. يبقى الحساب غير موثّق حتى يضبط الطالب كلمة المرور.";
         return RedirectToAction(nameof(Details), new { id });
     }
 

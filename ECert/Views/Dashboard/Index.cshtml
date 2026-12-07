@@ -10,7 +10,7 @@
 
     var allKpis = new List<(string Ctrl, KpiCard Card)>
     {
-        ("Applications", new() { Label = "طلبات التحاق جديدة", Value = Model.PendingRegistrations.ToString("N0"), Icon = "bi-inbox", Tone = "warning", Hint = "بحاجة إلى مراجعة", Href = Url.Action("Index", "Applications", new { stage = ApplicationStages.Submitted }) }),
+        ("Applications", new() { Label = "طلبات التحاق جديدة", Value = Model.PendingRegistrations.ToString("N0"), Icon = "bi-inbox", Tone = "warning", Hint = "بحاجة إلى مراجعة", Href = Url.Action("Index", "Applications", new { stage = ApplicationStages.UnderReview }) }),
         ("Invoices", new() { Label = "فواتير غير مدفوعة", Value = Model.UnpaidInvoices.ToString("N0"), Icon = "bi-receipt", Tone = "danger", Hint = "تحتاج إلى متابعة", Href = Url.Action("Index", "Invoices") }),
         ("Reports", new() { Label = "إجمالي الإيرادات", Value = Model.TotalRevenue.ToString("N0"), Icon = "bi-cash-stack", Tone = "success", Hint = Currency.Symbol, Href = Url.Action("CourseRevenue", "Reports") }),
         ("CoursesManage", new() { Label = "دورات نشطة", Value = Model.ActiveCourses.ToString("N0"), Icon = "bi-book", Tone = "brand", Hint = "متاحة للتسجيل", Href = Url.Action("Index", "CoursesManage") }),

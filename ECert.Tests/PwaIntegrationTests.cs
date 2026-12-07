@@ -6,7 +6,7 @@ using Xunit;
 namespace ECert.Tests;
 
 /// <summary>
-/// The installable-app surface: the two manifests, the service worker and offline page, the
+/// The installable-app surface: the two manifests, the service worker, the
 /// Digital Asset Links template, and the per-shell hooks (manifest link, safe-area viewport and
 /// install script) that make the public site, the student portal and the admin console installable.
 /// Everything is fetched from the real host, so a missing static file or an unwired layout fails.
@@ -73,20 +73,19 @@ public class PwaIntegrationTests
     }
 
     [Fact]
-    public async Task Service_worker_and_offline_page_are_served()
+    public async Task Service_worker_is_served_without_an_offline_fallback_page()
     {
         var client = AppClient.Create(Factory);
 
         var worker = await client.GetAsync("/sw.js");
         Assert.Equal(HttpStatusCode.OK, worker.StatusCode);
         var workerBody = await worker.Content.ReadAsStringAsync();
-        Assert.Contains("offline.html", workerBody);
+        Assert.DoesNotContain("const OFFLINE_URL", workerBody);
+        Assert.DoesNotContain("PRECACHE_REQUIRED", workerBody);
+        Assert.DoesNotContain("inlineOfflineResponse", workerBody);
 
         var offline = await client.GetAsync("/offline.html");
-        Assert.Equal(HttpStatusCode.OK, offline.StatusCode);
-        var offlineHtml = await offline.Content.ReadAsStringAsync();
-        Assert.Contains("غير متصل", offlineHtml);
-        AssertContainsAny(offlineHtml, "إعادة المحاولة", "حاول مرة أخرى", "retry", "href=\"/\"", "الرئيسية");
+        Assert.Equal(HttpStatusCode.NotFound, offline.StatusCode);
     }
 
     [Fact]

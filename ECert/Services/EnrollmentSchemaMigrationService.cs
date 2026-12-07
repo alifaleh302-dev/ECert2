@@ -357,7 +357,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `CourseBatches` b WHERE b.`CourseId` = c.`Course
         "Accepted" => ApplicationStages.Enrolled,
         "Archived" => ApplicationStages.Enrolled,
         "Rejected" => ApplicationStages.Rejected,
-        _ => ApplicationStages.Submitted
+        _ => ApplicationStages.UnderReview
     };
 
     private static string NormalizePhone(string? phone) => (phone ?? string.Empty).Trim().Replace(" ", string.Empty);

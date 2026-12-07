@@ -8,7 +8,6 @@ namespace ECert.Models;
 public static class ApplicationStages
 {
     public const string Draft = "Draft";
-    public const string Submitted = "Submitted";
     public const string UnderReview = "UnderReview";
     public const string Waitlisted = "Waitlisted";
 
@@ -29,7 +28,6 @@ public static class ApplicationStages
     public static string Label(string? stage) => stage switch
     {
         Draft => "مسودة",
-        Submitted => "مُقدَّم",
         UnderReview => "قيد المراجعة",
         Waitlisted => "قائمة الانتظار",
         CorrectionRequested => "بحاجة إلى تصحيح البيانات",

@@ -91,7 +91,7 @@ public class EnrollmentWorkflowService
             Batch = batch,
             CourseId = batch.CourseId,
             Course = batch.Course,
-            Stage = hasSeat ? ApplicationStages.Submitted : ApplicationStages.Waitlisted,
+            Stage = hasSeat ? ApplicationStages.UnderReview : ApplicationStages.Waitlisted,
             Source = submission.Source,
             SubmittedAt = now,
             CreatedAt = now,
@@ -169,9 +169,8 @@ public class EnrollmentWorkflowService
         if (application.Stage == ApplicationStages.UnderReview)
             return application;
 
-        if (application.Stage != ApplicationStages.Submitted &&
-            application.Stage != ApplicationStages.CorrectionRequested)
-            throw new InvalidOperationException("لا يمكن بدء المراجعة إلا لطلب جديد أو طلب بحاجة إلى تصحيح.");
+        if (application.Stage != ApplicationStages.CorrectionRequested)
+            throw new InvalidOperationException("لا يمكن بدء المراجعة إلا لطلب بحاجة إلى تصحيح.");
 
         application.Stage = ApplicationStages.UnderReview;
 
@@ -190,7 +189,7 @@ public class EnrollmentWorkflowService
         if (application.Stage == ApplicationStages.Waitlisted)
             return application;
 
-        if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview))
+        if (application.Stage is not ApplicationStages.UnderReview)
             throw new InvalidOperationException("لا يمكن نقل هذا الطلب إلى قائمة الانتظار.");
 
         application.Stage = ApplicationStages.Waitlisted;
@@ -213,7 +212,7 @@ public class EnrollmentWorkflowService
         if (application.Stage is ApplicationStages.Enrolled || application.EnrollmentId != null)
             throw new InvalidOperationException("لا يمكن رفض طلب تحوّل إلى قيد؛ استخدم الانسحاب.");
 
-        if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview
+        if (application.Stage is not (ApplicationStages.UnderReview
             or ApplicationStages.Waitlisted or ApplicationStages.CorrectionRequested))
             throw new InvalidOperationException("لا يمكن رفض هذا الطلب في مرحلته الحالية.");
 
@@ -539,8 +538,7 @@ public class EnrollmentWorkflowService
 
         var openApplications = await _db.Applications.AsNoTracking().CountAsync(a =>
             a.BatchId == batchId &&
-            (a.Stage == ApplicationStages.Submitted ||
-             a.Stage == ApplicationStages.UnderReview ||
+            (a.Stage == ApplicationStages.UnderReview ||
              a.Stage == ApplicationStages.Waitlisted ||
              a.Stage == ApplicationStages.Approved ||
              a.Stage == ApplicationStages.CorrectionRequested), ct);
@@ -612,8 +610,7 @@ public class EnrollmentWorkflowService
 
         var openApplications = await _db.Applications.CountAsync(a =>
             a.BatchId == batchId &&
-            (a.Stage == ApplicationStages.Submitted ||
-             a.Stage == ApplicationStages.UnderReview ||
+            (a.Stage == ApplicationStages.UnderReview ||
              a.Stage == ApplicationStages.Waitlisted ||
              a.Stage == ApplicationStages.Approved ||
              a.Stage == ApplicationStages.CorrectionRequested), ct);
@@ -760,7 +757,7 @@ public class EnrollmentWorkflowService
         if (application.Stage is ApplicationStages.Enrolled or ApplicationStages.Approved)
             return;
 
-        if (application.Stage is not (ApplicationStages.Submitted or ApplicationStages.UnderReview
+        if (application.Stage is not (ApplicationStages.UnderReview
             or ApplicationStages.Waitlisted))
             throw new InvalidOperationException("لا يمكن قبول الطلب في مرحلته الحالية.");
 

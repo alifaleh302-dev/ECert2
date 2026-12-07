@@ -99,7 +99,7 @@ public class PublicRegistrationFormTests
         Assert.NotNull(application);
         Assert.Null(application!.StudentId);
         Assert.Equal(ECert.Models.ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
-        Assert.Equal(ECert.Models.ApplicationStages.Submitted, application.Stage);
+        Assert.Equal(ECert.Models.ApplicationStages.UnderReview, application.Stage);
         Assert.Equal(courseId, application.CourseId);
         Assert.True(application.BatchId > 0);
 

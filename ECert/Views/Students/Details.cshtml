@@ -109,18 +109,28 @@
                     {
                         <span class="badge bg-success-subtle text-success-emphasis ms-1">حساب موثّق</span>
                     }
+                    else if (Model.HasVerifiedContact())
+                    {
+                        <span class="badge bg-info-subtle text-info-emphasis ms-1">جهة الاتصال موثّقة — بلا كلمة مرور</span>
+                    }
                     else
                     {
                         <span class="badge bg-warning-subtle text-warning-emphasis ms-1">غير موثّق</span>
                     }
                 </div>
-                @if (canManage && !isMerged && !Model.IsVerified())
+                @if (canManage && !isMerged && !Model.HasVerifiedContact())
                 {
                     <form asp-action="VerifyAccount" asp-route-id="@Model.StudentId" method="post" class="mt-2">
                         <button type="submit" class="btn btn-sm btn-outline-success">
-                            <i class="bi bi-patch-check"></i> توثيق الحساب
+                            <i class="bi bi-patch-check"></i> توثيق جهة الاتصال
                         </button>
                     </form>
+                }
+                else if (canManage && !isMerged && !Model.HasPassword())
+                {
+                    <p class="small text-muted mt-2 mb-0">
+                        الحساب يبقى غير موثّق حتى يضبط الطالب كلمة المرور من بوابة الطالب بعد التحقق من البريد أو واتساب.
+                    </p>
                 }
                 @if (!string.IsNullOrWhiteSpace(Model.Notes))
                 {

@@ -101,7 +101,7 @@ public class NotificationService
     {
         channel = await ResolveChannelAsync(channel);
         var student = await ResolveStudentAsync(studentId, phone, email, ct);
-        var isVerified = student is null || student.IsVerified() || bypassVerification;
+        var isVerified = student is null || student.HasVerifiedContact() || bypassVerification;
 
         var template = await FindTemplateAsync(type, channel, ct);
         var variables = BuildVariables(recipient, message, type, channel, entityType, entityId, student);

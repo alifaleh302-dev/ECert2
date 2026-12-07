@@ -3,7 +3,7 @@
     Usage:
       <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard {
           Label = "طلبات التحاق جديدة", Value = "12", Icon = "bi-hourglass-split",
-          Tone = "warning", Href = Url.Action("Index", "Applications", new { stage = ApplicationStages.Submitted }),
+          Tone = "warning", Href = Url.Action("Index", "Applications", new { stage = ApplicationStages.UnderReview }),
           Hint = "بحاجة إلى مراجعة"
       })" />
 *@

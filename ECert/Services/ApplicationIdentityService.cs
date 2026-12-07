@@ -26,13 +26,18 @@ public sealed record IdentityReviewFilter(
     int? BatchId,
     bool StaleOnly = false,
     int Page = 1,
-    int PageSize = PagedResult<Application>.DefaultPageSize);
+    int PageSize = PagedResult<Application>.DefaultPageSize,
+    string? AccountStatus = null,
+    bool? PhoneVerified = null);
 
 public sealed record IdentityReviewQueue(
     PagedResult<Application> Page,
     Dictionary<string, int> Counts,
     List<Course> Courses,
-    List<CourseBatch> Batches);
+    List<CourseBatch> Batches,
+    IReadOnlySet<int>? MatchedApplicationIds = null,
+    IReadOnlySet<int>? VerifiedPhoneApplicationIds = null,
+    IReadOnlySet<int>? VerifiedAccountApplicationIds = null);
 
 public sealed record IdentityReviewDetails(
     Application Application,
@@ -71,40 +76,60 @@ public class ApplicationIdentityService
     private readonly ECertDbContext _db;
     private readonly AuditLogService _audit;
     private readonly GuestApplicationAccessTokenService _access;
-    private readonly GuestApplicationOtpService _otp;
     private readonly BatchCapacityService _capacity;
     private readonly NumberSequenceService _numbers;
-    private readonly IStudentMessageSender _messages;
-    private readonly IOptions<PublicBaseUrlOptions> _baseUrl;
-    private readonly ILogger<ApplicationIdentityService> _logger;
 
     public ApplicationIdentityService(
         ECertDbContext db,
         AuditLogService audit,
         GuestApplicationAccessTokenService access,
-        GuestApplicationOtpService otp,
         BatchCapacityService capacity,
-        NumberSequenceService numbers,
-        IStudentMessageSender messages,
-        IOptions<PublicBaseUrlOptions> baseUrl,
-        ILogger<ApplicationIdentityService> logger)
+        NumberSequenceService numbers)
     {
         _db = db;
         _audit = audit;
         _access = access;
-        _otp = otp;
         _capacity = capacity;
         _numbers = numbers;
-        _messages = messages;
-        _baseUrl = baseUrl;
-        _logger = logger;
     }
 
     public async Task<IdentityReviewQueue> GetQueueAsync(
         IdentityReviewFilter filter, IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
     {
-        var query = UnresolvedQuery(allowedCourseIds);
+        var baseQuery = UnresolvedQuery(allowedCourseIds);
+        var query = ApplyFilters(baseQuery, filter);
 
+        var page = await query
+            .Include(a => a.Batch)
+            .Include(a => a.Course)
+            .OrderBy(a => a.SubmittedAt)
+            .ThenBy(a => a.ApplicationId)
+            .ToPagedResultAsync(filter.Page, filter.PageSize, ct);
+
+        var now = DateTime.Now;
+        var staleCutoff = now - StaleAfter;
+        var counts = new Dictionary<string, int>
+        {
+            ["unresolved"] = await baseQuery.CountAsync(ct),
+            ["stale"] = await baseQuery.CountAsync(a => a.SubmittedAt < staleCutoff, ct),
+            ["new"] = await NewAccountQuery(baseQuery).CountAsync(ct),
+            ["matched"] = await MatchedAccountQuery(baseQuery).CountAsync(ct),
+            ["verified"] = await VerifiedAccountQuery(baseQuery).CountAsync(ct),
+            ["unverified"] = await UnverifiedAccountQuery(baseQuery).CountAsync(ct),
+            ["phoneVerified"] = await VerifiedPhoneQuery(baseQuery).CountAsync(ct)
+        };
+
+        var matches = await MatchedApplicationIdsAsync(page.Items, ct);
+        var verifiedIds = await VerifiedPhoneApplicationIdsAsync(page.Items, ct);
+        var courses = await ScopedCoursesAsync(allowedCourseIds, ct);
+        var batches = await ScopedBatchesAsync(allowedCourseIds, ct);
+        return new IdentityReviewQueue(
+            page, counts, courses, batches, matches.Matched, verifiedIds, matches.VerifiedAccounts);
+    }
+
+    private IQueryable<Application> ApplyFilters(
+        IQueryable<Application> query, IdentityReviewFilter filter)
+    {
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = filter.Search.Trim();
@@ -123,27 +148,166 @@ public class ApplicationIdentityService
             query = query.Where(a => a.SubmittedAt < cutoff);
         }
 
-        var page = await query
-            .Include(a => a.Batch)
-            .Include(a => a.Course)
+        if (string.Equals(filter.AccountStatus, "new", StringComparison.OrdinalIgnoreCase))
+            query = NewAccountQuery(query);
+        else if (string.Equals(filter.AccountStatus, "matched", StringComparison.OrdinalIgnoreCase))
+            query = MatchedAccountQuery(query);
+        else if (string.Equals(filter.AccountStatus, "verified", StringComparison.OrdinalIgnoreCase))
+            query = VerifiedAccountQuery(query);
+        else if (string.Equals(filter.AccountStatus, "unverified", StringComparison.OrdinalIgnoreCase))
+            query = UnverifiedAccountQuery(query);
+
+        if (filter.PhoneVerified is bool verified)
+            query = verified ? VerifiedPhoneQuery(query) : UnverifiedPhoneQuery(query);
+
+        return query;
+    }
+
+    private IQueryable<Application> NewAccountQuery(IQueryable<Application> query) =>
+        query.Where(a =>
+            !string.IsNullOrEmpty(a.SubmittedPhone) &&
+            !_db.Students.Any(s => s.Status != StudentStatuses.Merged && s.Phone == a.SubmittedPhone) &&
+            (string.IsNullOrEmpty(a.SubmittedEmail) ||
+             !_db.Students.Any(s => s.Status != StudentStatuses.Merged &&
+                                    s.Email != null && s.Email.ToLower() == a.SubmittedEmail)));
+
+    private IQueryable<Application> MatchedAccountQuery(IQueryable<Application> query) =>
+        query.Where(a =>
+            (!string.IsNullOrEmpty(a.SubmittedPhone) &&
+             _db.Students.Any(s => s.Status != StudentStatuses.Merged && s.Phone == a.SubmittedPhone)) ||
+            (!string.IsNullOrEmpty(a.SubmittedEmail) &&
+             _db.Students.Any(s => s.Status != StudentStatuses.Merged &&
+                                   s.Email != null && s.Email.ToLower() == a.SubmittedEmail)));
+
+    private IQueryable<Application> VerifiedAccountQuery(IQueryable<Application> query) =>
+        query.Where(a =>
+            (!string.IsNullOrEmpty(a.SubmittedPhone) &&
+             _db.Students.Any(s => s.Status != StudentStatuses.Merged &&
+                                   s.Phone == a.SubmittedPhone &&
+                                   s.PasswordHash != null && s.PasswordHash != "" &&
+                                   (s.EmailVerifiedAt != null || s.PhoneVerifiedAt != null))) ||
+            (!string.IsNullOrEmpty(a.SubmittedEmail) &&
+             _db.Students.Any(s => s.Status != StudentStatuses.Merged &&
+                                   s.Email != null && s.Email.ToLower() == a.SubmittedEmail &&
+                                   s.PasswordHash != null && s.PasswordHash != "" &&
+                                   (s.EmailVerifiedAt != null || s.PhoneVerifiedAt != null))));
+
+    private IQueryable<Application> UnverifiedAccountQuery(IQueryable<Application> query) =>
+        MatchedAccountQuery(query).Where(a => !_db.Students.Any(s =>
+            s.Status != StudentStatuses.Merged &&
+            ((!string.IsNullOrEmpty(a.SubmittedPhone) && s.Phone == a.SubmittedPhone) ||
+             (!string.IsNullOrEmpty(a.SubmittedEmail) && s.Email != null &&
+              s.Email.ToLower() == a.SubmittedEmail)) &&
+            s.PasswordHash != null && s.PasswordHash != "" &&
+            (s.EmailVerifiedAt != null || s.PhoneVerifiedAt != null)));
+
+    private IQueryable<Application> VerifiedPhoneQuery(IQueryable<Application> query) =>
+        query.Where(a => _db.ApplicationPhoneVerifications.Any(v =>
+            v.ApplicationId == a.ApplicationId &&
+            v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
+            v.VerifiedAt != null));
+
+    private IQueryable<Application> UnverifiedPhoneQuery(IQueryable<Application> query) =>
+        query.Where(a => !_db.ApplicationPhoneVerifications.Any(v =>
+            v.ApplicationId == a.ApplicationId &&
+            v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
+            v.VerifiedAt != null));
+
+    private sealed record ApplicationMatchSets(HashSet<int> Matched, HashSet<int> VerifiedAccounts);
+
+    private async Task<ApplicationMatchSets> MatchedApplicationIdsAsync(
+        IReadOnlyList<Application> applications, CancellationToken ct)
+    {
+        var phones = applications
+            .Select(a => a.SubmittedPhone)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct()
+            .ToList();
+        var emails = applications
+            .Select(a => a.SubmittedEmail)
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Distinct()
+            .ToList();
+        if (phones.Count == 0 && emails.Count == 0)
+            return new ApplicationMatchSets(new HashSet<int>(), new HashSet<int>());
+
+        var students = await _db.Students.AsNoTracking()
+            .Where(s => s.Status != StudentStatuses.Merged &&
+                        (phones.Contains(s.Phone) ||
+                         (s.Email != null && emails.Contains(s.Email.ToLower()))))
+            .Select(s => new
+            {
+                s.Phone,
+                s.Email,
+                s.PasswordHash,
+                s.EmailVerifiedAt,
+                s.PhoneVerifiedAt
+            })
+            .ToListAsync(ct);
+
+        var matched = new HashSet<int>();
+        var verifiedAccounts = new HashSet<int>();
+        foreach (var application in applications)
+        {
+            var matches = students.Where(s =>
+                (!string.IsNullOrWhiteSpace(application.SubmittedPhone) &&
+                 s.Phone == application.SubmittedPhone) ||
+                (!string.IsNullOrWhiteSpace(application.SubmittedEmail) &&
+                 s.Email != null &&
+                 string.Equals(s.Email, application.SubmittedEmail,
+                     StringComparison.OrdinalIgnoreCase))).ToList();
+
+            if (matches.Count == 0) continue;
+            matched.Add(application.ApplicationId);
+            if (matches.Any(s => !string.IsNullOrWhiteSpace(s.PasswordHash) &&
+                                 (s.EmailVerifiedAt != null || s.PhoneVerifiedAt != null)))
+            {
+                verifiedAccounts.Add(application.ApplicationId);
+            }
+        }
+
+        return new ApplicationMatchSets(matched, verifiedAccounts);
+    }
+
+    private async Task<HashSet<int>> VerifiedPhoneApplicationIdsAsync(
+        IReadOnlyList<Application> applications, CancellationToken ct)
+    {
+        var ids = applications.Select(a => a.ApplicationId).ToList();
+        if (ids.Count == 0) return new HashSet<int>();
+
+        var verified = await _db.ApplicationPhoneVerifications.AsNoTracking()
+            .Where(v => v.ApplicationId.HasValue && ids.Contains(v.ApplicationId.Value) &&
+                        v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
+                        v.VerifiedAt != null)
+            .Select(v => v.ApplicationId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+        return verified.ToHashSet();
+    }
+
+    public async Task<int?> GetNextUnresolvedIdAsync(
+        int? afterId, IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
+    {
+        var ids = await UnresolvedQuery(allowedCourseIds)
+            .Where(a => a.Stage != ApplicationStages.CorrectionRequested &&
+                        a.Stage != ApplicationStages.Cancelled &&
+                        a.Stage != ApplicationStages.Rejected &&
+                        a.Stage != ApplicationStages.Expired &&
+                        a.Stage != ApplicationStages.Withdrawn)
             .OrderBy(a => a.SubmittedAt)
             .ThenBy(a => a.ApplicationId)
-            .ToPagedResultAsync(filter.Page, filter.PageSize, ct);
+            .Select(a => a.ApplicationId)
+            .Take(500)
+            .ToListAsync(ct);
 
-        var now = DateTime.Now;
-        var staleCutoff = now - StaleAfter;
-        var baseQuery = UnresolvedQuery(allowedCourseIds);
-        var counts = new Dictionary<string, int>
-        {
-            ["unresolved"] = await baseQuery.CountAsync(ct),
-            ["stale"] = await baseQuery.CountAsync(a => a.SubmittedAt < staleCutoff, ct),
-            ["submitted"] = await baseQuery.CountAsync(a => a.Stage == ApplicationStages.Submitted, ct),
-            ["correction"] = await baseQuery.CountAsync(a => a.Stage == ApplicationStages.CorrectionRequested, ct)
-        };
+        if (ids.Count == 0) return null;
+        if (afterId is null) return ids[0];
 
-        var courses = await ScopedCoursesAsync(allowedCourseIds, ct);
-        var batches = await ScopedBatchesAsync(allowedCourseIds, ct);
-        return new IdentityReviewQueue(page, counts, courses, batches);
+        var index = ids.IndexOf(afterId.Value);
+        if (index >= 0)
+            return index + 1 < ids.Count ? ids[index + 1] : null;
+
+        return ids.FirstOrDefault(id => id != afterId.Value);
     }
 
     public async Task<IdentityReviewDetails?> GetDetailsAsync(
@@ -163,7 +327,9 @@ public class ApplicationIdentityService
         if (allowedCourseIds is { } allowed && !allowed.Contains(application.CourseId)) return null;
 
         var verification = await _db.ApplicationPhoneVerifications.AsNoTracking()
-            .Where(v => v.ApplicationId == applicationId && v.Purpose == ApplicationPhoneVerification.PurposeSubmit)
+            .Where(v => v.ApplicationId == applicationId &&
+                        v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
+                        v.VerifiedAt != null)
             .OrderByDescending(v => v.VerifiedAt)
             .ThenByDescending(v => v.ApplicationPhoneVerificationId)
             .FirstOrDefaultAsync(ct);
@@ -300,7 +466,7 @@ public class ApplicationIdentityService
         var email = StudentDirectoryService.NormalizeEmail(application.SubmittedEmail);
         var openStages = new[]
         {
-            ApplicationStages.Submitted, ApplicationStages.UnderReview, ApplicationStages.Waitlisted,
+            ApplicationStages.UnderReview, ApplicationStages.Waitlisted,
             ApplicationStages.Approved, ApplicationStages.Enrolled, ApplicationStages.CorrectionRequested
         };
 
@@ -397,6 +563,32 @@ public class ApplicationIdentityService
         return conflicts;
     }
 
+    public async Task<IdentityActionOutcome> ConfirmPhoneAsync(
+        int applicationId, string by, IReadOnlyCollection<int>? allowedCourseIds,
+        CancellationToken ct = default)
+    {
+        var application = await _db.Applications
+            .Include(a => a.Enrollment)
+            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
+        if (application is null) return new IdentityActionOutcome(false, "الطلب غير موجود.");
+        if (allowedCourseIds is { } allowed && !allowed.Contains(application.CourseId))
+            return new IdentityActionOutcome(false, "ليس لديك صلاحية على دورة هذا الطلب.");
+        if (application.StudentId is not null || application.EnrollmentId is not null)
+            return new IdentityActionOutcome(false, "تم حل هوية هذا الطلب مسبقاً.");
+        if (string.IsNullOrWhiteSpace(application.SubmittedPhone))
+            return new IdentityActionOutcome(false, "لا يوجد رقم هاتف في الطلب.");
+
+        if (await FindSubmitVerificationAsync(applicationId, ct) is not null)
+            return new IdentityActionOutcome(true, null);
+
+        var now = DateTime.Now;
+        RecordStaffVerification(application, now);
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "IdentityPhoneVerify", "Application", application.ApplicationId,
+            null, "Staff confirmed phone ownership");
+        return new IdentityActionOutcome(true, null);
+    }
+
     public async Task<IdentityActionOutcome> LinkToStudentAsync(
         int applicationId, int studentId, string by, string? note, bool phoneVerified,
         IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
@@ -427,7 +619,7 @@ public class ApplicationIdentityService
 
         if (await _db.Applications.AnyAsync(a => a.ApplicationId != applicationId &&
                 a.StudentId == studentId && a.BatchId == application.BatchId &&
-                (a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview ||
+                (a.Stage == ApplicationStages.UnderReview ||
                  a.Stage == ApplicationStages.Waitlisted || a.Stage == ApplicationStages.Approved ||
                  a.Stage == ApplicationStages.Enrolled || a.Stage == ApplicationStages.CorrectionRequested), ct))
             return new IdentityActionOutcome(false, "الطالب لديه طلب قائم بالفعل في نفس الدفعة.");
@@ -551,6 +743,52 @@ public class ApplicationIdentityService
         return new IdentityActionOutcome(true, null, StudentId: student.StudentId);
     }
 
+    public async Task<IdentityActionOutcome> SoftDeleteAsync(
+        int applicationId, string by, string? reason,
+        IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
+    {
+        var application = await _db.Applications
+            .IgnoreQueryFilters()
+            .Include(a => a.Enrollment)
+            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
+        if (application is null) return new IdentityActionOutcome(false, "الطلب غير موجود.");
+        if (allowedCourseIds is { } allowed && !allowed.Contains(application.CourseId))
+            return new IdentityActionOutcome(false, "ليس لديك صلاحية على دورة هذا الطلب.");
+        if (application.DeletedAt is not null)
+            return new IdentityActionOutcome(false, "الطلب موجود في المهملات بالفعل.");
+        if (application.EnrollmentId is not null || application.Stage == ApplicationStages.Enrolled)
+            return new IdentityActionOutcome(false,
+                "لا يمكن حذف طلب مرتبط بقيد. استخدم الإلغاء أو الانسحاب أولاً.");
+
+        application.DeletedAt = DateTime.Now;
+        application.DeletedBy = by;
+        application.DeleteReason = TrimNote(reason);
+        await _db.SaveChangesAsync(ct);
+        await _access.RevokeForApplicationAsync(applicationId, "application deleted", ct);
+        await _audit.LogAsync(by, "Delete", "Application", applicationId,
+            "active", $"نُقل إلى المهملات. السبب: {application.DeleteReason ?? "-"}");
+        return new IdentityActionOutcome(true, null);
+    }
+
+    public async Task<IdentityActionOutcome> RestoreAsync(
+        int applicationId, string by, CancellationToken ct = default)
+    {
+        var application = await _db.Applications
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
+        if (application is null) return new IdentityActionOutcome(false, "الطلب غير موجود.");
+        if (application.DeletedAt is null)
+            return new IdentityActionOutcome(false, "الطلب ليس في المهملات.");
+
+        application.DeletedAt = null;
+        application.DeletedBy = null;
+        application.DeleteReason = null;
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync(by, "Restore", "Application", applicationId,
+            "trash", "أُعيد الطلب من المهملات.");
+        return new IdentityActionOutcome(true, null);
+    }
+
     private void RecordStaffVerification(Application application, DateTime verifiedAt)
     {
         _db.ApplicationPhoneVerifications.Add(new ApplicationPhoneVerification
@@ -575,35 +813,6 @@ public class ApplicationIdentityService
                         v.VerifiedAt != null)
             .OrderByDescending(v => v.VerifiedAt)
             .FirstOrDefaultAsync(ct)!;
-
-    public async Task<IdentityActionOutcome> RequestCorrectionAsync(
-        int applicationId, string note, string by, IReadOnlyCollection<int>? allowedCourseIds,
-        CancellationToken ct = default)
-    {
-        var application = await _db.Applications
-            .Include(a => a.Batch)
-            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
-        if (application is null) return new IdentityActionOutcome(false, "الطلب غير موجود.");
-        if (allowedCourseIds is { } allowed && !allowed.Contains(application.CourseId))
-            return new IdentityActionOutcome(false, "ليس لديك صلاحية على دورة هذا الطلب.");
-        if (application.EnrollmentId is not null)
-            return new IdentityActionOutcome(false, "لا يمكن طلب تصحيح لطلب تحوّل إلى قيد.");
-
-        application.Stage = ApplicationStages.CorrectionRequested;
-        application.DecisionNote = TrimNote(note);
-        application.DecisionAt = DateTime.Now;
-        application.DecidedBy = by;
-        await _db.SaveChangesAsync(ct);
-
-        await _access.RevokeForApplicationAsync(application.ApplicationId, "correction requested", ct);
-        var token = await _access.IssueAsync(application.ApplicationId, ct);
-
-        await _audit.LogAsync(by, "RequestCorrection", "Application", application.ApplicationId,
-            null, TrimNote(note) ?? "-");
-
-        await TrySendCorrectionLinkAsync(application, token, ct);
-        return new IdentityActionOutcome(true, null, token);
-    }
 
     public async Task<IdentityActionOutcome> TransferApplicationAsync(
         int applicationId, int targetBatchId, string by, IReadOnlyCollection<int>? allowedCourseIds,
@@ -640,7 +849,7 @@ public class ApplicationIdentityService
 
             if (await _db.Applications.AnyAsync(a => a.ApplicationId != applicationId &&
                     a.StudentId == studentId && a.BatchId == targetBatchId &&
-                    (a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview ||
+                    (a.Stage == ApplicationStages.UnderReview ||
                      a.Stage == ApplicationStages.Waitlisted || a.Stage == ApplicationStages.Approved ||
                      a.Stage == ApplicationStages.Enrolled || a.Stage == ApplicationStages.CorrectionRequested), ct))
                 return new IdentityActionOutcome(false, "الطالب لديه طلب قائم في الدفعة الهدف.");
@@ -806,24 +1015,6 @@ public class ApplicationIdentityService
         await _db.Students.AnyAsync(s => s.StudentId == studentId &&
             (s.Enrollments.Any(r => allowed.Contains(r.CourseId)) ||
              s.Applications.Any(a => allowed.Contains(a.CourseId))), ct);
-
-    private async Task TrySendCorrectionLinkAsync(Application application, string token, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(application.SubmittedPhone)) return;
-        var baseUrl = _baseUrl.Value.PublicBaseUrl?.TrimEnd('/') ?? string.Empty;
-        var link = $"{baseUrl}/Registration/Manage?token={Uri.EscapeDataString(token)}";
-        try
-        {
-            await _messages.SendTextAsync(application.SubmittedPhone,
-                $"تحتاج بيانات طلبك {application.ApplicationNumber} إلى تصحيح. افتح الرابط الآمن: {link}",
-                "WhatsApp", ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Correction link message failed for application {ApplicationId}",
-                application.ApplicationId);
-        }
-    }
 
     private static string? TrimNote(string? note) =>
         string.IsNullOrWhiteSpace(note) ? null : note.Trim();

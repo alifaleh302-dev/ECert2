@@ -98,9 +98,9 @@ public class PaginationTests
         var admin = await SignInAdminAsync();
 
         var html = await admin.GetStringAsync(
-            $"/Applications?stage={ApplicationStages.Submitted}&courseId={seed.CourseId}&search={seed.Marker}");
+            $"/Applications?stage={ApplicationStages.UnderReview}&courseId={seed.CourseId}&search={seed.Marker}");
 
-        Assert.Contains($"stage={ApplicationStages.Submitted}", html);
+        Assert.Contains($"stage={ApplicationStages.UnderReview}", html);
         Assert.Contains($"courseId={seed.CourseId}", html);
         Assert.Contains($"search={seed.Marker}", html);
         Assert.Contains("page=2", html);
@@ -184,7 +184,7 @@ public class PaginationTests
                     StudentId = student.StudentId,
                     BatchId = batch.BatchId,
                     CourseId = courseId,
-                    Stage = ApplicationStages.Submitted,
+                    Stage = ApplicationStages.UnderReview,
                     Source = ApplicationSources.Staff,
                     SubmittedFullNameArabic = marker,
                     SubmittedPhone = student.Phone,

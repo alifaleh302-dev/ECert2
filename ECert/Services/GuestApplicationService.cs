@@ -144,7 +144,7 @@ public class GuestApplicationService
             Batch = batch,
             CourseId = batch.CourseId,
             Course = batch.Course,
-            Stage = hasSeat ? ApplicationStages.Submitted : ApplicationStages.Waitlisted,
+            Stage = hasSeat ? ApplicationStages.UnderReview : ApplicationStages.Waitlisted,
             Source = ApplicationSources.Public,
             SubmittedAt = now,
             CreatedAt = now,
@@ -200,57 +200,15 @@ public class GuestApplicationService
         var application = token.Application;
         if (application is null) return GuestAccessCheck.Invalid;
 
-        if (application.Stage is ApplicationStages.Submitted or ApplicationStages.CorrectionRequested
+        if (application.Stage is ApplicationStages.UnderReview or ApplicationStages.CorrectionRequested
             or ApplicationStages.Waitlisted)
             return new GuestAccessCheck(GuestAccessStatus.Ok, token, application);
 
-        return application.Stage is ApplicationStages.UnderReview or ApplicationStages.Approved
+        return application.Stage is ApplicationStages.Approved
             or ApplicationStages.Enrolled or ApplicationStages.Rejected or ApplicationStages.Withdrawn
             or ApplicationStages.Expired or ApplicationStages.Cancelled
             ? new GuestAccessCheck(GuestAccessStatus.ReviewStarted, token, application)
             : new GuestAccessCheck(GuestAccessStatus.NotEditable, token, application);
-    }
-
-    public async Task<GuestMutationResult> UpdateAsync(
-        GuestAccessCheck access, GuestApplicationDraft draft, int verificationId, string? ip,
-        CancellationToken ct = default)
-    {
-        if (access.Status != GuestAccessStatus.Ok || access.Application is null)
-            return new GuestMutationResult(false, "لم يعد بالإمكان تعديل الطلب.");
-
-        var application = access.Application;
-        var verification = await _otp.FindVerifiedAsync(
-            verificationId, application.SubmittedPhone ?? string.Empty,
-            ApplicationPhoneVerification.PurposeManage, application.ApplicationId, ct);
-        if (verification is null)
-            return new GuestMutationResult(false, "انتهت صلاحية التحقق من رقم الهاتف. أعد إرسال الرمز.");
-
-        if (!string.Equals(PhoneNumbers.Normalize(draft.Phone), application.SubmittedPhone, StringComparison.Ordinal))
-            return new GuestMutationResult(false, "لا يمكن تغيير رقم الهاتف من رابط التعديل. ألغِ الطلب وقدّم طلباً جديداً إن لزم.");
-
-        var oldValues = Snapshot(application);
-
-        application.SubmittedFullNameArabic = draft.FullNameArabic.Trim();
-        application.SubmittedFullNameEnglish = draft.FullNameEnglish.Trim();
-        application.SubmittedEmail = StudentDirectoryService.NormalizeEmail(draft.Email);
-        application.SubmittedGender = draft.Gender?.Trim();
-        application.SubmittedUniversityName = draft.UniversityName?.Trim();
-        application.SubmittedCollegeName = draft.CollegeName?.Trim();
-        application.SubmittedSpecializationName = draft.SpecializationName?.Trim();
-        application.SubmittedAcademicLevel = draft.AcademicLevel?.Trim();
-        application.SubmittedDataUpdatedAt = DateTime.Now;
-
-        if (application.Stage == ApplicationStages.CorrectionRequested)
-            application.Stage = ApplicationStages.Submitted;
-
-        await ApplyCertificateChoiceAsync(application, draft.WantsCertificate, ct);
-        await _db.SaveChangesAsync(ct);
-
-        await _audit.LogAsync("guest", "GuestEdit", "Application", application.ApplicationId,
-            oldValues, Snapshot(application), ip);
-        await _access.TouchAsync(access.Token!, ct);
-
-        return new GuestMutationResult(true, null);
     }
 
     public async Task<GuestMutationResult> CancelAsync(
@@ -283,30 +241,6 @@ public class GuestApplicationService
         return new GuestMutationResult(true, null);
     }
 
-    /// <summary>Maps an application's submitted snapshot back to the draft used by the review/edit form.</summary>
-    public static GuestApplicationDraft DraftFrom(Application application) =>
-        new(
-            application.CourseId,
-            application.BatchId,
-            application.SubmittedFullNameArabic ?? string.Empty,
-            application.SubmittedFullNameEnglish ?? string.Empty,
-            application.SubmittedGender,
-            application.SubmittedPhone ?? string.Empty,
-            application.SubmittedEmail,
-            null,
-            null,
-            null,
-            application.SubmittedAcademicLevel,
-            application.SubmittedUniversityName,
-            application.SubmittedCollegeName,
-            application.SubmittedSpecializationName,
-            application.Fees.Any(f => f.IsOptional && f.IsSelected &&
-                                      CourseFeeTypes.IsCertificate(f.FeeType)),
-            !string.IsNullOrWhiteSpace(application.SubmittedUniversityName) ||
-            !string.IsNullOrWhiteSpace(application.SubmittedCollegeName) ||
-            !string.IsNullOrWhiteSpace(application.SubmittedSpecializationName) ||
-            !string.IsNullOrWhiteSpace(application.SubmittedAcademicLevel));
-
     private static void AddFees(Application application, CourseBatch batch, bool certificateSelected, DateTime now)
     {
         foreach (var fee in batch.Fees.Where(f => f.IsActive))
@@ -326,19 +260,6 @@ public class GuestApplicationService
         }
     }
 
-    private async Task ApplyCertificateChoiceAsync(Application application, bool certificateSelected, CancellationToken ct)
-    {
-        var fees = await _db.ApplicationFees
-            .Where(f => f.ApplicationId == application.ApplicationId && f.IsOptional)
-            .ToListAsync(ct);
-
-        foreach (var fee in fees)
-        {
-            if (CourseFeeTypes.IsCertificate(fee.FeeType))
-                fee.IsSelected = certificateSelected;
-        }
-    }
-
     private async Task TryNotifyAsync(Application application, CourseBatch batch, string message, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(application.SubmittedPhone)) return;
@@ -353,18 +274,5 @@ public class GuestApplicationService
         }
     }
 
-    private static string Snapshot(Application application) =>
-        JsonSerializer.Serialize(new
-        {
-            application.SubmittedFullNameArabic,
-            application.SubmittedFullNameEnglish,
-            application.SubmittedPhone,
-            application.SubmittedEmail,
-            application.SubmittedGender,
-            application.SubmittedUniversityName,
-            application.SubmittedCollegeName,
-            application.SubmittedSpecializationName,
-            application.SubmittedAcademicLevel,
-            application.Stage
-        });
+
 }

@@ -591,8 +591,7 @@ public class ApplicationsController : Controller
 
         var activeApplication = await _db.Applications
             .Where(a => a.StudentId == student.StudentId && a.CourseId == batch.CourseId &&
-                        (a.Stage == ApplicationStages.Submitted ||
-                         a.Stage == ApplicationStages.UnderReview ||
+                        (a.Stage == ApplicationStages.UnderReview ||
                          a.Stage == ApplicationStages.Waitlisted ||
                          a.Stage == ApplicationStages.CorrectionRequested))
             .OrderByDescending(a => a.SubmittedAt)

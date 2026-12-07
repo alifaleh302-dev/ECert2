@@ -20,7 +20,6 @@
     var tabs = new (string Stage, string Label)[]
     {
         ("", "الكل"),
-        (ApplicationStages.Submitted, "جديدة"),
         (ApplicationStages.CorrectionRequested, "بحاجة إلى تصحيح"),
         (ApplicationStages.UnderReview, "قيد المراجعة"),
         (ApplicationStages.Waitlisted, "قائمة الانتظار"),
@@ -31,8 +30,8 @@
         (ApplicationStages.Cancelled, "ملغاة")
     };
 
-    bool IsDecidable(string? stage) => stage is ApplicationStages.Submitted
-        or ApplicationStages.UnderReview or ApplicationStages.Waitlisted;
+    bool IsDecidable(string? stage) => stage is ApplicationStages.UnderReview
+        or ApplicationStages.Waitlisted;
 }
 <div class="page-header">
     <partial name="_PageHeader" />
@@ -179,7 +178,6 @@
                                 ApplicationStages.Enrolled => "success",
                                 ApplicationStages.Approved => "warning",
                                 ApplicationStages.Waitlisted => "warning",
-                                ApplicationStages.Submitted => "brand",
                                 ApplicationStages.CorrectionRequested => "warning",
                                 ApplicationStages.UnderReview => "info",
                                 ApplicationStages.Rejected => "danger",

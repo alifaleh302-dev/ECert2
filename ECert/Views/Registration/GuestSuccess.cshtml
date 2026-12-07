@@ -29,14 +29,31 @@
                     </div>
                     <hr />
                     <p class="small mb-0">
-                        سيراجع فريق المركز الطلب ويتحقق من هويتك قبل القبول. احتفظ بالرابط الآمن أدناه
-                        لتعديل بياناتك أو إلغاء الطلب قبل بدء المراجعة.
+                        سيراجع فريق المركز الطلب ويتحقق من هويتك قبل القبول. لا يمكن تعديل البيانات بعد الإرسال.
                     </p>
                 </div>
 
-                <div class="d-grid gap-2">
-                    <a href="@Model.ManageUrl" class="btn btn-primary">
-                        <i class="bi bi-shield-lock"></i> إدارة الطلب (تعديل أو إلغاء)
+                <div class="card border-success-subtle bg-success-subtle text-start mt-3" role="note">
+                    <div class="card-body">
+                        <h2 class="h6 mb-2"><i class="bi bi-whatsapp text-success"></i> وثّق حسابك عبر واتساب</h2>
+                        <p class="small mb-3">
+                            فعّل حسابك في بوابة الطالب بنفس رقم الواتساب لتتابع حالة طلبك، وتصلك الإشعارات
+                            والأحداث وتحديثات الدورات والشهادات.
+                        </p>
+                        <a asp-controller="StudentAuth" asp-action="Otp"
+                           asp-route-identifier="@Model.Phone" asp-route-returnUrl="/portal"
+                           class="btn btn-success w-100">
+                            <i class="bi bi-whatsapp"></i> توثيق الحساب عبر واتساب
+                        </a>
+                        <p class="small text-muted mt-2 mb-0">
+                            سنرسل رمزاً من 6 أرقام إلى رقم الواتساب الذي أدخلته في الطلب.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="d-grid gap-2 mt-3">
+                    <a href="@Model.ManageUrl" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-shield-lock"></i> متابعة الطلب أو إلغاؤه
                     </a>
                     <a asp-controller="PublicCourses" asp-action="Index" class="btn btn-outline-secondary">
                         تصفح دورات أخرى
@@ -44,7 +61,7 @@
                 </div>
 
                 <p class="small text-muted mt-3 mb-0">
-                    رابط الإدارة خاص بك ولا يجب مشاركته. قد يطلب النظام تأكيد رقم واتساب عند تعديل الطلب أو إلغائه.
+                    رابط المتابعة خاص بك ولا يجب مشاركته. قد يطلب النظام تأكيد رقم واتساب عند عرض الطلب أو إلغائه.
                 </p>
             </div>
         </div>

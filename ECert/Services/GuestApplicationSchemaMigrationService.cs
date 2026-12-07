@@ -28,6 +28,9 @@ public class GuestApplicationSchemaMigrationService
         await EnsureColumnAsync("Applications", "IdentityResolvedBy", "VARCHAR(100) NULL");
         await EnsureColumnAsync("Applications", "IdentityResolutionNote", "VARCHAR(500) NULL");
         await EnsureColumnAsync("Applications", "SubmittedDataUpdatedAt", "DATETIME(6) NULL");
+        await EnsureColumnAsync("Applications", "DeletedAt", "DATETIME(6) NULL");
+        await EnsureColumnAsync("Applications", "DeletedBy", "VARCHAR(100) NULL");
+        await EnsureColumnAsync("Applications", "DeleteReason", "VARCHAR(500) NULL");
 
         await _db.Database.ExecuteSqlRawAsync(
             "UPDATE `Applications` SET `IdentityStatus` = 'Linked' " +
@@ -35,6 +38,15 @@ public class GuestApplicationSchemaMigrationService
         await _db.Database.ExecuteSqlRawAsync(
             "UPDATE `Applications` SET `IdentityStatus` = 'Unresolved' " +
             "WHERE `StudentId` IS NULL AND (`IdentityStatus` IS NULL OR `IdentityStatus` = '');");
+
+        // The intake stage "Submitted" was removed: every new or legacy application starts
+        // directly under review. Correction requests are retired with the guest edit flow.
+        if (await ColumnExistsAsync("Applications", "Stage"))
+        {
+            await _db.Database.ExecuteSqlRawAsync(
+                "UPDATE `Applications` SET `Stage` = 'UnderReview' " +
+                "WHERE `Stage` IN ('Submitted', 'CorrectionRequested');");
+        }
 
         await _db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS `ApplicationPhoneVerifications` (
@@ -82,6 +94,7 @@ public class GuestApplicationSchemaMigrationService
             "`IdentityStatus`, `SubmittedAt`");
         await EnsureIndexAsync("Applications", "IX_Applications_SubmittedEmail", "`SubmittedEmail`");
         await EnsureIndexAsync("Applications", "IX_Applications_SubmittedPhone", "`SubmittedPhone`");
+        await EnsureIndexAsync("Applications", "IX_Applications_DeletedAt", "`DeletedAt`");
     }
 
     private async Task EnsureStudentIdNullableAsync()

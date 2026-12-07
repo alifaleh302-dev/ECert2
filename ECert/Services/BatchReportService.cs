@@ -21,9 +21,8 @@ public class BatchReportService
     private static readonly string[] FunnelOrder =
     {
         ApplicationStages.Draft,
-        ApplicationStages.Submitted,
-        ApplicationStages.CorrectionRequested,
         ApplicationStages.UnderReview,
+        ApplicationStages.CorrectionRequested,
         ApplicationStages.Approved,
         ApplicationStages.Rejected,
         ApplicationStages.Waitlisted,

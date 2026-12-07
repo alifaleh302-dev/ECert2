@@ -1,3 +1,4 @@
+using System.Text;
 using ECert.Data;
 using ECert.Models;
 using ECert.Models.ViewModels;
@@ -51,20 +52,25 @@ public class IdentityReviewController : Controller
 
     public async Task<IActionResult> Index(
         string? search, int? courseId, int? batchId, bool staleOnly = false,
-        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize)
+        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize,
+        string? accountStatus = null, bool? phoneVerified = null)
     {
         if (!CanView) return Forbid();
 
         var model = await _identity.GetQueueAsync(
-            new IdentityReviewFilter(search, courseId, batchId, staleOnly, page, pageSize),
+            new IdentityReviewFilter(search, courseId, batchId, staleOnly, page, pageSize,
+                accountStatus, phoneVerified),
             User.AllowedCourseIds());
 
         ViewBag.Search = search;
         ViewBag.CourseId = courseId;
         ViewBag.BatchId = batchId;
         ViewBag.StaleOnly = staleOnly;
+        ViewBag.AccountStatus = accountStatus;
+        ViewBag.PhoneVerified = phoneVerified;
         ViewBag.CanManage = CanManageApplication;
         ViewBag.CanManageStudents = CanManageStudents;
+        ViewBag.IsSuperAdmin = User.IsSuperAdmin();
         return View(model);
     }
 
@@ -78,7 +84,43 @@ public class IdentityReviewController : Controller
         ViewBag.CanManage = CanManageApplication;
         ViewBag.CanManageStudents = CanManageStudents;
         ViewBag.StudentSearch = studentSearch;
+        ViewBag.QuickMode = false;
         return View(model);
+    }
+
+    public async Task<IActionResult> Quick(int? afterId, string? studentSearch)
+    {
+        if (!CanView) return Forbid();
+
+        var nextId = await _identity.GetNextUnresolvedIdAsync(afterId, User.AllowedCourseIds());
+        if (nextId is null)
+        {
+            TempData["Success"] = "لا توجد طلبات هوية غير محلولة الآن.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var model = await _identity.GetDetailsAsync(nextId.Value, User.AllowedCourseIds(), studentSearch);
+        if (model is null) return NotFound();
+
+        ViewBag.CanManage = CanManageApplication;
+        ViewBag.CanManageStudents = CanManageStudents;
+        ViewBag.StudentSearch = studentSearch;
+        ViewBag.QuickMode = true;
+        return View(nameof(Details), model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmPhone(int id, string? returnUrl)
+    {
+        if (!CanManageApplication) return Forbid();
+
+        var result = await _identity.ConfirmPhoneAsync(
+            id, User.Identity?.Name ?? "admin", User.AllowedCourseIds());
+        TempData[result.Ok ? "Success" : "Error"] = result.Ok
+            ? "تم تسجيل التحقق من رقم الهاتف."
+            : result.Error;
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
     [HttpPost]
@@ -114,30 +156,184 @@ public class IdentityReviewController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RequestCorrection(int id, string note, string? returnUrl)
+    public async Task<IActionResult> Delete(int id, string? reason, string? returnUrl)
     {
         if (!CanManageApplication) return Forbid();
-        if (string.IsNullOrWhiteSpace(note))
+
+        var result = await _identity.SoftDeleteAsync(
+            id, User.Identity?.Name ?? "admin", reason, User.AllowedCourseIds());
+        TempData[result.Ok ? "Success" : "Error"] = result.Ok
+            ? "نُقل الطلب إلى المهملات."
+            : result.Error;
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkDelete(int[] ids, string? reason, string? returnUrl)
+    {
+        if (!CanManageApplication) return Forbid();
+
+        var selected = (ids ?? Array.Empty<int>()).Where(id => id > 0).Distinct().Take(100).ToArray();
+        if (selected.Length == 0)
         {
-            TempData["Error"] = "اكتب ملاحظة توضح التصحيح المطلوب.";
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            TempData["Error"] = "اختر طلباً واحداً على الأقل للحذف.";
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
         }
 
-        var result = await _identity.RequestCorrectionAsync(
-            id, note, User.Identity?.Name ?? "admin", User.AllowedCourseIds());
-        if (result.Ok)
+        var deleted = 0;
+        var skipped = 0;
+        var actor = User.Identity?.Name ?? "admin";
+        foreach (var id in selected)
         {
-            TempData["Success"] = "تم إرسال طلب التصحيح، ورابط التعديل الجديد ظاهر أدناه.";
-            TempData["CorrectionLink"] = result.AccessToken is null
-                ? null
-                : Url.Action("Manage", "Registration", new { token = result.AccessToken });
-        }
-        else
-        {
-            TempData["Error"] = result.Error;
+            var result = await _identity.SoftDeleteAsync(
+                id, actor, reason, User.AllowedCourseIds());
+            if (result.Ok) deleted++;
+            else skipped++;
         }
 
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        TempData[deleted > 0 ? "Success" : "Error"] =
+            $"نُقل {deleted} طلب/طلبات إلى المهملات" +
+            (skipped > 0 ? $"، وتُخطي {skipped} لعدم الأهلية." : ".");
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkCreateStudents(
+        int[] ids, string? note, bool phoneVerified = false, string? returnUrl = null)
+    {
+        if (!CanManageStudents) return Forbid();
+
+        var selected = (ids ?? Array.Empty<int>()).Where(id => id > 0).Distinct().Take(100).ToArray();
+        if (selected.Length == 0)
+        {
+            TempData["Error"] = "اختر طلباً واحداً على الأقل لإنشاء الطلاب.";
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
+        }
+
+        var created = 0;
+        var skipped = 0;
+        var actor = User.Identity?.Name ?? "admin";
+        foreach (var id in selected)
+        {
+            var result = await _identity.CreateStudentAsync(
+                id, actor, note, phoneVerified, User.AllowedCourseIds());
+            if (result.Ok) created++;
+            else skipped++;
+        }
+
+        TempData[created > 0 ? "Success" : "Error"] =
+            $"أُنشئ {created} طالب/طلاب ورُبطوا بطلباتهم" +
+            (skipped > 0 ? $"، وتُخطي {skipped}: إما له مطابقة موجودة أو هاتفه غير موثّق." : ".");
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
+    }
+
+    public async Task<IActionResult> Trash(
+        string? search, int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize)
+    {
+        if (!User.IsSuperAdmin()) return Forbid();
+
+        var query = _db.Applications.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.DeletedAt != null);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(a =>
+                a.ApplicationNumber.Contains(term) ||
+                (a.SubmittedFullNameArabic != null && a.SubmittedFullNameArabic.Contains(term)) ||
+                (a.SubmittedPhone != null && a.SubmittedPhone.Contains(term)) ||
+                (a.SubmittedEmail != null && a.SubmittedEmail.Contains(term)));
+        }
+
+        var pageModel = await query
+            .Include(a => a.Course)
+            .Include(a => a.Batch)
+            .OrderByDescending(a => a.DeletedAt)
+            .ThenByDescending(a => a.ApplicationId)
+            .ToPagedResultAsync(page, pageSize);
+
+        ViewBag.Search = search;
+        return View(pageModel);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Restore(int id, string? returnUrl)
+    {
+        if (!User.IsSuperAdmin()) return Forbid();
+
+        var result = await _identity.RestoreAsync(id, User.Identity?.Name ?? "admin");
+        TempData[result.Ok ? "Success" : "Error"] = result.Ok
+            ? "أُعيد الطلب من المهملات."
+            : result.Error;
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Trash))!);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ExportSelected(int[] ids)
+    {
+        if (!CanView) return Forbid();
+
+        var selectedIds = (ids ?? Array.Empty<int>()).Where(id => id > 0).Distinct().Take(500).ToArray();
+        if (selectedIds.Length == 0)
+        {
+            TempData["Error"] = "اختر طلباً واحداً على الأقل للتصدير.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var query = _db.Applications.AsNoTracking()
+            .Include(a => a.Course)
+            .Include(a => a.Batch)
+            .Where(a => selectedIds.Contains(a.ApplicationId));
+
+        if (User.AllowedCourseIds() is { } allowed)
+            query = query.Where(a => allowed.Contains(a.CourseId));
+
+        var applications = await query
+            .OrderBy(a => a.SubmittedAt)
+            .ThenBy(a => a.ApplicationId)
+            .ToListAsync();
+
+        var csv = new StringBuilder();
+        csv.AppendLine("ApplicationNumber,NameArabic,NameEnglish,Phone,Email,Gender,University,College,Specialization,Level,Course,Batch,SubmittedAt,Stage,IdentityStatus");
+        foreach (var application in applications)
+        {
+            csv.AppendLine(string.Join(",", new[]
+            {
+                Csv(application.ApplicationNumber),
+                Csv(application.SubmittedFullNameArabic),
+                Csv(application.SubmittedFullNameEnglish),
+                Csv(application.SubmittedPhone),
+                Csv(application.SubmittedEmail),
+                Csv(application.SubmittedGender),
+                Csv(application.SubmittedUniversityName),
+                Csv(application.SubmittedCollegeName),
+                Csv(application.SubmittedSpecializationName),
+                Csv(application.SubmittedAcademicLevel),
+                Csv(application.Course?.CourseNameArabic ?? application.Course?.CourseName),
+                Csv(application.Batch?.BatchCode),
+                Csv(application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")),
+                Csv(ApplicationStages.Label(application.Stage)),
+                Csv(ApplicationIdentityStatuses.Label(application.IdentityStatus))
+            }));
+        }
+
+        var bytes = Encoding.UTF8.GetPreamble()
+            .Concat(Encoding.UTF8.GetBytes(csv.ToString()))
+            .ToArray();
+        return File(bytes, "text/csv; charset=utf-8",
+            $"guest-applications-{DateTime.Now:yyyyMMdd-HHmm}.csv");
+    }
+
+    private static string Csv(string? value)
+    {
+        var text = value ?? string.Empty;
+        if (text.Length > 0 && "=+-@".Contains(text[0]))
+            text = "'" + text;
+        return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
 
     [HttpPost]

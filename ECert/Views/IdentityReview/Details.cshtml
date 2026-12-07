@@ -2,21 +2,38 @@
 @using ECert.Models
 @using ECert.Services
 @{
-    ViewData["Title"] = "مراجعة هوية الطلب";
+    var quickMode = ViewBag.QuickMode as bool? ?? false;
+    ViewData["Title"] = quickMode ? "مراجعة سريعة للزوار" : "مراجعة هوية الطلب";
     ViewData["PageIcon"] = "bi-person-badge";
     Layout = "_AdminLayout";
     var app = Model.Application;
     var canManage = ViewBag.CanManage as bool? ?? false;
     var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
     var unresolved = app.IsIdentityUnresolved;
-    var correctionLink = TempData["CorrectionLink"] as string;
+    var phoneVerified = Model.PhoneVerification?.VerifiedAt is not null;
+    var returnUrl = quickMode ? Url.Action("Quick") : null;
 }
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> القائمة</a>
-        <a asp-controller="Applications" asp-action="Details" asp-route-id="@app.ApplicationId"
-           class="btn btn-outline-primary"><i class="bi bi-box-arrow-up-left"></i> مساحة القبول</a>
+        @if (quickMode)
+        {
+            <a asp-action="Quick" asp-route-afterId="@app.ApplicationId" class="btn btn-outline-secondary">
+                <i class="bi bi-skip-forward"></i> تخطي
+            </a>
+            <a asp-action="Index" class="btn btn-outline-primary">
+                <i class="bi bi-list-check"></i> إنهاء المراجعة السريعة
+            </a>
+        }
+        else
+        {
+            <a asp-action="Quick" class="btn btn-success">
+                <i class="bi bi-lightning-charge"></i> مراجعة سريعة
+            </a>
+            <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> القائمة</a>
+            <a asp-controller="Applications" asp-action="Details" asp-route-id="@app.ApplicationId"
+               class="btn btn-outline-primary"><i class="bi bi-box-arrow-up-left"></i> مساحة القبول</a>
+        }
     </div>
 </div>
 
@@ -28,14 +45,47 @@
 {
     <div class="alert alert-danger" role="alert">@error</div>
 }
-@if (!string.IsNullOrWhiteSpace(correctionLink))
-{
-    <div class="alert alert-info" role="status">
-        رابط التعديل الجديد للعميل:
-        <a href="@correctionLink" target="_blank" rel="noopener" dir="ltr">@correctionLink</a>
-    </div>
-}
 
+<div class="a-card mb-3">
+    <div class="a-card__body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h3 class="h6 mb-1">التحقق من الهاتف</h3>
+            @if (phoneVerified)
+            {
+                <div class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> موثّق</div>
+                <div class="small text-muted">
+                    @(Model.PhoneVerification!.Channel == ApplicationPhoneVerification.ChannelStaff
+                        ? "تأكيد الموظف بعد التواصل مع المتقدم"
+                        : "رمز واتساب")
+                    — @Model.PhoneVerification.VerifiedAt?.ToString("yyyy-MM-dd HH:mm")
+                </div>
+            }
+            else
+            {
+                <div class="text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill"></i> غير موثّق</div>
+                <div class="small text-muted">تحقق من الرقم مع المتقدم أولاً، ثم أكّد ذلك هنا.</div>
+            }
+        </div>
+        <div class="text-end">
+            <div class="small text-muted">رقم المتقدم</div>
+            <div class="fs-5" dir="ltr">@app.SubmittedPhone</div>
+            @if (unresolved && canManage && !phoneVerified)
+            {
+                <form asp-action="ConfirmPhone" method="post" class="mt-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@app.ApplicationId" />
+                    @if (quickMode)
+                    {
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    }
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-telephone-check"></i> تحققت من الرقم
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+</div>
 <div class="row g-3">
     <div class="col-12 col-lg-8">
         <div class="a-card">
@@ -75,32 +125,6 @@
                     }
                 </dl>
 
-                <h3 class="h6 text-muted">التحقق من الهاتف</h3>
-                @if (Model.PhoneVerification is null)
-                {
-                    <div class="alert alert-warning mb-3">
-                        <i class="bi bi-exclamation-triangle"></i>
-                        هذا الطلب غير موثّق الهاتف. تحقق من الرقم مع المتقدم (اتصال أو واتساب) قبل ربط الطلب أو إنشاء حساب الطالب.
-                    </div>
-                }
-                else
-                {
-                    <dl class="row mb-3">
-                        <dt class="col-sm-4">الحالة</dt>
-                        <dd class="col-sm-8 text-success">موثّق</dd>
-                        <dt class="col-sm-4">الطريقة</dt>
-                        <dd class="col-sm-8">
-                            @(Model.PhoneVerification.Channel == ApplicationPhoneVerification.ChannelStaff
-                                ? "تأكيد الموظف بعد التواصل مع المتقدم"
-                                : "رمز واتساب")
-                        </dd>
-                        <dt class="col-sm-4">وقت التحقق</dt>
-                        <dd class="col-sm-8">@Model.PhoneVerification.VerifiedAt?.ToString("yyyy-MM-dd HH:mm")</dd>
-                        <dt class="col-sm-4">الرقم</dt>
-                        <dd class="col-sm-8" dir="ltr">@Model.PhoneVerification.Destination</dd>
-                    </dl>
-                }
-
                 @if (Model.Conflicts.Count > 0)
                 {
                     <h3 class="h6 text-muted">تحذيرات التعارض</h3>
@@ -133,17 +157,17 @@
                                     <td dir="ltr">@suggestion.Phone</td>
                                     <td class="small">@suggestion.Reason</td>
                                     <td class="text-end">
-                                        @if (canManage && unresolved && suggestion.StudentId is int studentId)
+                                        @if (canManage && phoneVerified && suggestion.StudentId is int studentId)
                                         {
                                             <form asp-action="Link" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@app.ApplicationId" />
                                                 <input type="hidden" name="studentId" value="@studentId" />
-                                                <label class="form-check small d-block text-start mb-1">
-                                                    <input class="form-check-input" type="checkbox" name="phoneVerified" value="true" required />
-                                                    <span class="form-check-label">تحققت من الهاتف</span>
-                                                </label>
-                                                <button type="submit" class="btn btn-sm btn-success">ربط بالطلب</button>
+                                                @if (quickMode)
+                                                {
+                                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                                }
+                                                <button type="submit" class="btn btn-sm btn-success">ربط</button>
                                             </form>
                                         }
                                     </td>
@@ -156,36 +180,39 @@
             </div>
         </div>
 
-        <div class="a-card mt-3">
-            <div class="a-card__body">
-                <h3 class="h6">سجل التعديلات والإجراءات (أحدث @Model.History.Count)</h3>
-                @if (Model.History.Count == 0)
-                {
-                    <p class="text-muted small mb-0">لا يوجد سجل بعد.</p>
-                }
-                else
-                {
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>التفاصيل</th></tr></thead>
-                            <tbody>
-                            @foreach (var entry in Model.History)
-                            {
-                                <tr>
-                                    <td class="small text-nowrap">@entry.Timestamp.ToString("yyyy-MM-dd HH:mm")</td>
-                                    <td class="small">@entry.UserName</td>
-                                    <td class="small">@entry.Action</td>
-                                    <td class="small text-break" style="max-width:360px;">
-                                        @(entry.NewValues ?? entry.OldValues ?? "—")
-                                    </td>
-                                </tr>
-                            }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
-        </div>
+        @if (!quickMode)
+        {
+            <details class="a-card mt-3">
+                <summary class="a-card__body fw-semibold">سجل التعديلات والإجراءات (أحدث @Model.History.Count)</summary>
+                <div class="a-card__body pt-0">
+                    @if (Model.History.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">لا يوجد سجل بعد.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>التفاصيل</th></tr></thead>
+                                <tbody>
+                                @foreach (var entry in Model.History)
+                                {
+                                    <tr>
+                                        <td class="small text-nowrap">@entry.Timestamp.ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td class="small">@entry.UserName</td>
+                                        <td class="small">@entry.Action</td>
+                                        <td class="small text-break" style="max-width:360px;">
+                                            @(entry.NewValues ?? entry.OldValues ?? "—")
+                                        </td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </details>
+        }
     </div>
 
     <div class="col-12 col-lg-4">
@@ -194,37 +221,44 @@
             <div class="a-card mb-3">
                 <div class="a-card__body">
                     <h3 class="h6">ربط بطالب موجود</h3>
-                    <form method="get" asp-action="Details" class="mb-2">
-                        <input type="hidden" name="id" value="@app.ApplicationId" />
-                        <label for="studentSearch" class="form-label">بحث بالاسم أو الرقم أو الهاتف</label>
-                        <div class="input-group">
-                            <input id="studentSearch" name="studentSearch" value="@ViewBag.StudentSearch" class="form-control" />
-                            <button type="submit" class="btn btn-outline-primary">بحث</button>
-                        </div>
-                    </form>
-                    @if (Model.StudentSearchResults.Count > 0)
+                    @if (!phoneVerified)
                     {
-                        <ul class="list-group list-group-flush">
-                            @foreach (var student in Model.StudentSearchResults)
-                            {
-                                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
-                                    <div>
-                                        <div class="fw-semibold">@student.FullName</div>
-                                        <div class="small text-muted" dir="ltr">@student.StudentNumber — @student.Phone</div>
-                                    </div>
-                                    <form asp-action="Link" method="post">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@app.ApplicationId" />
-                                        <input type="hidden" name="studentId" value="@student.StudentId" />
-                                        <label class="form-check small mb-1">
-                                            <input class="form-check-input" type="checkbox" name="phoneVerified" value="true" required />
-                                            <span class="form-check-label">تحققت من الهاتف</span>
-                                        </label>
-                                        <button type="submit" class="btn btn-sm btn-success">ربط</button>
-                                    </form>
-                                </li>
-                            }
-                        </ul>
+                        <p class="small text-muted mb-0">أكّد التحقق من الهاتف أعلاه أولاً.</p>
+                    }
+                    else
+                    {
+                        <form method="get" asp-action="Details" class="mb-2">
+                            <input type="hidden" name="id" value="@app.ApplicationId" />
+                            <label for="studentSearch" class="form-label">بحث بالاسم أو الرقم أو الهاتف</label>
+                            <div class="input-group">
+                                <input id="studentSearch" name="studentSearch" value="@ViewBag.StudentSearch" class="form-control" />
+                                <button type="submit" class="btn btn-outline-primary">بحث</button>
+                            </div>
+                        </form>
+                        @if (Model.StudentSearchResults.Count > 0)
+                        {
+                            <ul class="list-group list-group-flush">
+                                @foreach (var student in Model.StudentSearchResults)
+                                {
+                                    <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                                        <div>
+                                            <div class="fw-semibold">@student.FullName</div>
+                                            <div class="small text-muted" dir="ltr">@student.StudentNumber — @student.Phone</div>
+                                        </div>
+                                        <form asp-action="Link" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@app.ApplicationId" />
+                                            <input type="hidden" name="studentId" value="@student.StudentId" />
+                                            @if (quickMode)
+                                            {
+                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                            }
+                                            <button type="submit" class="btn btn-sm btn-success">ربط</button>
+                                        </form>
+                                    </li>
+                                }
+                            </ul>
+                        }
                     }
                 </div>
             </div>
@@ -235,53 +269,48 @@
             <div class="a-card mb-3">
                 <div class="a-card__body">
                     <h3 class="h6">إنشاء طالب جديد</h3>
-                    <p class="small text-muted">يُنشئ سجلاً من البيانات المُدخلة ويربطه بالطلب. لا يعمل إذا كان الهاتف أو البريد مسجلاً لطالب موجود.</p>
-                    <form asp-action="CreateStudent" method="post">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@app.ApplicationId" />
-                        <label for="createNote" class="form-label">ملاحظة (اختياري)</label>
-                        <input id="createNote" name="note" class="form-control mb-2" maxlength="500" />
-                        <label class="form-check small mb-2">
-                            <input class="form-check-input" type="checkbox" name="phoneVerified" value="true" required />
-                            <span class="form-check-label">أؤكد أنني تحققت من رقم الهاتف مع المتقدم</span>
-                        </label>
-                        <button type="submit" class="btn btn-primary w-100">إنشاء طالب وربطه</button>
-                    </form>
-                </div>
-            </div>
-        }
-
-        @if (unresolved && canManage)
-        {
-            <div class="a-card mb-3">
-                <div class="a-card__body">
-                    <h3 class="h6">طلب تصحيح من العميل</h3>
-                    <p class="small text-muted">يعيد الطلب إلى العميل برابط تعديل جديد، ويتوقف التعديل عند بدء المراجعة.</p>
-                    <form asp-action="RequestCorrection" method="post">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@app.ApplicationId" />
-                        <textarea name="note" class="form-control mb-2" rows="2" maxlength="500" required
-                                  placeholder="ما الذي يحتاج إلى تصحيح؟"></textarea>
-                        <button type="submit" class="btn btn-outline-primary w-100">إرسال طلب التصحيح</button>
-                    </form>
+                    @if (!phoneVerified)
+                    {
+                        <p class="small text-muted mb-0">أكّد التحقق من الهاتف أعلاه أولاً.</p>
+                    }
+                    else
+                    {
+                        <p class="small text-muted">يُنشئ سجلاً من البيانات المُدخلة ويربطه بالطلب. لا يعمل إذا كان الهاتف أو البريد مسجلاً لطالب موجود.</p>
+                        <form asp-action="CreateStudent" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@app.ApplicationId" />
+                            @if (quickMode)
+                            {
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            }
+                            <label for="createNote" class="form-label">ملاحظة (اختياري)</label>
+                            <input id="createNote" name="note" class="form-control mb-2" maxlength="500" />
+                            <button type="submit" class="btn btn-primary w-100">إنشاء طالب وربطه</button>
+                        </form>
+                    }
                 </div>
             </div>
         }
 
         @if (canManage)
         {
-            <div class="a-card mb-3">
-                <div class="a-card__body">
+            <details class="a-card mb-3">
+                <summary class="a-card__body fw-semibold text-muted">خيارات متقدمة</summary>
+                <div class="a-card__body pt-0">
                     <h3 class="h6">نقل إلى دفعة أخرى</h3>
                     @if (Model.TransferBatches.Count == 0)
                     {
-                        <p class="text-muted small mb-0">لا توجد دفعات بديلة متاحة في نفس الدورة.</p>
+                        <p class="text-muted small">لا توجد دفعات بديلة متاحة في نفس الدورة.</p>
                     }
                     else
                     {
-                        <form asp-action="Transfer" method="post">
+                        <form asp-action="Transfer" method="post" class="mb-4">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@app.ApplicationId" />
+                            @if (quickMode)
+                            {
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            }
                             <select name="targetBatchId" class="form-select mb-2" required>
                                 <option value="">اختر الدفعة</option>
                                 @foreach (var batch in Model.TransferBatches)
@@ -292,56 +321,66 @@
                             <button type="submit" class="btn btn-outline-primary w-100">نقل الطلب</button>
                         </form>
                     }
-                </div>
-            </div>
 
-            <div class="a-card mb-3">
-                <div class="a-card__body">
+                    <h3 class="h6 text-danger">حذف الطلب</h3>
+                    <p class="small text-muted">ينقل الطلب إلى المهملات المخفية؛ لا يراها إلا مدير النظام ويمكنه استعادته.</p>
+                    <form asp-action="Delete" method="post" class="mb-4"
+                          data-confirm="تأكيد نقل الطلب إلى المهملات؟">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@app.ApplicationId" />
+                        @if (quickMode)
+                        {
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        }
+                        <input name="reason" class="form-control mb-2" maxlength="500" placeholder="سبب الحذف (اختياري)" />
+                        <button type="submit" class="btn btn-outline-danger w-100">نقل إلى المهملات</button>
+                    </form>
+
                     <h3 class="h6 text-danger">إلغاء الطلب</h3>
-                    <form asp-action="Cancel" method="post"
+                    <form asp-action="Cancel" method="post" class="mb-4"
                           data-csp-confirm="هل أنت متأكد من إلغاء الطلب؟">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@app.ApplicationId" />
+                        @if (quickMode)
+                        {
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        }
                         <input name="reason" class="form-control mb-2" maxlength="500" placeholder="سبب الإلغاء" />
                         <button type="submit" class="btn btn-outline-danger w-100">إلغاء الطلب</button>
                     </form>
-                </div>
-            </div>
-        }
 
-        @if (canManageStudents && (Model.Suggestions.Count > 0 || Model.StudentSearchResults.Count > 0))
-        {
-            <div class="a-card mb-3">
-                <div class="a-card__body">
-                    <h3 class="h6">دمج هويتين</h3>
-                    <p class="small text-muted">راجع المعاينة قبل الدمج؛ تُمنع الدمجات غير الآمنة.</p>
-                    <form method="get" asp-action="MergePreview">
-                        <label class="form-label" for="duplicateId">الهوية المكررة</label>
-                        <select id="duplicateId" name="duplicateId" class="form-select mb-2" required>
-                            @foreach (var student in Model.Suggestions)
-                            {
-                                <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
-                            }
-                            @foreach (var student in Model.StudentSearchResults)
-                            {
-                                <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
-                            }
-                        </select>
-                        <label class="form-label" for="keeperId">الهوية الأساسية</label>
-                        <select id="keeperId" name="keeperId" class="form-select mb-2" required>
-                            @foreach (var student in Model.StudentSearchResults)
-                            {
-                                <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
-                            }
-                            @foreach (var student in Model.Suggestions)
-                            {
-                                <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
-                            }
-                        </select>
-                        <button type="submit" class="btn btn-outline-secondary w-100">معاينة الدمج</button>
-                    </form>
+                    @if (canManageStudents && (Model.Suggestions.Count > 0 || Model.StudentSearchResults.Count > 0))
+                    {
+                        <h3 class="h6">دمج هويتين</h3>
+                        <p class="small text-muted">راجع المعاينة قبل الدمج؛ تُمنع الدمجات غير الآمنة.</p>
+                        <form method="get" asp-action="MergePreview">
+                            <label class="form-label" for="duplicateId">الهوية المكررة</label>
+                            <select id="duplicateId" name="duplicateId" class="form-select mb-2" required>
+                                @foreach (var student in Model.Suggestions)
+                                {
+                                    <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
+                                }
+                                @foreach (var student in Model.StudentSearchResults)
+                                {
+                                    <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
+                                }
+                            </select>
+                            <label class="form-label" for="keeperId">الهوية الأساسية</label>
+                            <select id="keeperId" name="keeperId" class="form-select mb-2" required>
+                                @foreach (var student in Model.StudentSearchResults)
+                                {
+                                    <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
+                                }
+                                @foreach (var student in Model.Suggestions)
+                                {
+                                    <option value="@student.StudentId">@student.FullName (@student.StudentNumber)</option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-outline-secondary w-100">معاينة الدمج</button>
+                        </form>
+                    }
                 </div>
-            </div>
+            </details>
         }
 
         @if (app.Student is not null)

@@ -326,6 +326,7 @@ public class RegistrationController : Controller
             FullNameArabic = application.SubmittedFullNameArabic,
             CourseName = application.Course?.CourseNameArabic ?? application.Course?.CourseName,
             BatchCode = application.Batch?.BatchCode,
+            Phone = application.SubmittedPhone ?? string.Empty,
             ManageUrl = Url.Action(nameof(Manage), new { token = result.AccessToken }) ?? string.Empty,
             Waitlisted = application.Stage == ApplicationStages.Waitlisted
         });
@@ -341,7 +342,7 @@ public class RegistrationController : Controller
             GuestAccessStatus.ReviewStarted => View("ManageUnavailable", new GuestManageUnavailableViewModel
             {
                 ReviewStarted = true,
-                Message = "بدأ فريق المركز مراجعة هذا الطلب، لذا لم يعد رابط التعديل أو الإلغاء صالحاً. تواصل مع المركز إن كنت بحاجة إلى تغيير بياناتك."
+                Message = "بدأ فريق المركز مراجعة هذا الطلب، لذا لم يعد رابط المتابعة أو الإلغاء صالحاً. تواصل مع المركز للاستفسار عن الطلب."
             }),
             _ => View("ManageUnavailable", new GuestManageUnavailableViewModel
             {
@@ -400,82 +401,7 @@ public class RegistrationController : Controller
             return View("ManageVerify", failed);
         }
 
-        var application = access.Application;
-        var batch = await _db.CourseBatches.AsNoTracking()
-            .Include(b => b.Fees)
-            .FirstOrDefaultAsync(b => b.BatchId == application.BatchId);
-        var certificateFee = batch?.Fees.FirstOrDefault(f =>
-            f.IsActive && CourseFeeTypes.IsCertificate(f.FeeType));
-
-        return View("Manage", new GuestManageViewModel
-        {
-            Token = token,
-            OtpToken = otpToken,
-            ApplicationNumber = application.ApplicationNumber,
-            CourseName = application.Course?.CourseNameArabic ?? application.Course?.CourseName,
-            BatchCode = application.Batch?.BatchCode,
-            Phone = application.SubmittedPhone ?? string.Empty,
-            UniversityName = application.SubmittedUniversityName,
-            CollegeName = application.SubmittedCollegeName,
-            SpecializationName = application.SubmittedSpecializationName,
-            AcademicLevel = application.SubmittedAcademicLevel,
-            WantsCertificate = application.Fees.Any(f => f.IsOptional && f.IsSelected &&
-                                                          CourseFeeTypes.IsCertificate(f.FeeType)),
-            CertificateFeeName = certificateFee?.Name,
-            CertificateFeeAmount = certificateFee?.Amount,
-            Form = new GuestEditFormModel
-            {
-                FullNameArabic = application.SubmittedFullNameArabic,
-                FullNameEnglish = application.SubmittedFullNameEnglish,
-                Email = application.SubmittedEmail,
-                Gender = application.SubmittedGender,
-                WantsCertificate = application.Fees.Any(f => f.IsOptional && f.IsSelected &&
-                                                              CourseFeeTypes.IsCertificate(f.FeeType))
-            }
-        });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    [EnableRateLimiting("guest-application-otp")]
-    public async Task<IActionResult> UpdateGuest(string token, string otpToken, GuestEditFormModel form)
-    {
-        if (form.Gender is not ("Male" or "Female"))
-            ModelState.AddModelError(nameof(form.Gender), "اختر الجنس من القائمة.");
-        if (!ModelState.IsValid)
-            return await RebuildManageAsync(token, otpToken, form, "تحقق من البيانات المدخلة.");
-
-        var access = await _guestApplications.CheckAccessAsync(token, HttpContext.RequestAborted);
-        if (access.Status != GuestAccessStatus.Ok || access.Application is null)
-            return await Manage(token);
-
-        var read = _guestOtp.ReadToken(otpToken);
-        if (read is null || read.Value.Purpose != ApplicationPhoneVerification.PurposeManage)
-            return await RebuildManageAsync(token, otpToken, form, "انتهت صلاحية التحقق. أعد إرسال الرمز.");
-
-        var application = access.Application;
-        var draft = GuestApplicationService.DraftFrom(application) with
-        {
-            FullNameArabic = form.FullNameArabic!.Trim(),
-            FullNameEnglish = form.FullNameEnglish!.Trim(),
-            Email = string.IsNullOrWhiteSpace(form.Email) ? null : form.Email.Trim().ToLowerInvariant(),
-            Gender = form.Gender,
-            WantsCertificate = form.WantsCertificate
-        };
-
-        var result = await _guestApplications.UpdateAsync(
-            access, draft, read.Value.VerificationId, ClientAddressResolver.Resolve(HttpContext),
-            HttpContext.RequestAborted);
-
-        if (!result.Ok)
-            return await RebuildManageAsync(token, otpToken, form, result.Error ?? "تعذر حفظ التعديل.");
-
-        return View("ManageResult", new GuestManageResultViewModel
-        {
-            Success = true,
-            ApplicationNumber = application.ApplicationNumber,
-            Message = "تم حفظ تعديلاتك على الطلب. يمكنك العودة للرابط لاحقاً قبل بدء المراجعة."
-        });
+        return View("Manage", await BuildManageModelAsync(access, token, otpToken, null));
     }
 
     [HttpPost]
@@ -489,7 +415,7 @@ public class RegistrationController : Controller
 
         var read = _guestOtp.ReadToken(otpToken);
         if (read is null || read.Value.Purpose != ApplicationPhoneVerification.PurposeManage)
-            return await RebuildManageAsync(token, otpToken, new GuestEditFormModel(), "انتهت صلاحية التحقق. أعد إرسال الرمز.");
+            return await RebuildManageAsync(token, otpToken, "انتهت صلاحية التحقق. أعد إرسال الرمز.");
 
         var application = access.Application;
         var result = await _guestApplications.CancelAsync(
@@ -497,7 +423,7 @@ public class RegistrationController : Controller
             HttpContext.RequestAborted);
 
         if (!result.Ok)
-            return await RebuildManageAsync(token, otpToken, new GuestEditFormModel(), result.Error ?? "تعذر إلغاء الطلب.");
+            return await RebuildManageAsync(token, otpToken, result.Error ?? "تعذر إلغاء الطلب.");
 
         return View("ManageResult", new GuestManageResultViewModel
         {
@@ -517,28 +443,47 @@ public class RegistrationController : Controller
     };
 
     private async Task<IActionResult> RebuildManageAsync(
-        string token, string otpToken, GuestEditFormModel form, string error)
+        string token, string otpToken, string error)
     {
         var access = await _guestApplications.CheckAccessAsync(token, HttpContext.RequestAborted);
         if (access.Status != GuestAccessStatus.Ok || access.Application is null)
             return await Manage(token);
 
-        var application = access.Application;
-        return View("Manage", new GuestManageViewModel
+        return View("Manage", await BuildManageModelAsync(access, token, otpToken, error));
+    }
+
+    private async Task<GuestManageViewModel> BuildManageModelAsync(
+        GuestAccessCheck access, string token, string otpToken, string? error)
+    {
+        var application = access.Application!;
+        var batch = await _db.CourseBatches.AsNoTracking()
+            .Include(b => b.Fees)
+            .FirstOrDefaultAsync(b => b.BatchId == application.BatchId);
+        var certificateFee = batch?.Fees.FirstOrDefault(f =>
+            f.IsActive && CourseFeeTypes.IsCertificate(f.FeeType));
+
+        return new GuestManageViewModel
         {
             Token = token,
             OtpToken = otpToken,
             ApplicationNumber = application.ApplicationNumber,
             CourseName = application.Course?.CourseNameArabic ?? application.Course?.CourseName,
             BatchCode = application.Batch?.BatchCode,
+            FullNameArabic = application.SubmittedFullNameArabic ?? string.Empty,
+            FullNameEnglish = application.SubmittedFullNameEnglish,
+            Email = application.SubmittedEmail,
             Phone = application.SubmittedPhone ?? string.Empty,
+            Gender = application.SubmittedGender,
             UniversityName = application.SubmittedUniversityName,
             CollegeName = application.SubmittedCollegeName,
             SpecializationName = application.SubmittedSpecializationName,
             AcademicLevel = application.SubmittedAcademicLevel,
-            Form = form,
+            WantsCertificate = application.Fees.Any(f => f.IsOptional && f.IsSelected &&
+                                                          CourseFeeTypes.IsCertificate(f.FeeType)),
+            CertificateFeeName = certificateFee?.Name,
+            CertificateFeeAmount = certificateFee?.Amount,
             Error = error
-        });
+        };
     }
 
     /// <summary>

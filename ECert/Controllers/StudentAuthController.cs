@@ -76,12 +76,12 @@ public class StudentAuthController : Controller
     }
 
     [HttpGet("otp")]
-    public IActionResult Otp(string? returnUrl = null)
+    public IActionResult Otp(string? returnUrl = null, string? identifier = null)
     {
         ViewData["Notice"] = TempData["portal_login_notice"] as string;
         return View(new PortalOtpRequestViewModel
         {
-            Identifier = TempData["portal_otp_identifier"] as string ?? string.Empty,
+            Identifier = identifier ?? TempData["portal_otp_identifier"] as string ?? string.Empty,
             ReturnUrl = returnUrl
         });
     }

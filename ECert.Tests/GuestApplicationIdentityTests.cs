@@ -23,11 +23,11 @@ public class GuestApplicationIdentityTests
     private TestAppFactory Factory => _fixture.Factory;
 
     [Fact]
-    public async Task Guest_can_edit_before_review_and_the_edit_is_audited()
+    public async Task Guest_cannot_edit_before_review()
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
-        var (token, otpToken) = await VerifyManageAsync(app);
+        var (token, otpToken, _) = await VerifyManageAsync(app);
 
         var response = await app.Client.PostFormAsync(
             ManagePath(app.ManageUrl),
@@ -41,27 +41,39 @@ public class GuestApplicationIdentityTests
                 ["Email"] = "edited@example.com",
                 ["Gender"] = "Female"
             });
-        response.EnsureSuccessStatusCode();
+        Assert.False(response.IsSuccessStatusCode);
 
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
             .SingleAsync(a => a.ApplicationId == app.ApplicationId));
-        Assert.Equal("الاسم بعد التعديل", application.SubmittedFullNameArabic);
-        Assert.Equal("edited@example.com", application.SubmittedEmail);
-        Assert.NotNull(application.SubmittedDataUpdatedAt);
-        Assert.Equal(ApplicationStages.Submitted, application.Stage);
+        Assert.Equal(app.Name, application.SubmittedFullNameArabic);
+        Assert.Null(application.SubmittedDataUpdatedAt);
+        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
 
         var audit = await Factory.WithDbAsync(db => db.AuditLogs.AsNoTracking()
             .Where(l => l.EntityType == "Application" && l.EntityId == app.ApplicationId)
             .Select(l => l.Action).ToListAsync());
-        Assert.Contains("GuestEdit", audit);
+        Assert.DoesNotContain("GuestEdit", audit);
     }
 
     [Fact]
-    public async Task Guest_can_cancel_before_review_and_the_token_is_revoked()
+    public async Task Guest_manage_page_is_read_only()
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
-        var (token, otpToken) = await VerifyManageAsync(app);
+        var (_, _, html) = await VerifyManageAsync(app);
+        Assert.Contains("تفاصيل الطلب", html);
+        Assert.Contains("لا يمكن تعديل البيانات بعد إرسال الطلب", html);
+        Assert.Contains("إلغاء الطلب", html);
+        Assert.DoesNotContain("UpdateGuest", html);
+        Assert.DoesNotContain("حفظ التعديلات", html);
+    }
+
+    [Fact]
+    public async Task Guest_can_cancel_while_under_review_and_the_token_is_revoked()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var (token, otpToken, _) = await VerifyManageAsync(app);
 
         var response = await app.Client.PostFormAsync(
             ManagePath(app.ManageUrl),
@@ -88,37 +100,6 @@ public class GuestApplicationIdentityTests
             .Where(l => l.EntityType == "Application" && l.EntityId == app.ApplicationId)
             .Select(l => l.Action).ToListAsync());
         Assert.Contains("GuestCancel", audit);
-    }
-
-    [Fact]
-    public async Task Edit_and_cancel_are_blocked_after_staff_starts_review()
-    {
-        var courseId = await Factory.FirstOpenCourseIdAsync();
-        var app = await SubmitGuestAsync(courseId);
-        var admin = await AdminAsync();
-
-        var started = await admin.PostFormAsync(
-            $"/Applications/Details/{app.ApplicationId}",
-            "/Applications/StartReview",
-            new Dictionary<string, string> { ["id"] = app.ApplicationId.ToString() });
-        started.EnsureSuccessStatusCode();
-
-        var page = System.Net.WebUtility.HtmlDecode(
-            await app.Client.GetStringAsync(ManagePath(app.ManageUrl)));
-        Assert.Contains("بدأ فريق المركز مراجعة", page);
-
-        var send = await app.Client.PostFormAsync(
-            $"/Registration/Register?courseId={courseId}",
-            "/Registration/SendManageOtp",
-            new Dictionary<string, string> { ["token"] = ExtractToken(app.ManageUrl) });
-        send.EnsureSuccessStatusCode();
-        Assert.Contains("بدأ فريق المركز مراجعة",
-            System.Net.WebUtility.HtmlDecode(await send.Content.ReadAsStringAsync()));
-
-        var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
-            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
-        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
-        Assert.Null(application.StudentId);
     }
 
     [Fact]
@@ -303,7 +284,7 @@ public class GuestApplicationIdentityTests
     }
 
     [Fact]
-    public async Task Requesting_a_correction_reopens_the_guest_edit_link()
+    public async Task Staff_cannot_request_a_guest_correction()
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
@@ -317,22 +298,11 @@ public class GuestApplicationIdentityTests
                 ["id"] = app.ApplicationId.ToString(),
                 ["note"] = "يرجى تصحيح الاسم"
             });
-        response.EnsureSuccessStatusCode();
+        Assert.False(response.IsSuccessStatusCode);
 
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
             .SingleAsync(a => a.ApplicationId == app.ApplicationId));
-        Assert.Equal(ApplicationStages.CorrectionRequested, application.Stage);
-
-        // The old link is revoked; the replacement link shown to staff is editable after OTP.
-        var oldPage = System.Net.WebUtility.HtmlDecode(
-            await app.Client.GetStringAsync(ManagePath(app.ManageUrl)));
-        Assert.Contains("رابط الطلب غير صالح", oldPage);
-
-        var staffPage = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        var replacementUrl = ExtractManageUrl(staffPage);
-        var replacementPage = System.Net.WebUtility.HtmlDecode(
-            await app.Client.GetStringAsync(ManagePath(replacementUrl)));
-        Assert.Contains("إدارة الطلب", replacementPage);
+        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
     }
 
     [Fact]
@@ -436,6 +406,229 @@ public class GuestApplicationIdentityTests
         Assert.False(backfilled.IsIdentityUnresolved);
     }
 
+    [Fact]
+    public async Task Staff_can_confirm_the_phone_without_resolving_identity()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+
+        var response = await admin.PostFormAsync(
+            $"/IdentityReview/Details/{app.ApplicationId}",
+            "/IdentityReview/ConfirmPhone",
+            new Dictionary<string, string> { ["id"] = app.ApplicationId.ToString() });
+        response.EnsureSuccessStatusCode();
+
+        var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Null(application.StudentId);
+        Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
+
+        var verification = await Factory.WithDbAsync(db => db.ApplicationPhoneVerifications.AsNoTracking()
+            .SingleOrDefaultAsync(v => v.ApplicationId == app.ApplicationId &&
+                                       v.Channel == ApplicationPhoneVerification.ChannelStaff));
+        Assert.NotNull(verification);
+        Assert.NotNull(verification!.VerifiedAt);
+
+        var audit = await Factory.WithDbAsync(db => db.AuditLogs.AsNoTracking()
+            .Where(l => l.EntityType == "Application" && l.EntityId == app.ApplicationId)
+            .Select(l => l.Action).ToListAsync());
+        Assert.Contains("IdentityPhoneVerify", audit);
+    }
+
+    [Fact]
+    public async Task Staff_can_export_selected_applications_as_csv()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+
+        var response = await admin.PostFormAsync(
+            "/IdentityReview",
+            "/IdentityReview/ExportSelected",
+            new List<KeyValuePair<string, string>>
+            {
+                new("ids", app.ApplicationId.ToString())
+            });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("text/csv", response.Content.Headers.ContentType?.MediaType);
+
+        var csv = await response.Content.ReadAsStringAsync();
+        Assert.Contains(app.ApplicationNumber, csv);
+        Assert.Contains("ApplicationNumber", csv);
+    }
+
+    [Fact]
+    public async Task Staff_cannot_link_before_confirming_the_phone()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var phone = "+96777" + Random.Shared.Next(1000000, 9999999);
+        var seed = await Factory.SeedPortalStudentAsync(phone, email: $"gate.{Guid.NewGuid():N}@example.com",
+            fullName: "طالب موجود");
+        var admin = await AdminAsync();
+
+        var response = await admin.PostFormAsync(
+            $"/IdentityReview/Details/{app.ApplicationId}",
+            "/IdentityReview/Link",
+            new Dictionary<string, string>
+            {
+                ["id"] = app.ApplicationId.ToString(),
+                ["studentId"] = seed.StudentId.ToString()
+            });
+        response.EnsureSuccessStatusCode();
+
+        var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Null(application.StudentId);
+        Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
+    }
+
+    [Fact]
+    public async Task Quick_review_opens_the_next_unresolved_application()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+
+        var response = await admin.GetAsync("/IdentityReview/Quick");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("مراجعة سريعة", html);
+        Assert.Contains("تحققت من الرقم", html);
+    }
+
+    [Fact]
+    public async Task New_account_filter_excludes_applications_matching_an_existing_student()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var newName = "جديد " + Guid.NewGuid().ToString("N")[..8];
+        var newApp = await SubmitGuestAsync(courseId, name: newName);
+
+        var existingPhone = NewLocalPhone();
+        await Factory.SeedPortalStudentAsync(existingPhone, fullName: "طالب مطابق");
+        var matchedName = "مطابق " + Guid.NewGuid().ToString("N")[..8];
+        var matchedApp = await SubmitGuestAsync(courseId, phone: existingPhone, name: matchedName);
+
+        var admin = await AdminAsync();
+        var newHtml = await admin.GetStringAsync(
+            $"/IdentityReview?accountStatus=new&search={Uri.EscapeDataString(newName)}");
+        Assert.Contains(newApp.ApplicationNumber, newHtml);
+        Assert.DoesNotContain(matchedApp.ApplicationNumber, newHtml);
+        Assert.Contains("إنشاء طالب", newHtml);
+        Assert.Contains("حذف", newHtml);
+
+        var matchedHtml = await admin.GetStringAsync(
+            $"/IdentityReview?accountStatus=matched&search={Uri.EscapeDataString(matchedName)}");
+        Assert.Contains(matchedApp.ApplicationNumber, matchedHtml);
+        Assert.DoesNotContain(newApp.ApplicationNumber, matchedHtml);
+    }
+
+    [Fact]
+    public async Task Verified_account_filter_requires_password_and_a_verified_channel()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+
+        var verifiedPhone = NewLocalPhone();
+        var verifiedEmail = $"verified-{Guid.NewGuid():N}@example.com";
+        await Factory.SeedPortalStudentAsync(verifiedPhone, verifiedEmail, "طالب موثّق");
+        var verifiedName = "موثّق " + Guid.NewGuid().ToString("N")[..8];
+        var verifiedApp = await SubmitGuestAsync(courseId, phone: verifiedPhone, name: verifiedName);
+
+        var unverifiedPhone = NewLocalPhone();
+        var unverifiedEmail = $"unverified-{Guid.NewGuid():N}@example.com";
+        await Factory.SeedPortalStudentAsync(unverifiedPhone, unverifiedEmail,
+            "طالب بلا كلمة مرور", password: null);
+        var unverifiedName = "غير موثّق " + Guid.NewGuid().ToString("N")[..8];
+        var unverifiedApp = await SubmitGuestAsync(courseId, phone: unverifiedPhone, name: unverifiedName);
+
+        var admin = await AdminAsync();
+        var verifiedHtml = await admin.GetStringAsync(
+            $"/IdentityReview?accountStatus=verified&search={Uri.EscapeDataString(verifiedName)}");
+        Assert.Contains(verifiedApp.ApplicationNumber, verifiedHtml);
+        Assert.DoesNotContain(unverifiedApp.ApplicationNumber, verifiedHtml);
+        Assert.Contains("حساب موثّق", verifiedHtml);
+
+        var unverifiedHtml = await admin.GetStringAsync(
+            $"/IdentityReview?accountStatus=unverified&search={Uri.EscapeDataString(unverifiedName)}");
+        Assert.Contains(unverifiedApp.ApplicationNumber, unverifiedHtml);
+        Assert.DoesNotContain(verifiedApp.ApplicationNumber, unverifiedHtml);
+        Assert.Contains("حساب موجود غير موثّق", unverifiedHtml);
+    }
+
+    [Fact]
+    public async Task Bulk_create_students_and_bulk_move_to_trash_then_restore()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var firstName = "جماعي أول " + Guid.NewGuid().ToString("N")[..6];
+        var secondName = "جماعي ثان " + Guid.NewGuid().ToString("N")[..6];
+        var first = await SubmitGuestAsync(courseId, name: firstName);
+        var second = await SubmitGuestAsync(courseId, name: secondName);
+        var admin = await AdminAsync();
+        var returnUrl = $"/IdentityReview?accountStatus=new&search={Uri.EscapeDataString("جماعي")}";
+
+        var create = await admin.PostFormAsync(
+            "/IdentityReview/Index",
+            "/IdentityReview/BulkCreateStudents",
+            new List<KeyValuePair<string, string>>
+            {
+                new("ids", first.ApplicationId.ToString()),
+                new("ids", second.ApplicationId.ToString()),
+                new("note", "إنشاء جماعي من الاختبار"),
+                new("phoneVerified", "true"),
+                new("returnUrl", returnUrl)
+            });
+        create.EnsureSuccessStatusCode();
+
+        var linked = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .Where(a => a.ApplicationId == first.ApplicationId || a.ApplicationId == second.ApplicationId)
+            .Select(a => a.StudentId)
+            .ToListAsync());
+        Assert.Equal(2, linked.Count);
+        Assert.All(linked, id => Assert.NotNull(id));
+
+        var delete = await admin.PostFormAsync(
+            "/IdentityReview/Index",
+            "/IdentityReview/BulkDelete",
+            new List<KeyValuePair<string, string>>
+            {
+                new("ids", first.ApplicationId.ToString()),
+                new("ids", second.ApplicationId.ToString()),
+                new("reason", "بيانات غير مرغوبة"),
+                new("returnUrl", returnUrl)
+            });
+        delete.EnsureSuccessStatusCode();
+
+        var deleted = await Factory.WithDbAsync(db => db.Applications.IgnoreQueryFilters()
+            .Where(a => a.ApplicationId == first.ApplicationId || a.ApplicationId == second.ApplicationId)
+            .ToListAsync());
+        Assert.All(deleted, a => Assert.NotNull(a.DeletedAt));
+        Assert.All(deleted, a => Assert.Equal("بيانات غير مرغوبة", a.DeleteReason));
+
+        var visible = await Factory.WithDbAsync(db => db.Applications
+            .CountAsync(a => a.ApplicationId == first.ApplicationId || a.ApplicationId == second.ApplicationId));
+        Assert.Equal(0, visible);
+
+        var trash = await admin.GetStringAsync($"/IdentityReview/Trash?search={Uri.EscapeDataString("جماعي")}");
+        Assert.Contains(first.ApplicationNumber, trash);
+        Assert.Contains(second.ApplicationNumber, trash);
+
+        var restore = await admin.PostFormAsync(
+            "/IdentityReview/Trash",
+            "/IdentityReview/Restore",
+            new Dictionary<string, string>
+            {
+                ["id"] = first.ApplicationId.ToString(),
+                ["returnUrl"] = "/IdentityReview/Trash"
+            });
+        restore.EnsureSuccessStatusCode();
+
+        var restored = await Factory.WithDbAsync(db => db.Applications
+            .SingleAsync(a => a.ApplicationId == first.ApplicationId));
+        Assert.Null(restored.DeletedAt);
+    }
+
     private sealed record GuestApp(
         int ApplicationId, string ApplicationNumber, string ManageUrl, string Phone, string Name,
         AppClient Client);
@@ -466,6 +659,8 @@ public class GuestApplicationIdentityTests
         response.EnsureSuccessStatusCode();
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", html);
+        Assert.Contains("توثيق الحساب عبر واتساب", html);
+        Assert.Contains("/portal/otp", html);
         var manageUrl = ExtractManageUrl(html);
 
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
@@ -474,12 +669,13 @@ public class GuestApplicationIdentityTests
             .FirstAsync());
         Assert.Null(application.StudentId);
         Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
+        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
 
         return new GuestApp(application.ApplicationId, application.ApplicationNumber, manageUrl,
             localPhone, fullName, client);
     }
 
-    private async Task<(string Token, string OtpToken)> VerifyManageAsync(GuestApp app)
+    private async Task<(string Token, string OtpToken, string Html)> VerifyManageAsync(GuestApp app)
     {
         var path = ManagePath(app.ManageUrl);
         var page = await app.Client.GetStringAsync(path);
@@ -503,9 +699,9 @@ public class GuestApplicationIdentityTests
             });
         verify.EnsureSuccessStatusCode();
         var verifyHtml = System.Net.WebUtility.HtmlDecode(await verify.Content.ReadAsStringAsync());
-        Assert.Contains("تعديل الطلب", verifyHtml);
+        Assert.Contains("تفاصيل الطلب", verifyHtml);
 
-        return (token, otpToken);
+        return (token, otpToken, verifyHtml);
     }
 
     private async Task<int> CreateOpenBatchAsync(int courseId)

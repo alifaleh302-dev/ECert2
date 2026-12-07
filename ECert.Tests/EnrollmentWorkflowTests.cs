@@ -37,7 +37,7 @@ public class EnrollmentWorkflowTests
             });
         }
 
-        Assert.Equal(ApplicationStages.Submitted, application.Stage);
+        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
         Assert.StartsWith("APP-", application.ApplicationNumber);
 
         var student = await _fixture.Factory.WithDbAsync(db =>

@@ -434,6 +434,8 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Application>().HasIndex(a => new { a.IdentityStatus, a.SubmittedAt });
         modelBuilder.Entity<Application>().HasIndex(a => a.SubmittedPhone);
         modelBuilder.Entity<Application>().HasIndex(a => a.SubmittedEmail);
+        modelBuilder.Entity<Application>().HasIndex(a => a.DeletedAt);
+        modelBuilder.Entity<Application>().HasQueryFilter(a => a.DeletedAt == null);
 
         modelBuilder.Entity<ApplicationPhoneVerification>()
             .HasOne(v => v.Application)

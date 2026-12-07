@@ -54,7 +54,7 @@ public class Application
 
     [StringLength(30)]
     [Display(Name = "مرحلة الطلب")]
-    public string Stage { get; set; } = ApplicationStages.Submitted;
+    public string Stage { get; set; } = ApplicationStages.UnderReview;
 
     [StringLength(20)]
     [Display(Name = "مصدر الطلب")]
@@ -124,6 +124,15 @@ public class Application
     public ICollection<ApplicationFee> Fees { get; set; } = new List<ApplicationFee>();
 
     public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+    /// <summary>Soft-delete marker. Deleted rows are hidden from every operational query and shown only in the SuperAdmin trash.</summary>
+    public DateTime? DeletedAt { get; set; }
+
+    [StringLength(100)]
+    public string? DeletedBy { get; set; }
+
+    [StringLength(500)]
+    public string? DeleteReason { get; set; }
 
     public bool IsTerminal => ApplicationStages.IsTerminal(Stage);
 }

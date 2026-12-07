@@ -20,23 +20,22 @@
     var invoice = enrollment?.Invoice;
     var returnUrl = Url.Action("Details", new { id = Model.ApplicationId });
     var identityUnresolved = Model.IsIdentityUnresolved;
-    var canReview = canManage && Model.Stage is ApplicationStages.Submitted or ApplicationStages.CorrectionRequested;
-    var canDecide = canManage && !identityUnresolved && Model.Stage is ApplicationStages.Submitted
-        or ApplicationStages.UnderReview or ApplicationStages.Waitlisted;
-    var canCancel = canManage && Model.Stage is ApplicationStages.Submitted
-        or ApplicationStages.UnderReview or ApplicationStages.Waitlisted or ApplicationStages.Approved
+    var canReview = canManage && Model.Stage is ApplicationStages.CorrectionRequested;
+    var canDecide = canManage && !identityUnresolved && Model.Stage is ApplicationStages.UnderReview
+        or ApplicationStages.Waitlisted;
+    var canCancel = canManage && Model.Stage is ApplicationStages.UnderReview
+        or ApplicationStages.Waitlisted or ApplicationStages.Approved
         or ApplicationStages.CorrectionRequested;
     var canReopen = canManage && Model.Stage is ApplicationStages.Rejected
         or ApplicationStages.Expired or ApplicationStages.Cancelled;
 
-    var stage = Model.Stage ?? ApplicationStages.Submitted;
+    var stage = Model.Stage ?? ApplicationStages.UnderReview;
     var isClosed = stage is ApplicationStages.Cancelled or ApplicationStages.Expired or ApplicationStages.Withdrawn;
     var stageOrder = stage switch
     {
         ApplicationStages.Draft => 0,
-        ApplicationStages.Submitted => 1,
-        ApplicationStages.CorrectionRequested => 1,
         ApplicationStages.UnderReview => 2,
+        ApplicationStages.CorrectionRequested => 2,
         ApplicationStages.Approved or ApplicationStages.Rejected or ApplicationStages.Waitlisted => 3,
         ApplicationStages.Enrolled => 4,
         _ => -1
@@ -48,7 +47,6 @@
         ApplicationStages.Enrolled => "success",
         ApplicationStages.Approved => "warning",
         ApplicationStages.Waitlisted => "warning",
-        ApplicationStages.Submitted => "brand",
         ApplicationStages.CorrectionRequested => "warning",
         ApplicationStages.UnderReview => "info",
         ApplicationStages.Rejected => "danger",
@@ -82,7 +80,6 @@
 
     var steps = new (string Label, string Icon, int Index)[]
     {
-        ("مُقدَّم", "bi-send", 1),
         ("قيد المراجعة", "bi-search", 2),
         (decisionLabel, decisionIcon, 3),
         ("مُسجَّل", "bi-patch-check", 4)
@@ -179,7 +176,7 @@
         }
         else
         {
-            <div class="a-hint mt-3">المسار: مُقدَّم ← قيد المراجعة ← قرار (قبول/رفض/قائمة انتظار) ← مُسجَّل. تُبرَز بالحدود المرحلة الحالية، ويعني «مقبول — بانتظار الدفع» أن المقعد محجوز مؤقتاً حتى انتهاء المهلة.</div>
+            <div class="a-hint mt-3">المسار: قيد المراجعة ← قرار (قبول/رفض/قائمة انتظار) ← مُسجَّل. تُبرَز بالحدود المرحلة الحالية، ويعني «مقبول — بانتظار الدفع» أن المقعد محجوز مؤقتاً حتى انتهاء المهلة.</div>
         }
     </div>
 </nav>
@@ -457,57 +454,67 @@
                     @if (canDecide)
                     {
                         <div class="mb-3">
-                            <div class="fw-bold small mb-1">القرار</div>
-                            <div class="a-hint mb-2">اختر إجراءً واحداً؛ القبول يُنشئ القيد والفاتورة ويحجز المقعد.</div>
-                            <form asp-action="Approve" asp-route-id="@Model.ApplicationId" method="post" class="mb-2">
+                            <div class="fw-bold small mb-2">قرار الطلب</div>
+                            <form asp-action="Approve" asp-route-id="@Model.ApplicationId" method="post">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                <button type="submit" class="btn btn-success w-100" aria-label="قبول الطلب @Model.ApplicationNumber وحجز مقعد">
-                                    <i class="bi bi-check-circle" aria-hidden="true"></i> قبول وحجز مقعد
-                                </button>
-                                <div class="a-hint mt-1">
-                                    يُنشئ القيد والفاتورة ويحجز المقعد لمدة @(batch?.SeatHoldHours ?? 72) ساعة.
-                                    @if (stage == ApplicationStages.Waitlisted)
+
+                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("decision", true, true))
+
+                                <label class="form-label small mb-1" for="decisionReason">سبب الرفض أو الإلغاء (مطلوب عند الرفض فقط)</label>
+                                <input id="decisionReason" name="reason" class="form-control form-control-sm mb-2"
+                                       maxlength="500" placeholder="اكتب سبب الرفض أو الإلغاء إن وجد" required />
+
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="submit"
+                                            formaction="@Url.Action("Approve", "Applications", new { id = Model.ApplicationId })"
+                                            formnovalidate
+                                            class="btn btn-success flex-fill"
+                                            aria-label="قبول الطلب @Model.ApplicationNumber وحجز مقعد">
+                                        <i class="bi bi-check-circle" aria-hidden="true"></i> قبول وحجز مقعد
+                                    </button>
+                                    <button type="submit"
+                                            formaction="@Url.Action("Waitlist", "Applications", new { id = Model.ApplicationId })"
+                                            formnovalidate
+                                            class="btn btn-outline-warning flex-fill"
+                                            aria-label="نقل الطلب @Model.ApplicationNumber إلى قائمة الانتظار">
+                                        <i class="bi bi-hourglass-split" aria-hidden="true"></i> قائمة الانتظار
+                                    </button>
+                                    <button type="submit"
+                                            formaction="@Url.Action("Reject", "Applications", new { id = Model.ApplicationId })"
+                                            class="btn btn-outline-danger flex-fill"
+                                            aria-label="رفض الطلب @Model.ApplicationNumber">
+                                        <i class="bi bi-x-circle" aria-hidden="true"></i> رفض
+                                    </button>
+                                    @if (canCancel)
                                     {
-                                        <span class="d-block text-warning mt-1">الطلب في قائمة الانتظار؛ إذا كانت الدفعة ممتلئة فسيبقى في القائمة دون إصدار فاتورة.</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="d-block mt-1">إذا كانت الدفعة ممتلئة فسيبقى الطلب في قائمة الانتظار دون إصدار فاتورة.</span>
+                                        <button type="submit"
+                                                formaction="@Url.Action("Cancel", "Applications", new { id = Model.ApplicationId })"
+                                                formnovalidate
+                                                data-confirm="تأكيد إلغاء الطلب؟ سيُحرر المقعد وتُلغى الفاتورة غير المدفوعة."
+                                                data-confirm-tone="danger"
+                                                class="btn btn-outline-secondary flex-fill"
+                                                aria-label="إلغاء الطلب @Model.ApplicationNumber">
+                                            <i class="bi bi-slash-circle" aria-hidden="true"></i> إلغاء
+                                        </button>
                                     }
                                 </div>
-                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("approve", true))
-                            </form>
-
-                            <form asp-action="Waitlist" asp-route-id="@Model.ApplicationId" method="post" class="mb-2">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                <button type="submit" class="btn btn-outline-warning w-100" aria-label="نقل الطلب @Model.ApplicationNumber إلى قائمة الانتظار">
-                                    <i class="bi bi-hourglass-split" aria-hidden="true"></i> قائمة الانتظار
-                                </button>
-                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("waitlist", true))
-                            </form>
-
-                            <form asp-action="Reject" asp-route-id="@Model.ApplicationId" method="post">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                <label class="form-label small mb-1" for="rejectionReason">سبب الرفض (مطلوب)</label>
-                                <textarea id="rejectionReason" name="reason" class="form-control mb-2" rows="2" placeholder="اكتب سبب الرفض ليُرسل للمتقدم" required></textarea>
-                                @await Html.PartialAsync("_MessageComposer", new ApplicationMessageComposerModel("reject", true))
-                                <button type="submit" class="btn btn-outline-danger w-100" aria-label="رفض الطلب @Model.ApplicationNumber">
-                                    <i class="bi bi-x-circle" aria-hidden="true"></i> رفض الطلب
-                                </button>
+                                <div class="a-hint mt-2">
+                                    القبول يُنشئ القيد والفاتورة ويحجز المقعد لمدة @(batch?.SeatHoldHours ?? 72) ساعة.
+                                    إذا كانت الدفعة ممتلئة فسيبقى الطلب في قائمة الانتظار دون إصدار فاتورة.
+                                    الرسالة أعلاه تُرسل مع القرار إن كتبتها.
+                                </div>
                             </form>
                         </div>
                     }
 
-                    @if (canCancel || canReopen)
+                    @if ((canCancel && !canDecide) || canReopen)
                     {
                         <hr />
                         <div class="fw-bold small mb-1">إجراءات أخرى</div>
                     }
 
-                    @if (canCancel)
+                    @if (canCancel && !canDecide)
                     {
                         <form asp-action="Cancel" asp-route-id="@Model.ApplicationId" method="post"
                               data-csp-confirm="تأكيد إلغاء الطلب؟ سيُحرر المقعد وتُلغى الفاتورة غير المدفوعة.">
@@ -572,7 +579,8 @@
         var template = composer.querySelector('[data-message-template]');
         var body = composer.querySelector('[data-message-body]');
         var masked = composer.querySelector('[data-message-masked]');
-        var preview = composer.querySelector('[data-message-preview]');
+        var previewText = composer.querySelector('[data-message-preview-text]');
+        var sendFlag = composer.querySelector('[data-message-send-flag]');
 
         function updateMasked() {
             if (!channel || !masked) return;
@@ -581,10 +589,10 @@
         }
 
         function updatePreview() {
-            if (!preview || !body) return;
+            if (!body) return;
             var text = body.value.trim();
-            preview.classList.toggle('d-none', text.length === 0);
-            preview.textContent = text;
+            if (previewText) previewText.textContent = text.length > 0 ? text : 'لم تُكتب رسالة بعد.';
+            if (sendFlag) sendFlag.value = text.length > 0 ? 'true' : 'false';
         }
 
         if (template && body) {
@@ -599,6 +607,7 @@
         if (body) body.addEventListener('input', updatePreview);
         if (channel) channel.addEventListener('change', updateMasked);
         updateMasked();
+        updatePreview();
     });
 })();
 </script>

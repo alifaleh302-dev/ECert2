@@ -21,7 +21,6 @@ public sealed record ActiveBatchEnrollment(
 {
     private static readonly HashSet<string> ActiveApplicationStages = new(StringComparer.Ordinal)
     {
-        ApplicationStages.Submitted,
         ApplicationStages.UnderReview,
         ApplicationStages.Waitlisted,
         ApplicationStages.Approved,
@@ -49,7 +48,6 @@ public sealed record ActiveBatchEnrollment(
             ApplicationStages.Approved => "طلبك مقبول — بانتظار إتمام الإجراءات",
             ApplicationStages.Waitlisted => "طلبك في قائمة الانتظار",
             ApplicationStages.UnderReview => "طلبك قيد المراجعة",
-            ApplicationStages.Submitted => "طلبك قيد المراجعة",
             _ => "لديك طلب/تسجيل قائم"
         };
 
@@ -95,8 +93,7 @@ public class StudentEnrollmentStatusService
 
         var applications = await _db.Applications.AsNoTracking()
             .Where(a => a.StudentId == studentId && ids.Contains(a.BatchId))
-            .Where(a => a.Stage == ApplicationStages.Submitted ||
-                        a.Stage == ApplicationStages.UnderReview ||
+            .Where(a => a.Stage == ApplicationStages.UnderReview ||
                         a.Stage == ApplicationStages.Waitlisted ||
                         a.Stage == ApplicationStages.Approved ||
                         a.Stage == ApplicationStages.Enrolled)

@@ -442,7 +442,7 @@ public class StudentPortalOfflineTests
                 StudentId = seed.StudentId,
                 CourseId = setup.CourseBId,
                 BatchId = batchB.BatchId,
-                Stage = ApplicationStages.Submitted,
+                Stage = ApplicationStages.UnderReview,
                 SubmittedAt = DateTime.Now,
                 CreatedAt = DateTime.Now
             });

@@ -3,8 +3,8 @@
  * Served from /sw.js so its scope covers the whole origin (public/student + admin).
  *
  * Caching policy:
- *  - Install-time shell cache: offline page is mandatory; manifests/icons are best-effort.
- *  - Public/admin navigations: network-first, never cached; offline fallback is /offline.html.
+ *  - Install-time shell cache: manifests/icons are best-effort.
+ *  - Public/admin navigations: network-first, never cached, no offline fallback page.
  *  - Portal pages (/portal and /portal/*): network-first, successful HTML copies are cached in
  *    PORTAL_CACHE so the student app keeps working offline.
  *  - Portal JSON (/api/portal/*, GET only): network-first with a cached fallback.
@@ -13,14 +13,11 @@
  *  - Never cache responses marked `Cache-Control: no-store`, opaque, 206, or login redirects.
  */
 
-const SHELL_CACHE = 'ecert-shell-v2';
+const SHELL_CACHE = 'ecert-shell-v3';
 const PORTAL_CACHE = 'ecert-portal-v2';
 const SHELL_PREFIX = 'ecert-shell-';
 const PORTAL_PREFIX = 'ecert-portal-';
-const OFFLINE_URL = '/offline.html';
 const PORTAL_HTML_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-const PRECACHE_REQUIRED = [OFFLINE_URL];
 
 const PRECACHE_OPTIONAL = [
     '/manifest.webmanifest',
@@ -48,9 +45,6 @@ self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(SHELL_CACHE);
 
-        // The offline page must exist, otherwise install legitimately fails.
-        await cache.addAll(PRECACHE_REQUIRED.map((url) => new Request(url, { cache: 'reload' })));
-
         // Optional shell assets must never brick the service worker.
         await Promise.allSettled(
             PRECACHE_OPTIONAL.map((url) => cache.add(new Request(url, { cache: 'reload' })))
@@ -72,6 +66,17 @@ self.addEventListener('activate', (event) => {
                 })
                 .map((key) => caches.delete(key))
         );
+
+        // Drop any previously cached offline fallback from every cache.
+        const remaining = await caches.keys();
+        await Promise.all(remaining.map(async (key) => {
+            try {
+                const cache = await caches.open(key);
+                await cache.delete('/offline.html');
+            } catch (_) {
+                // Best-effort cleanup.
+            }
+        }));
 
         // Drop portal HTML older than the (now 24h) window so a stale page is never served.
         await pruneStalePortalEntries();
@@ -324,23 +329,7 @@ async function networkFirstNavigation(request) {
     try {
         return await fetch(request);
     } catch (_) {
-        // Never serve a cached portal page (which would leak another/expired session) for a
-        // sign-in path. Auth paths get the neutral offline page instead.
-        try {
-            const url = new URL(request.url);
-            if (isPortalAuthPath(url.pathname)) {
-                return inlineOfflineResponse();
-            }
-        } catch (_) {
-            // Ignore malformed URLs and fall through to the offline page.
-        }
-
-        const cached = (await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE }))
-            || (await caches.match(OFFLINE_URL));
-
-        if (cached) return cached;
-
-        return inlineOfflineResponse();
+        return Response.error();
     }
 }
 
@@ -375,11 +364,7 @@ async function networkFirstPortalPage(request) {
         const home = await matchPortalPath('/portal');
         if (home && isFreshPortalResponse(home)) return home;
 
-        const offline = (await caches.match(OFFLINE_URL, { cacheName: SHELL_CACHE }))
-            || (await caches.match(OFFLINE_URL));
-        if (offline) return offline;
-
-        return inlineOfflineResponse();
+        return Response.error();
     }
 }
 
@@ -421,7 +406,7 @@ async function handlePortalLogout(request) {
             return Response.redirect(
                 new URL('/portal/login?offlineLogout=1', self.location.origin).toString(), 303);
         } catch (_) {
-            return inlineOfflineResponse();
+            return Response.error();
         }
     }
 
@@ -446,17 +431,6 @@ async function handlePortalLogout(request) {
     }
 
     return response;
-}
-
-function inlineOfflineResponse() {
-    return new Response(
-        '<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">'
-        + '<title>غير متصل</title><body style="font-family:system-ui,sans-serif;'
-        + 'text-align:center;padding:48px;color:#08322c">'
-        + '<h1 style="font-size:1.25rem">أنت غير متصل بالإنترنت حالياً</h1>'
-        + '<p>يرجى التحقق من الاتصال والمحاولة مرة أخرى.</p></body></html>',
-        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-    );
 }
 
 self.addEventListener('fetch', (event) => {

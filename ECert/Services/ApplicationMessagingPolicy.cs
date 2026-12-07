@@ -27,7 +27,7 @@ public class ApplicationMessagingPolicy
 
     /// <summary>Verified students keep the existing automatic notification and portal inbox behaviour.</summary>
     public bool ShouldSendAutomaticNotifications(Student? student) =>
-        student is { MergedIntoStudentId: null } && student.IsVerified();
+        student is { MergedIntoStudentId: null } && student.HasVerifiedContact();
 
     public bool IsGuest(Student? student) => !ShouldSendAutomaticNotifications(student);
 

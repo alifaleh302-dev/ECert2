@@ -180,7 +180,7 @@ public class AdminApplicationsConsolidationTests
 
         var pendingApplication = await _fixture.Factory.WithDbAsync(db =>
             db.Applications.AsNoTracking().SingleAsync(a => a.SubmittedPhone == pendingPhone));
-        Assert.Equal(ApplicationStages.Submitted, pendingApplication.Stage);
+        Assert.Equal(ApplicationStages.UnderReview, pendingApplication.Stage);
         Assert.Null(pendingApplication.EnrollmentId);
         Assert.Equal(1, await _fixture.Factory.WithDbAsync(db =>
             db.Students.CountAsync(s => s.Phone == pendingPhone)));

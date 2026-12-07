@@ -1,6 +1,6 @@
 @model ECert.Models.ViewModels.GuestManageViewModel
 @{
-    ViewData["Title"] = "تعديل الطلب";
+    ViewData["Title"] = "تفاصيل الطلب";
 }
 <div class="row justify-content-center">
     <div class="col-12 col-lg-8">
@@ -8,7 +8,7 @@
             <div class="card-body p-4 p-md-5">
                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                     <div>
-                        <h1 class="h4 mb-1">تعديل الطلب</h1>
+                        <h1 class="h4 mb-1">تفاصيل الطلب</h1>
                         <p class="text-muted mb-0">
                             رقم الطلب <strong dir="ltr">@Model.ApplicationNumber</strong>
                             — @Model.CourseName — الدفعة @Model.BatchCode
@@ -26,87 +26,49 @@
                     <div class="alert alert-success" role="status">@Model.Success</div>
                 }
 
-                <form asp-action="UpdateGuest" method="post" novalidate>
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="token" value="@Model.Token" />
-                    <input type="hidden" name="otpToken" value="@Model.OtpToken" />
+                <div class="alert alert-info" role="note">
+                    <i class="bi bi-lock"></i>
+                    لا يمكن تعديل البيانات بعد إرسال الطلب. للاستفسار أو تغيير أي بيان تواصل مع إدارة المركز.
+                </div>
 
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label" for="FullNameArabic">الاسم بالعربية</label>
-                            <input id="FullNameArabic" name="FullNameArabic" value="@Model.Form.FullNameArabic"
-                                   class="form-control" dir="rtl" required maxlength="100" />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="FullNameEnglish">الاسم بالإنجليزية</label>
-                            <input id="FullNameEnglish" name="FullNameEnglish" value="@Model.Form.FullNameEnglish"
-                                   class="form-control" dir="ltr" required maxlength="100" />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="Email">البريد الإلكتروني</label>
-                            <input id="Email" name="Email" type="email" value="@Model.Form.Email"
-                                   class="form-control" dir="ltr" maxlength="150" />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="Phone">رقم الواتساب</label>
-                            <input id="Phone" value="@Model.Phone" class="form-control" dir="ltr" readonly />
-                            <div class="form-text">لا يمكن تغيير رقم الهاتف من رابط التعديل.</div>
-                        </div>
-                        <div class="col-12">
-                            <fieldset>
-                                <legend class="form-label">الجنس</legend>
-                                <div class="d-flex gap-3">
-                                    <label class="form-check">
-                                        <input class="form-check-input" type="radio" name="Gender" value="Male"
-                                               @(Model.Form.Gender == "Male" ? "checked" : null) />
-                                        <span class="form-check-label">ذكر</span>
-                                    </label>
-                                    <label class="form-check">
-                                        <input class="form-check-input" type="radio" name="Gender" value="Female"
-                                               @(Model.Form.Gender == "Female" ? "checked" : null) />
-                                        <span class="form-check-label">أنثى</span>
-                                    </label>
-                                </div>
-                            </fieldset>
-                        </div>
-                        @if (!string.IsNullOrWhiteSpace(Model.UniversityName) ||
-                             !string.IsNullOrWhiteSpace(Model.CollegeName) ||
-                             !string.IsNullOrWhiteSpace(Model.SpecializationName))
-                        {
-                            <div class="col-12">
-                                <div class="border rounded-3 p-3">
-                                    <h2 class="h6 text-muted">البيانات الأكاديمية</h2>
-                                    <div class="row small">
-                                        <div class="col-md-6">الجامعة: @(Model.UniversityName ?? "—")</div>
-                                        <div class="col-md-6">الكلية: @(Model.CollegeName ?? "—")</div>
-                                        <div class="col-md-6">التخصص: @(Model.SpecializationName ?? "—")</div>
-                                        <div class="col-md-6">المستوى: @(Model.AcademicLevel ?? "—")</div>
-                                    </div>
-                                    <p class="small text-muted mb-0 mt-2">
-                                        لتغيير البيانات الأكاديمية تواصل مع إدارة المركز.
-                                    </p>
-                                </div>
-                            </div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(Model.CertificateFeeName))
-                        {
-                            <div class="col-12">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" id="WantsCertificate"
-                                           name="WantsCertificate" value="true"
-                                           @(Model.Form.WantsCertificate ? "checked" : null) />
-                                    <label class="form-check-label" for="WantsCertificate">
-                                        أرغب في الحصول على شهادة (@Model.CertificateFeeName — @Model.CertificateFeeAmount?.ToString("0.##"))
-                                    </label>
-                                </div>
-                            </div>
-                        }
-                    </div>
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">الاسم بالعربية</dt>
+                    <dd class="col-sm-8">@Model.FullNameArabic</dd>
 
-                    <button type="submit" class="btn btn-primary btn-lg mt-4 w-100">
-                        <i class="bi bi-save"></i> حفظ التعديلات
-                    </button>
-                </form>
+                    <dt class="col-sm-4">الاسم بالإنجليزية</dt>
+                    <dd class="col-sm-8" dir="ltr">@(Model.FullNameEnglish ?? "—")</dd>
+
+                    <dt class="col-sm-4">رقم الواتساب</dt>
+                    <dd class="col-sm-8" dir="ltr">@Model.Phone</dd>
+
+                    <dt class="col-sm-4">البريد الإلكتروني</dt>
+                    <dd class="col-sm-8" dir="ltr">@(Model.Email ?? "—")</dd>
+
+                    <dt class="col-sm-4">الجنس</dt>
+                    <dd class="col-sm-8">@(Model.Gender == "Female" ? "أنثى" : "ذكر")</dd>
+
+                    <dt class="col-sm-4">الجامعة</dt>
+                    <dd class="col-sm-8">@(Model.UniversityName ?? "—")</dd>
+
+                    <dt class="col-sm-4">الكلية</dt>
+                    <dd class="col-sm-8">@(Model.CollegeName ?? "—")</dd>
+
+                    <dt class="col-sm-4">التخصص</dt>
+                    <dd class="col-sm-8">@(Model.SpecializationName ?? "—")</dd>
+
+                    <dt class="col-sm-4">المستوى</dt>
+                    <dd class="col-sm-8">@(Model.AcademicLevel ?? "—")</dd>
+
+                    @if (!string.IsNullOrWhiteSpace(Model.CertificateFeeName))
+                    {
+                        <dt class="col-sm-4">الشهادة</dt>
+                        <dd class="col-sm-8">
+                            @(Model.WantsCertificate
+                                ? $"{Model.CertificateFeeName} — {Model.CertificateFeeAmount?.ToString("0.##")}"
+                                : "غير مطلوبة")
+                        </dd>
+                    }
+                </dl>
 
                 <hr class="my-4" />
 

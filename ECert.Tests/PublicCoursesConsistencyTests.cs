@@ -196,7 +196,7 @@ public class PublicCoursesConsistencyTests
                 StudentId = student.StudentId,
                 CourseId = courseId,
                 BatchId = batchId,
-                Stage = ApplicationStages.Submitted,
+                Stage = ApplicationStages.UnderReview,
                 Source = ApplicationSources.Public,
                 SubmittedAt = DateTime.Now,
                 CreatedAt = DateTime.Now,

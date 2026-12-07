@@ -27,11 +27,12 @@ public class GuestSuccessViewModel
     public string? FullNameArabic { get; set; }
     public string? CourseName { get; set; }
     public string? BatchCode { get; set; }
+    public string Phone { get; set; } = string.Empty;
     public string ManageUrl { get; set; } = string.Empty;
     public bool Waitlisted { get; set; }
 }
 
-/// <summary>The guest must re-verify the phone before the edit/cancel page is shown.</summary>
+/// <summary>The guest must re-verify the phone before the details/cancel page is shown.</summary>
 public class GuestManageVerifyViewModel
 {
     public string Token { get; set; } = string.Empty;
@@ -43,7 +44,7 @@ public class GuestManageVerifyViewModel
     public string? Error { get; set; }
 }
 
-/// <summary>The edit form shown after phone re-verification.</summary>
+/// <summary>The read-only application summary shown after phone re-verification.</summary>
 public class GuestManageViewModel
 {
     public string Token { get; set; } = string.Empty;
@@ -51,7 +52,11 @@ public class GuestManageViewModel
     public string ApplicationNumber { get; set; } = string.Empty;
     public string? CourseName { get; set; }
     public string? BatchCode { get; set; }
+    public string FullNameArabic { get; set; } = string.Empty;
+    public string? FullNameEnglish { get; set; }
+    public string? Email { get; set; }
     public string Phone { get; set; } = string.Empty;
+    public string? Gender { get; set; }
     public string? UniversityName { get; set; }
     public string? CollegeName { get; set; }
     public string? SpecializationName { get; set; }
@@ -59,34 +64,8 @@ public class GuestManageViewModel
     public bool WantsCertificate { get; set; }
     public string? CertificateFeeName { get; set; }
     public decimal? CertificateFeeAmount { get; set; }
-    public GuestEditFormModel Form { get; set; } = new();
     public string? Error { get; set; }
     public string? Success { get; set; }
-}
-
-public class GuestEditFormModel
-{
-    [Required(ErrorMessage = "الاسم بالعربية مطلوب")]
-    [StringLength(100)]
-    [Display(Name = "الاسم بالعربية")]
-    public string? FullNameArabic { get; set; }
-
-    [Required(ErrorMessage = "الاسم بالإنجليزية مطلوب")]
-    [StringLength(100)]
-    [Display(Name = "الاسم بالإنجليزية")]
-    public string? FullNameEnglish { get; set; }
-
-    [EmailAddress(ErrorMessage = "صيغة البريد الإلكتروني غير صحيحة")]
-    [StringLength(150)]
-    [Display(Name = "البريد الإلكتروني (اختياري)")]
-    public string? Email { get; set; }
-
-    [Required(ErrorMessage = "الجنس مطلوب")]
-    [Display(Name = "الجنس")]
-    public string? Gender { get; set; }
-
-    [Display(Name = "أرغب في الحصول على شهادة")]
-    public bool WantsCertificate { get; set; }
 }
 
 /// <summary>Explains why the link no longer works, without revealing internal identity data.</summary>
@@ -96,7 +75,7 @@ public class GuestManageUnavailableViewModel
     public bool ReviewStarted { get; set; }
 }
 
-/// <summary>Result page after a guest edit or cancellation.</summary>
+/// <summary>Result page after a guest cancellation.</summary>
 public class GuestManageResultViewModel
 {
     public string Message { get; set; } = string.Empty;

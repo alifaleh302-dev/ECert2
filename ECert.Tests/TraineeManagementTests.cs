@@ -53,7 +53,7 @@ public class TraineeManagementTests
         Assert.StartsWith("/Applications/Details/", response.RequestMessage!.RequestUri!.AbsolutePath);
 
         var application = await LoadApplicationAsync(name);
-        Assert.Equal(ApplicationStages.Submitted, application.Stage);
+        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
         Assert.Equal(courseId, application.CourseId);
         Assert.Equal(batchId, application.BatchId);
         Assert.Equal(phone, application.SubmittedPhone);

@@ -35,6 +35,13 @@ public class EnrollmentLifecycleUiTests
             db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
                 .Select(a => a.Stage).SingleAsync()));
 
+        var detailsHtml = await client.GetStringAsync(detailsPath);
+        Assert.Contains("معاينة الرسالة", detailsHtml);
+        Assert.Contains("قبول وحجز مقعد", detailsHtml);
+        Assert.Contains("قائمة الانتظار", detailsHtml);
+        Assert.Contains("رفض", detailsHtml);
+        Assert.Contains("إلغاء", detailsHtml);
+
         token = await client.FetchTokenAsync(detailsPath);
         var cancelled = await client.PostFormWithTokenAsync(
             token,

@@ -51,8 +51,8 @@ public class Student
     /// </summary>
     public DateTime? EmailVerifiedAt { get; set; }
 
-    /// <summary>Set after a successful WhatsApp OTP, or manually by staff. Either this or
-    /// <see cref="EmailVerifiedAt"/> makes the account verified.</summary>
+    /// <summary>Set after a successful WhatsApp OTP, or manually by staff. Contact verification
+    /// alone is not enough: a verified account also needs <see cref="PasswordHash"/>.</summary>
     public DateTime? PhoneVerifiedAt { get; set; }
 
     [StringLength(80)]

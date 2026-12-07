@@ -97,7 +97,7 @@ public class ApplicationsQueryService
 
         foreach (var stage in new[]
                  {
-                     ApplicationStages.Submitted, ApplicationStages.UnderReview, ApplicationStages.Waitlisted,
+                     ApplicationStages.UnderReview, ApplicationStages.Waitlisted,
                      ApplicationStages.CorrectionRequested, ApplicationStages.Approved, ApplicationStages.Enrolled,
                      ApplicationStages.Rejected, ApplicationStages.Withdrawn, ApplicationStages.Expired,
                      ApplicationStages.Cancelled

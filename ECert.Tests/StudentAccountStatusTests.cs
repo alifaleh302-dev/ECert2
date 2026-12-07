@@ -22,6 +22,20 @@ public class StudentAccountStatusTests
     private TestAppFactory Factory => _fixture.Factory;
 
     [Fact]
+    public void Verified_account_requires_password_and_a_verified_channel()
+    {
+        var student = new Student { PhoneVerifiedAt = DateTime.Now };
+        Assert.True(student.HasVerifiedContact());
+        Assert.False(student.IsVerified());
+
+        student.PasswordHash = "hashed";
+        Assert.True(student.IsVerified());
+
+        student.PhoneVerifiedAt = null;
+        Assert.False(student.IsVerified());
+    }
+
+    [Fact]
     public async Task Admin_disables_account_and_revokes_every_access_path()
     {
         var phone = NewPhone();

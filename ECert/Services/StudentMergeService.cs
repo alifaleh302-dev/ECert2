@@ -55,7 +55,7 @@ public class StudentMergeService
         var enrollments = await _db.Registrations.CountAsync(r => r.StudentId == duplicateId, ct);
         var applications = await _db.Applications.CountAsync(a => a.StudentId == duplicateId, ct);
         var openApplications = await _db.Applications.CountAsync(a => a.StudentId == duplicateId &&
-            (a.Stage == ApplicationStages.Submitted || a.Stage == ApplicationStages.UnderReview ||
+            (a.Stage == ApplicationStages.UnderReview ||
              a.Stage == ApplicationStages.Waitlisted || a.Stage == ApplicationStages.Approved ||
              a.Stage == ApplicationStages.Enrolled || a.Stage == ApplicationStages.CorrectionRequested), ct);
 
@@ -163,8 +163,7 @@ public class StudentMergeService
     {
         var duplicateApplications = await _db.Applications
             .Where(a => a.StudentId == duplicateId &&
-                        (a.Stage == ApplicationStages.Submitted ||
-                         a.Stage == ApplicationStages.UnderReview ||
+                        (a.Stage == ApplicationStages.UnderReview ||
                          a.Stage == ApplicationStages.Waitlisted ||
                          a.Stage == ApplicationStages.Approved ||
                          a.Stage == ApplicationStages.Enrolled ||
@@ -174,8 +173,7 @@ public class StudentMergeService
 
         var keeperApplications = await _db.Applications
             .Where(a => a.StudentId == keeperId &&
-                        (a.Stage == ApplicationStages.Submitted ||
-                         a.Stage == ApplicationStages.UnderReview ||
+                        (a.Stage == ApplicationStages.UnderReview ||
                          a.Stage == ApplicationStages.Waitlisted ||
                          a.Stage == ApplicationStages.Approved ||
                          a.Stage == ApplicationStages.Enrolled ||

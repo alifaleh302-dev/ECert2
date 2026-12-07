@@ -37,13 +37,13 @@ public class ApplicationsServicesTests
         var query = scope.ServiceProvider.GetRequiredService<ApplicationsQueryService>();
 
         var result = await query.GetIndexAsync(
-            new ApplicationFilter(ApplicationStages.Submitted, batchId, courseId, marker, 1, 25),
+            new ApplicationFilter(ApplicationStages.UnderReview, batchId, courseId, marker, 1, 25),
             new[] { courseId });
 
         Assert.Equal(2, result.Page.TotalCount);
         Assert.Equal(2, result.Page.Items.Count);
         Assert.All(result.Page.Items, application => Assert.Equal(courseId, application.CourseId));
-        Assert.Equal(2, result.Counts[ApplicationStages.Submitted]);
+        Assert.Equal(2, result.Counts[ApplicationStages.UnderReview]);
         Assert.Contains(result.Page.Items, application => application.ApplicationId == first.ApplicationId);
         Assert.Contains(result.Page.Items, application => application.ApplicationId == second.ApplicationId);
 

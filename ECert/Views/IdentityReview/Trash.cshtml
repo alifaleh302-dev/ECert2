@@ -1,0 +1,100 @@
+@model ECert.Models.ViewModels.PagedResult<ECert.Models.Application>
+@using ECert.Models
+@{
+    ViewData["Title"] = "مهملات طلبات الهوية";
+    ViewData["PageIcon"] = "bi-trash3";
+    ViewData["PageDesc"] = "طلبات محذوفة لا تظهر لأي موظف — لمدير النظام فقط";
+    Layout = "_AdminLayout";
+    var search = ViewBag.Search as string ?? string.Empty;
+    var returnUrl = Url.Action("Trash", new { search }) ?? "/IdentityReview/Trash";
+}
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-right"></i> رجوع لقائمة المراجعة
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="status">@success</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<form method="get" class="a-card mb-3" role="search" aria-label="بحث في المهملات">
+    <div class="a-card__body">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-8">
+                <label for="search" class="form-label">بحث</label>
+                <input id="search" name="search" value="@search" class="form-control"
+                       placeholder="رقم الطلب، الاسم، الهاتف، البريد" />
+            </div>
+            <div class="col-12 col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-fill">بحث</button>
+                <a asp-action="Trash" class="btn btn-outline-secondary">مسح</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="a-card">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">الطلب</th>
+                    <th scope="col">الاسم</th>
+                    <th scope="col">الهاتف / البريد</th>
+                    <th scope="col">الدورة والدفعة</th>
+                    <th scope="col">تاريخ الحذف</th>
+                    <th scope="col">حذفه</th>
+                    <th scope="col">السبب</th>
+                    <th scope="col"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">المهملات فارغة.</td></tr>
+                }
+                @foreach (var application in Model.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold" dir="ltr">@application.ApplicationNumber</td>
+                        <td>
+                            <div>@(application.SubmittedFullNameArabic ?? "—")</div>
+                            <div class="text-muted small" dir="ltr">@application.SubmittedFullNameEnglish</div>
+                        </td>
+                        <td class="small">
+                            <div dir="ltr">@application.SubmittedPhone</div>
+                            <div class="text-muted" dir="ltr">@application.SubmittedEmail</div>
+                        </td>
+                        <td class="small">
+                            <div>@(application.Course?.CourseNameArabic ?? application.Course?.CourseName)</div>
+                            <div class="text-muted">@application.Batch?.BatchCode</div>
+                        </td>
+                        <td class="small">@application.DeletedAt?.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="small" dir="ltr">@application.DeletedBy</td>
+                        <td class="small text-break" style="max-width:220px;">@application.DeleteReason</td>
+                        <td class="text-end">
+                            <form asp-action="Restore" method="post" class="d-inline"
+                                  data-confirm="استعادة الطلب @application.ApplicationNumber من المهملات؟">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@application.ApplicationId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-sm btn-outline-success">استعادة</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم المهملات"))" />
