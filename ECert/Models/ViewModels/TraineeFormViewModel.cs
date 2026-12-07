@@ -72,9 +72,6 @@ public class TraineeFormViewModel
     [Display(Name = "اعتماد المتدرب مباشرة وإنشاء الفاتورة")]
     public bool AcceptImmediately { get; set; }
 
-    /// <summary>Staff confirms the phone/email they entered, so queued notifications can be released.</summary>
-    [Display(Name = "توثيق الحساب يدوياً بعد التحقق من البيانات")]
-    public bool MarkVerified { get; set; }
 
     // Display-only.
     public bool IsEdit => RegistrationId.HasValue;

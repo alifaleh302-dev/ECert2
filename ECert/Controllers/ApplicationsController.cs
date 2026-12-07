@@ -26,7 +26,6 @@ public class ApplicationsController : Controller
     private readonly ApplicationsImportService _import;
     private readonly ApplicationsExportService _export;
     private readonly ApplicationsBulkDecisionService _bulk;
-    private readonly NotificationService _notifications;
     private readonly ApplicationMessagingService _messaging;
     private readonly ApplicationMessagingPolicy _messagingPolicy;
     private readonly AuditLogService _audit;
@@ -38,7 +37,6 @@ public class ApplicationsController : Controller
         ApplicationsImportService import,
         ApplicationsExportService export,
         ApplicationsBulkDecisionService bulk,
-        NotificationService notifications,
         ApplicationMessagingService messaging,
         ApplicationMessagingPolicy messagingPolicy,
         AuditLogService audit)
@@ -49,7 +47,6 @@ public class ApplicationsController : Controller
         _import = import;
         _export = export;
         _bulk = bulk;
-        _notifications = notifications;
         _messaging = messaging;
         _messagingPolicy = messagingPolicy;
         _audit = audit;
@@ -512,8 +509,6 @@ public class ApplicationsController : Controller
             return View(model);
         }
 
-        if (model.MarkVerified)
-            await MarkVerifiedAsync(application.StudentId, profile.Email);
 
         if (model.AcceptImmediately)
         {
@@ -632,8 +627,6 @@ public class ApplicationsController : Controller
         student.UpdatedAt = DateTime.Now;
         await _db.SaveChangesAsync();
 
-        if (model.MarkVerified)
-            await MarkVerifiedAsync(student.StudentId, profile.Email);
 
         if (activeEnrollment != null)
         {
@@ -771,21 +764,6 @@ public class ApplicationsController : Controller
             .ToListAsync();
     }
 
-    private async Task MarkVerifiedAsync(int? studentId, string? email)
-    {
-        if (studentId is null) return;
-        var student = await _db.Students.FirstOrDefaultAsync(s => s.StudentId == studentId);
-        if (student == null) return;
-
-        var now = DateTime.Now;
-        if (!string.IsNullOrWhiteSpace(student.Phone))
-            student.PhoneVerifiedAt ??= now;
-        if (!string.IsNullOrWhiteSpace(email))
-            student.EmailVerifiedAt ??= now;
-        student.UpdatedAt = now;
-        await _db.SaveChangesAsync();
-        await _notifications.ReleaseAwaitingVerificationAsync(studentId.Value);
-    }
 
     private async Task<bool> StudentTouchesCoursesAsync(int studentId, IReadOnlyCollection<int> allowed) =>
         await _db.Students.AnyAsync(s => s.StudentId == studentId &&
