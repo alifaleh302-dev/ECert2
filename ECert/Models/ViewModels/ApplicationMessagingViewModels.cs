@@ -21,5 +21,9 @@ public sealed record ApplicationMessageChannelOption(
     bool Available,
     string? Reason);
 
-/// <summary>Prefix keeps the ids unique when the composer is rendered inside several decision forms.</summary>
-public sealed record ApplicationMessageComposerModel(string Prefix, bool WithToggle, bool Compact = false);
+/// <summary>Compact composer used inside a decision modal: one default template and an optional picker.</summary>
+public sealed record ApplicationDecisionMessageComposerModel(
+    string Prefix,
+    string DefaultTemplateKey,
+    string Label,
+    IReadOnlyList<string> AllowedTemplateKeys);

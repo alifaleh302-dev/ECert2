@@ -171,6 +171,8 @@ public static class ApplicationMessageTemplates
 {
     public const string Approval = "approval";
     public const string Rejection = "rejection";
+    public const string Waitlist = "waitlist";
+    public const string Cancel = "cancel";
     public const string Correction = "correction";
     public const string PaymentReminder = "payment-reminder";
     public const string Custom = "custom";
@@ -181,6 +183,10 @@ public static class ApplicationMessageTemplates
             "تم قبول طلبك رقم {{number}} مبدئياً. يرجى متابعة تعليمات الدفع لإتمام التسجيل."),
         new ApplicationMessageTemplate(Rejection, "رفض الطلب",
             "نأسف لإبلاغك بأن طلبك رقم {{number}} لم يُقبل.{{reason}}"),
+        new ApplicationMessageTemplate(Waitlist, "قائمة الانتظار",
+            "تم وضع طلبك رقم {{number}} في قائمة الانتظار. سنبلغك عند توفر مقعد."),
+        new ApplicationMessageTemplate(Cancel, "إلغاء الطلب",
+            "تم إلغاء طلبك رقم {{number}}.{{reason}}"),
         new ApplicationMessageTemplate(Correction, "طلب تصحيح بيانات",
             "نرجو منك تصحيح بيانات طلبك رقم {{number}} والتواصل مع إدارة المركز."),
         new ApplicationMessageTemplate(PaymentReminder, "تذكير بالدفع",

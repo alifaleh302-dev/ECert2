@@ -100,7 +100,7 @@ public class ApplicationMessagingTests
         const string body = "الرسالة النصية الدقيقة التي يجب أن يراها الموظف";
 
         var response = await manager.PostFormAsync(
-            $"/Applications/Details/{application.ApplicationId}",
+            "/portal/login",
             "/Applications/SendMessage",
             new Dictionary<string, string>
             {
@@ -312,7 +312,7 @@ public class ApplicationMessagingTests
         Assert.True(await client.IsDeniedAsync($"/Applications/Details/{other.ApplicationId}"));
 
         var outOfScope = await client.PostFormAsync(
-            $"/Applications/Details/{allowed.ApplicationId}",
+            "/portal/login",
             "/Applications/SendMessage",
             new Dictionary<string, string>
             {

@@ -1,324 +1,426 @@
 @model ECert.Services.IdentityReviewQueue
 @using ECert.Models
 @using ECert.Models.ViewModels
+@using ECert.ViewModels
 @{
     ViewData["Title"] = "مراجعة هوية الطلبات";
     ViewData["PageIcon"] = "bi-person-badge";
     ViewData["PageDesc"] = "طلبات وصلت دون هوية طالب مؤكدة";
     Layout = "_AdminLayout";
+
     var canManage = ViewBag.CanManage as bool? ?? false;
     var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
-    var canBulk = canManage || canManageStudents;
-    var isSuperAdmin = ViewBag.IsSuperAdmin as bool? ?? false;
     var activeSearch = ViewBag.Search as string ?? string.Empty;
     var selectedCourseId = ViewBag.CourseId as int?;
     var selectedBatchId = ViewBag.BatchId as int?;
     var staleOnly = ViewBag.StaleOnly as bool? ?? false;
-    var activeAccount = ViewBag.AccountStatus as string ?? string.Empty;
-    var activePhone = ViewBag.PhoneVerified as bool?;
+    var activeAccountStatus = ViewBag.AccountStatus as string ?? string.Empty;
+    var selectedPhoneVerified = ViewBag.PhoneVerified as bool?;
+    var selectedSubmittedFrom = ViewBag.SubmittedFrom as DateTime?;
+    var selectedSubmittedTo = ViewBag.SubmittedTo as DateTime?;
+    var activeSort = ViewBag.Sort as string ?? "oldest";
+
     var matchedIds = Model.MatchedApplicationIds ?? new HashSet<int>();
     var verifiedIds = Model.VerifiedPhoneApplicationIds ?? new HashSet<int>();
     var verifiedAccountIds = Model.VerifiedAccountApplicationIds ?? new HashSet<int>();
-    var listUrl = Url.Action("Index", new
+
+    var unresolvedCount = Model.Counts.GetValueOrDefault("unresolved");
+    var newCount = Model.Counts.GetValueOrDefault("new");
+    var matchedCount = Model.Counts.GetValueOrDefault("matched");
+    var staleCount = Model.Counts.GetValueOrDefault("stale");
+    var verifiedCount = Model.Counts.GetValueOrDefault("verified");
+    var unverifiedCount = Model.Counts.GetValueOrDefault("unverified");
+    var phoneVerifiedCount = Model.Counts.GetValueOrDefault("phoneVerified");
+    var phoneUnverifiedCount = Math.Max(0, unresolvedCount - phoneVerifiedCount);
+
+    var activeQuick = staleOnly ? "stale"
+        : selectedPhoneVerified == true ? "phone-verified"
+        : selectedPhoneVerified == false ? "phone-unverified"
+        : activeAccountStatus switch
+        {
+            "new" => "new",
+            "matched" => "matched",
+            "verified" => "verified",
+            "unverified" => "unverified",
+            _ => "all"
+        };
+
+    var quickFilters = new (string Key, string Label, string Icon, int Count, string? AccountStatus, bool? PhoneVerified, bool Stale)[]
     {
-        search = activeSearch,
-        courseId = selectedCourseId,
-        batchId = selectedBatchId,
-        staleOnly,
-        accountStatus = activeAccount,
-        phoneVerified = activePhone
-    }) ?? "/IdentityReview";
+        ("all", "الكل", "bi-grid", unresolvedCount, null, null, false),
+        ("new", "جديدة", "bi-person-plus", newCount, "new", null, false),
+        ("matched", "مطابقة", "bi-person-check", matchedCount, "matched", null, false),
+        ("verified", "حساب موثّق", "bi-shield-check", verifiedCount, "verified", null, false),
+        ("unverified", "حساب غير موثّق", "bi-shield-exclamation", unverifiedCount, "unverified", null, false),
+        ("phone-verified", "هاتف موثّق", "bi-telephone-check", phoneVerifiedCount, null, true, false),
+        ("phone-unverified", "هاتف غير موثّق", "bi-telephone-x", phoneUnverifiedCount, null, false, false),
+        ("stale", "معلّقة +3 أيام", "bi-hourglass-split", staleCount, null, null, true)
+    };
+
+    var advancedOpen = staleOnly || selectedSubmittedFrom.HasValue || selectedSubmittedTo.HasValue;
+    var selectedCourse = selectedCourseId.HasValue
+        ? Model.Courses.FirstOrDefault(c => c.CourseId == selectedCourseId.Value)
+        : null;
+    var selectedCourseName = selectedCourse?.CourseNameArabic ?? selectedCourse?.CourseName;
+    var selectedBatch = selectedBatchId.HasValue
+        ? Model.Batches.FirstOrDefault(b => b.BatchId == selectedBatchId.Value)
+        : null;
+    var selectedBatchName = selectedBatch?.BatchCode;
+
+    string AccountStatusLabel(string status) => status switch
+    {
+        "new" => "جديد بلا تطابق",
+        "matched" => "مطابق لحساب",
+        "verified" => "حساب موثّق",
+        "unverified" => "حساب غير موثّق",
+        _ => status
+    };
+
+    var returnUrl = FilterUrl(activeSearch, selectedCourseId, selectedBatchId, staleOnly,
+        activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, activeSort)
+        ?? "/IdentityReview";
+
+    var chips = new List<(string Label, string Href)>();
+    if (!string.IsNullOrWhiteSpace(activeSearch))
+        chips.Add(($"بحث: {activeSearch}", FilterUrl(null, selectedCourseId, selectedBatchId, staleOnly,
+            activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, activeSort) ?? "#"));
+    if (selectedCourseId.HasValue)
+        chips.Add(($"الدورة: {selectedCourseName ?? selectedCourseId.Value.ToString()}", FilterUrl(activeSearch, null, selectedBatchId, staleOnly,
+            activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, activeSort) ?? "#"));
+    if (selectedBatchId.HasValue)
+        chips.Add(($"الدفعة: {selectedBatchName ?? selectedBatchId.Value.ToString()}", FilterUrl(activeSearch, selectedCourseId, null, staleOnly,
+            activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, activeSort) ?? "#"));
+    if (!string.IsNullOrEmpty(activeAccountStatus))
+        chips.Add(($"التصنيف: {AccountStatusLabel(activeAccountStatus)}", FilterUrl(activeSearch, selectedCourseId, selectedBatchId, staleOnly,
+            null, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, activeSort) ?? "#"));
+    if (selectedPhoneVerified.HasValue)
+        chips.Add(($"الهاتف: {(selectedPhoneVerified.Value ? "موثّق" : "غير موثّق")}", FilterUrl(activeSearch, selectedCourseId, selectedBatchId, staleOnly,
+            activeAccountStatus, null, selectedSubmittedFrom, selectedSubmittedTo, activeSort) ?? "#"));
+    if (staleOnly)
+        chips.Add(("معلّقة أكثر من 3 أيام", FilterUrl(activeSearch, selectedCourseId, selectedBatchId, false,
+            activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, activeSort) ?? "#"));
+    if (selectedSubmittedFrom.HasValue)
+        chips.Add(($"من: {selectedSubmittedFrom.Value:yyyy-MM-dd}", FilterUrl(activeSearch, selectedCourseId, selectedBatchId, staleOnly,
+            activeAccountStatus, selectedPhoneVerified, null, selectedSubmittedTo, activeSort) ?? "#"));
+    if (selectedSubmittedTo.HasValue)
+        chips.Add(($"إلى: {selectedSubmittedTo.Value:yyyy-MM-dd}", FilterUrl(activeSearch, selectedCourseId, selectedBatchId, staleOnly,
+            activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, null, activeSort) ?? "#"));
+    if (string.Equals(activeSort, "newest", StringComparison.OrdinalIgnoreCase))
+        chips.Add(("الترتيب: الأحدث أولاً", FilterUrl(activeSearch, selectedCourseId, selectedBatchId, staleOnly,
+            activeAccountStatus, selectedPhoneVerified, selectedSubmittedFrom, selectedSubmittedTo, null) ?? "#"));
+}
+@functions {
+    private string? FilterUrl(string? search, int? courseId, int? batchId, bool staleOnly,
+        string? accountStatus, bool? phoneVerified, DateTime? submittedFrom, DateTime? submittedTo, string? sort)
+    {
+        return Url.Action("Index", new
+        {
+            search,
+            courseId,
+            batchId,
+            staleOnly = staleOnly ? "true" : null,
+            accountStatus,
+            phoneVerified = phoneVerified?.ToString().ToLowerInvariant(),
+            submittedFrom = submittedFrom?.ToString("yyyy-MM-dd"),
+            submittedTo = submittedTo?.ToString("yyyy-MM-dd"),
+            sort = string.Equals(sort, "oldest", StringComparison.OrdinalIgnoreCase) ? null : sort
+        });
+    }
 }
 <div class="page-header">
     <partial name="_PageHeader" />
-    <div class="page-actions">
-        <a asp-action="Quick" class="btn btn-success">
-            <i class="bi bi-lightning-charge"></i> مراجعة سريعة
-        </a>
-        <a asp-action="Duplicates" class="btn btn-outline-primary">
-            <i class="bi bi-people"></i> لوحة التكرارات
-        </a>
-        @if (isSuperAdmin)
-        {
-            <a asp-action="Trash" class="btn btn-outline-danger">
-                <i class="bi bi-trash3"></i> المهملات
-            </a>
-        }
-    </div>
 </div>
 
-<div class="row g-3 mb-3">
-    <div class="col-6 col-md-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <div class="text-muted small">هويات غير محلولة</div>
-            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("unresolved")</div>
-        </div></div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <div class="text-muted small">حسابات جديدة — لا يوجد تطابق</div>
-            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("new")</div>
-        </div></div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <div class="text-muted small">حسابات موثّقة — كلمة مرور + قناة</div>
-            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("verified")</div>
-        </div></div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <div class="text-muted small">معلّقة أكثر من 3 أيام</div>
-            <div class="h4 mb-0">@Model.Counts.GetValueOrDefault("stale")</div>
-        </div></div>
-    </div>
-</div>
+<section class="a-kpis mb-4" aria-label="ملخص مراجعة الهوية">
+    <partial name="_KpiCard" model="@(new KpiCard { Label = "هويات غير محلولة", Value = unresolvedCount.ToString(), Icon = "bi-person-badge", Tone = "brand", Href = Url.Action("Index"), Hint = "كل الطلبات" })" />
+    <partial name="_KpiCard" model="@(new KpiCard { Label = "جديدة بلا تطابق", Value = newCount.ToString(), Icon = "bi-person-plus", Tone = "success", Href = Url.Action("Index", new { accountStatus = "new" }), Hint = "تحتاج إنشاء طالب" })" />
+    <partial name="_KpiCard" model="@(new KpiCard { Label = "مطابقة لحساب", Value = matchedCount.ToString(), Icon = "bi-person-check", Tone = "info", Href = Url.Action("Index", new { accountStatus = "matched" }), Hint = "راجع الربط" })" />
+    <partial name="_KpiCard" model="@(new KpiCard { Label = "معلّقة أكثر من 3 أيام", Value = staleCount.ToString(), Icon = "bi-hourglass-split", Tone = "warning", Href = Url.Action("Index", new { staleOnly = "true" }), Hint = "تحتاج متابعة" })" />
+</section>
 
-<form method="get" class="a-card mb-3" role="search" aria-label="تصفية طلبات الهوية">
-    <div class="a-card__header">
-        <h2 class="a-card__title"><i class="bi bi-funnel"></i> تصفية متقدمة</h2>
+<nav class="a-segmented mb-3" aria-label="تصفية سريعة لطلبات الهوية">
+    @foreach (var qf in quickFilters)
+    {
+        <a asp-action="Index"
+           asp-route-accountStatus="@qf.AccountStatus"
+           asp-route-phoneVerified="@(qf.PhoneVerified.HasValue ? qf.PhoneVerified.Value.ToString().ToLowerInvariant() : null)"
+           asp-route-staleOnly="@(qf.Stale ? "true" : null)"
+           class="a-segmented__item @(activeQuick == qf.Key ? "is-active" : "")"
+           aria-current="@(activeQuick == qf.Key ? "page" : "false")">
+            <i class="bi @qf.Icon" aria-hidden="true"></i> @qf.Label
+            <span class="a-segmented__count">@qf.Count</span>
+        </a>
+    }
+</nav>
+
+<form method="get" class="a-toolbar" role="search" aria-label="تصفية طلبات الهوية" id="identityFilterForm">
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label visually-hidden" for="identitySearch">بحث</label>
+        <div class="a-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input id="identitySearch" type="search" name="search" value="@activeSearch"
+                   class="form-control" placeholder="رقم الطلب، الاسم، الهاتف، البريد..." autocomplete="off" />
+        </div>
     </div>
-    <div class="a-card__body">
-        <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-4">
-                <label for="search" class="form-label">بحث</label>
-                <input id="search" name="search" value="@activeSearch" class="form-control"
-                       placeholder="رقم الطلب، الاسم، الهاتف، البريد" />
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="courseFilter">الدورة</label>
+        <select id="courseFilter" name="courseId" class="form-select" data-auto-submit>
+            <option value="">كل الدورات</option>
+            @foreach (var course in Model.Courses)
+            {
+                if (selectedCourseId == course.CourseId)
+                {
+                    <option value="@course.CourseId" selected>@(course.CourseNameArabic ?? course.CourseName)</option>
+                }
+                else
+                {
+                    <option value="@course.CourseId">@(course.CourseNameArabic ?? course.CourseName)</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="batchFilter">الدفعة</label>
+        <select id="batchFilter" name="batchId" class="form-select" data-auto-submit>
+            <option value="">كل الدفعات</option>
+            @foreach (var batch in Model.Batches)
+            {
+                if (selectedBatchId == batch.BatchId)
+                {
+                    <option value="@batch.BatchId" selected>@batch.BatchCode</option>
+                }
+                else
+                {
+                    <option value="@batch.BatchId">@batch.BatchCode</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="accountStatusFilter">تصنيف الحساب</label>
+        <select id="accountStatusFilter" name="accountStatus" class="form-select" data-auto-submit>
+            <option value="">كل التصنيفات</option>
+            <option value="new" selected="@(activeAccountStatus == "new")">جديد بلا تطابق</option>
+            <option value="matched" selected="@(activeAccountStatus == "matched")">مطابق لحساب</option>
+            <option value="verified" selected="@(activeAccountStatus == "verified")">حساب موثّق</option>
+            <option value="unverified" selected="@(activeAccountStatus == "unverified")">حساب غير موثّق</option>
+        </select>
+    </div>
+    <div class="a-toolbar__field">
+        <label class="a-field__label" for="phoneVerifiedFilter">الهاتف</label>
+        <select id="phoneVerifiedFilter" name="phoneVerified" class="form-select" data-auto-submit>
+            <option value="">كل الحالات</option>
+            <option value="true" selected="@(selectedPhoneVerified == true)">موثّق</option>
+            <option value="false" selected="@(selectedPhoneVerified == false)">غير موثّق</option>
+        </select>
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary" id="identityFilterSubmit">
+            <i class="bi bi-funnel" aria-hidden="true"></i> تطبيق
+        </button>
+        <a asp-action="Index" class="btn btn-outline-secondary" aria-label="مسح كل الفلاتر">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> مسح
+        </a>
+    </div>
+    <div class="a-toolbar__meta d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span><strong>@Model.Page.TotalCount</strong> طلب مطابق</span>
+        <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button"
+                data-bs-toggle="collapse" data-bs-target="#advancedIdentityFilters"
+                aria-expanded="@(advancedOpen ? "true" : "false")" aria-controls="advancedIdentityFilters">
+            <i class="bi bi-sliders" aria-hidden="true"></i> فلاتر متقدمة
+        </button>
+    </div>
+    <div class="collapse a-toolbar__advanced @(advancedOpen ? "show" : "")" id="advancedIdentityFilters">
+        <div class="row g-2">
+            <div class="col-12 col-md-3">
+                <label class="a-field__label" for="submittedFrom">من تاريخ</label>
+                <input id="submittedFrom" type="date" name="submittedFrom"
+                       value="@selectedSubmittedFrom?.ToString("yyyy-MM-dd")" class="form-control" data-auto-submit />
             </div>
-            <div class="col-6 col-md-4">
-                <label for="courseId" class="form-label">الدورة</label>
-                <select id="courseId" name="courseId" class="form-select">
-                    <option value="">كل الدورات</option>
-                    @foreach (var course in Model.Courses)
-                    {
-                        <option value="@course.CourseId" selected="@(selectedCourseId == course.CourseId)">
-                            @(course.CourseNameArabic ?? course.CourseName)
-                        </option>
-                    }
+            <div class="col-12 col-md-3">
+                <label class="a-field__label" for="submittedTo">إلى تاريخ</label>
+                <input id="submittedTo" type="date" name="submittedTo"
+                       value="@selectedSubmittedTo?.ToString("yyyy-MM-dd")" class="form-control" data-auto-submit />
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="a-field__label" for="sortFilter">الترتيب</label>
+                <select id="sortFilter" name="sort" class="form-select" data-auto-submit>
+                    <option value="oldest" selected="@(activeSort == "oldest")">الأقدم أولاً</option>
+                    <option value="newest" selected="@(activeSort == "newest")">الأحدث أولاً</option>
                 </select>
             </div>
-            <div class="col-6 col-md-4">
-                <label for="batchId" class="form-label">الدفعة</label>
-                <select id="batchId" name="batchId" class="form-select">
-                    <option value="">كل الدفعات</option>
-                    @foreach (var batch in Model.Batches)
-                    {
-                        <option value="@batch.BatchId" selected="@(selectedBatchId == batch.BatchId)">
-                            @batch.BatchCode
-                        </option>
-                    }
-                </select>
-            </div>
-            <div class="col-12 col-md-4">
-                <label for="accountStatus" class="form-label">نوع الحساب</label>
-                <select id="accountStatus" name="accountStatus" class="form-select">
-                    <option value="">كل الحسابات</option>
-                    <option value="new" selected="@(activeAccount == "new")">
-                        جديد — لا يوجد طالب بنفس الهاتف أو البريد
-                    </option>
-                    <option value="unverified" selected="@(activeAccount == "unverified")">
-                        حساب موجود غير موثّق — بلا كلمة مرور أو قناة موثّقة
-                    </option>
-                    <option value="verified" selected="@(activeAccount == "verified")">
-                        حساب موثّق — كلمة مرور + بريد/واتساب
-                    </option>
-                    <option value="matched" selected="@(activeAccount == "matched")">
-                        أي حساب موجود
-                    </option>
-                </select>
-            </div>
-            <div class="col-12 col-md-4">
-                <label for="phoneVerified" class="form-label">حالة الهاتف</label>
-                <select id="phoneVerified" name="phoneVerified" class="form-select">
-                    <option value="">كل الحالات</option>
-                    <option value="true" selected="@(activePhone == true)">موثّق</option>
-                    <option value="false" selected="@(activePhone == false)">غير موثّق</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3 d-flex align-items-end">
                 <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" id="staleOnly" name="staleOnly" value="true"
-                           checked="@staleOnly" />
-                    <label class="form-check-label" for="staleOnly">المعلّقة أكثر من 3 أيام فقط</label>
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary flex-fill">تصفية</button>
-                    <a asp-action="Index" class="btn btn-outline-secondary">مسح</a>
+                    <input class="form-check-input" type="checkbox" id="staleOnly" name="staleOnly"
+                           value="true" checked="@staleOnly" data-auto-submit />
+                    <label class="form-check-label" for="staleOnly">معلّقة أكثر من 3 أيام</label>
                 </div>
             </div>
         </div>
     </div>
 </form>
 
-@if (canBulk)
+@if (chips.Count > 0)
 {
-    <form asp-action="ExportSelected" method="post" id="identityBulkForm" class="a-card mb-3">
-        @Html.AntiForgeryToken()
-        <input type="hidden" name="returnUrl" value="@listUrl" />
-        <div class="a-card__body">
-            <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
-                <div>
-                    <strong><span id="selectedIdentityCount">0</span> طلب/طلبات محددة</strong>
-                    <div class="text-muted small">التحديد مرتبط بالصفحة والفلتر الحالي؛ ويعيد الخادم فحص كل طلب قبل التنفيذ.</div>
-                </div>
-                <div class="d-flex flex-wrap align-items-end gap-2">
-                    @if (canManageStudents && activeAccount == "new")
-                    {
-                        <input name="note" class="form-control form-control-sm" style="width:220px"
-                               maxlength="500" placeholder="ملاحظة إنشاء الطلاب (اختياري)" />
-                        <div class="form-check small mb-2">
-                            <input class="form-check-input" type="checkbox" id="bulkPhoneVerified"
-                                   name="phoneVerified" value="true" />
-                            <label class="form-check-label" for="bulkPhoneVerified">
-                                أؤكد التحقق من أرقام الهواتف المحددة
-                            </label>
-                        </div>
-                        <button type="submit"
-                                formaction="@Url.Action("BulkCreateStudents", "IdentityReview")"
-                                class="btn btn-sm btn-success" data-identity-bulk-action>
-                            <i class="bi bi-person-plus"></i> إنشاء طلاب للمحدد
-                        </button>
-                    }
-                    @if (canManage)
-                    {
-                        <input name="reason" class="form-control form-control-sm" style="width:220px"
-                               maxlength="500" placeholder="سبب الحذف الجماعي (اختياري)" />
-                        <button type="submit"
-                                formaction="@Url.Action("BulkDelete", "IdentityReview")"
-                                data-confirm="تأكيد نقل الطلبات المحددة إلى المهملات؟"
-                                data-confirm-tone="danger"
-                                class="btn btn-sm btn-outline-danger" data-identity-bulk-action>
-                            <i class="bi bi-trash3"></i> حذف المحدد
-                        </button>
-                    }
-                    <button type="submit" formaction="@Url.Action("ExportSelected", "IdentityReview")"
-                            class="btn btn-sm btn-outline-secondary" data-identity-bulk-action>
-                        <i class="bi bi-filetype-csv"></i> تصدير CSV
-                    </button>
-                    <button type="button" id="clearIdentitySelection" class="btn btn-sm btn-light">إلغاء التحديد</button>
-                </div>
-            </div>
-        </div>
-    </form>
+    <div class="a-filter-chips mb-3" aria-label="الفلاتر النشطة">
+        @foreach (var chip in chips)
+        {
+            <a class="a-filter-chip" href="@chip.Href">
+                <span class="text-truncate">@chip.Label</span>
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </a>
+        }
+        <a asp-action="Index" class="a-filter-chip a-filter-chip--clear">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> مسح الكل
+        </a>
+    </div>
 }
 
+@if (canManage)
+{
+    <form asp-action="BulkDelete" method="post" id="bulkDeleteForm" class="d-none">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+        <input type="hidden" name="reason" />
+        <div data-bulk-ids></div>
+    </form>
+}
+@if (canManageStudents)
+{
+    <form asp-action="BulkCreateStudents" method="post" id="bulkCreateForm" class="d-none">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+        <input type="hidden" name="phoneVerified" value="true" />
+        <input type="hidden" name="note" id="bulkCreateNote" />
+        <div data-bulk-ids></div>
+    </form>
+}
+<form asp-action="ExportSelected" method="post" id="bulkExportForm" class="d-none">
+    @Html.AntiForgeryToken()
+    <div data-bulk-ids></div>
+</form>
+
+<div id="bulkBar" class="a-card a-bulkbar mb-3 d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
+    <div class="a-card__body d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <strong><span id="bulkSelectedCount">0</span> طلب/طلبات محددة</strong>
+            <div class="text-muted small">تُطبّق الإجراءات على الطلبات المؤهلة فقط، وتُسجّل كل عملية في سجل التدقيق.</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="bulkExportBtn">
+                <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> تصدير المحدد
+            </button>
+            @if (canManageStudents)
+            {
+                <button type="button" class="btn btn-sm btn-primary" id="bulkCreateBtn">
+                    <i class="bi bi-person-plus" aria-hidden="true"></i> إنشاء طلاب للمحدد
+                </button>
+            }
+            @if (canManage)
+            {
+                <button type="button" class="btn btn-sm btn-outline-danger" id="bulkDeleteBtn">
+                    <i class="bi bi-trash" aria-hidden="true"></i> حذف المحدد
+                </button>
+            }
+            <button type="button" class="btn btn-sm btn-light" id="bulkClearBtn">
+                <i class="bi bi-x-circle" aria-hidden="true"></i> إلغاء التحديد
+            </button>
+        </div>
+    </div>
+</div>
+
 <div class="a-card">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0">
-            <thead>
-                <tr>
-                    @if (canBulk)
-                    {
+    <div class="a-card__body a-card__body--flush">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <caption class="visually-hidden">قائمة طلبات الهوية مع أدوات التحديد والإجراءات الجماعية</caption>
+                <thead>
+                    <tr>
                         <th scope="col" style="width:2.5rem">
                             <input type="checkbox" id="toggleAllIdentity" class="form-check-input"
-                                   aria-label="تحديد كل طلبات الهوية" />
+                                   aria-label="تحديد كل الطلبات في هذه الصفحة" />
                         </th>
+                        <th scope="col">الطلب</th>
+                        <th scope="col">الاسم المُدخل</th>
+                        <th scope="col" class="d-none d-lg-table-cell">الهاتف / البريد</th>
+                        <th scope="col" class="d-none d-md-table-cell">الدورة والدفعة</th>
+                        <th scope="col">الحالة</th>
+                        <th scope="col" class="d-none d-md-table-cell">تصنيف الحساب</th>
+                        <th scope="col" class="d-none d-lg-table-cell">تاريخ التقديم</th>
+                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Page.Items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="9" class="p-0">
+                                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState {
+                                    Icon = "bi-person-badge",
+                                    Title = "لا توجد طلبات هوية",
+                                    Text = "لم يصل أي طلب مطابق للفلاتر الحالية."
+                                })" />
+                            </td>
+                        </tr>
                     }
-                    <th scope="col">الطلب</th>
-                    <th scope="col">الاسم المُدخل</th>
-                    <th scope="col">الهاتف / البريد</th>
-                    <th scope="col">الدورة والدفعة</th>
-                    <th scope="col">الحالة</th>
-                    <th scope="col">تصنيف الحساب</th>
-                    <th scope="col">تاريخ التقديم</th>
-                    <th scope="col"></th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (Model.Page.Items.Count == 0)
-                {
-                    <tr><td colspan="@(canBulk ? 9 : 8)" class="text-center text-muted py-4">لا توجد طلبات هوية مطابقة.</td></tr>
-                }
-                @foreach (var application in Model.Page.Items)
-                {
-                    var isNewAccount = !matchedIds.Contains(application.ApplicationId);
-                    var phoneVerified = verifiedIds.Contains(application.ApplicationId);
-                    <tr>
-                        @if (canBulk)
-                        {
+                    @foreach (var application in Model.Page.Items)
+                    {
+                        var isNewAccount = !matchedIds.Contains(application.ApplicationId);
+                        var phoneVerified = verifiedIds.Contains(application.ApplicationId);
+                        var createEligible = isNewAccount && phoneVerified;
+                        <tr>
                             <td>
-                                <input form="identityBulkForm" type="checkbox" name="ids"
-                                       value="@application.ApplicationId" class="form-check-input identity-checkbox"
+                                <input type="checkbox" class="form-check-input identity-checkbox"
+                                       value="@application.ApplicationId"
+                                       data-create-eligible="@(createEligible ? "true" : "false")"
                                        aria-label="تحديد الطلب @application.ApplicationNumber" />
                             </td>
-                        }
-                        <td class="fw-semibold" dir="ltr">@application.ApplicationNumber</td>
-                        <td>
-                            <div>@(application.SubmittedFullNameArabic ?? "—")</div>
-                            <div class="text-muted small" dir="ltr">@application.SubmittedFullNameEnglish</div>
-                        </td>
-                        <td class="small">
-                            <div dir="ltr">@application.SubmittedPhone</div>
-                            <div class="text-muted" dir="ltr">@application.SubmittedEmail</div>
-                        </td>
-                        <td class="small">
-                            <div>@(application.Course?.CourseNameArabic ?? application.Course?.CourseName)</div>
-                            <div class="text-muted">@application.Batch?.BatchCode</div>
-                        </td>
-                        <td>
-                            <span class="a-badge a-badge--info">@ApplicationStages.Label(application.Stage)</span>
-                            <div class="small text-muted mt-1">@ApplicationIdentityStatuses.Label(application.IdentityStatus)</div>
-                        </td>
-                        <td class="small">
-                            @if (isNewAccount)
-                            {
-                                <span class="a-badge a-badge--success">جديد</span>
-                            }
-                            else if (verifiedAccountIds.Contains(application.ApplicationId))
-                            {
-                                <span class="a-badge a-badge--success">حساب موثّق</span>
-                            }
-                            else
-                            {
-                                <span class="a-badge a-badge--warning">حساب موجود غير موثّق</span>
-                            }
-                            <div class="@(phoneVerified ? "text-success" : "text-danger") mt-1">
-                                <i class="bi @(phoneVerified ? "bi-check-circle" : "bi-exclamation-circle")"></i>
-                                @(phoneVerified ? "الهاتف موثّق" : "الهاتف غير موثّق")
-                            </div>
-                        </td>
-                        <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
-                        <td class="text-end">
-                            <div class="d-flex flex-wrap gap-1 justify-content-end">
+                            <td class="fw-semibold" dir="ltr">@application.ApplicationNumber</td>
+                            <td>
+                                <div>@(application.SubmittedFullNameArabic ?? "—")</div>
+                                <div class="text-muted small" dir="ltr">@application.SubmittedFullNameEnglish</div>
+                            </td>
+                            <td class="small d-none d-lg-table-cell">
+                                <div dir="ltr">@application.SubmittedPhone</div>
+                                <div class="text-muted" dir="ltr">@application.SubmittedEmail</div>
+                            </td>
+                            <td class="small d-none d-md-table-cell">
+                                <div>@(application.Course?.CourseNameArabic ?? application.Course?.CourseName)</div>
+                                <div class="text-muted">@application.Batch?.BatchCode</div>
+                            </td>
+                            <td>
+                                <span class="a-badge a-badge--info">@ApplicationStages.Label(application.Stage)</span>
+                                <div class="small text-muted mt-1">@ApplicationIdentityStatuses.Label(application.IdentityStatus)</div>
+                            </td>
+                            <td class="small d-none d-md-table-cell">
+                                @if (isNewAccount)
+                                {
+                                    <span class="a-badge a-badge--success">جديد</span>
+                                }
+                                else if (verifiedAccountIds.Contains(application.ApplicationId))
+                                {
+                                    <span class="a-badge a-badge--success">حساب موثّق</span>
+                                }
+                                else
+                                {
+                                    <span class="a-badge a-badge--warning">حساب موجود غير موثّق</span>
+                                }
+                                <div class="@(phoneVerified ? "text-success" : "text-danger") mt-1">
+                                    <i class="bi @(phoneVerified ? "bi-check-circle" : "bi-exclamation-circle")" aria-hidden="true"></i>
+                                    @(phoneVerified ? "الهاتف موثّق" : "الهاتف غير موثّق")
+                                </div>
+                            </td>
+                            <td class="small d-none d-lg-table-cell">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="text-end">
                                 <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-primary">
                                     مراجعة
                                 </a>
-                                @if (canManageStudents && isNewAccount)
-                                {
-                                    @if (phoneVerified)
-                                    {
-                                        <form asp-action="CreateStudent" method="post" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="id" value="@application.ApplicationId" />
-                                            <input type="hidden" name="returnUrl" value="@listUrl" />
-                                            <input type="hidden" name="note" value="إنشاء مباشر من قائمة مراجعة الهوية" />
-                                            <button type="submit" class="btn btn-sm btn-success">إنشاء طالب</button>
-                                        </form>
-                                    }
-                                    else
-                                    {
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled
-                                                title="يتطلب توثيق الهاتف أولاً">إنشاء طالب</button>
-                                    }
-                                }
-                                @if (canManage)
-                                {
-                                    <form asp-action="Delete" method="post" class="d-inline"
-                                          data-confirm="تأكيد نقل الطلب @application.ApplicationNumber إلى المهملات؟"
-                                          data-confirm-tone="danger">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@application.ApplicationId" />
-                                        <input type="hidden" name="returnUrl" value="@listUrl" />
-                                        <input type="hidden" name="reason" value="حذف من قائمة مراجعة الهوية" />
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
-                                    </form>
-                                }
-                            </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
@@ -326,38 +428,225 @@
 
 @if (!canManage && !canManageStudents)
 {
-    <p class="text-muted small mt-3">لديك صلاحية عرض فقط.</p>
+    <p class="text-muted small mt-3">لديك صلاحية عرض فقط؛ يمكنك تصدير الطلبات المحددة.</p>
 }
+
+<div class="modal fade" id="bulkIdentityModal" tabindex="-1" aria-labelledby="bulkIdentityTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header">
+                <h6 class="modal-title" id="bulkIdentityTitle">تأكيد الإجراء الجماعي</h6>
+                <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3" id="bulkIdentityMessage"></p>
+                <div id="bulkDeleteFields" class="d-none">
+                    <label for="bulkDeleteReason" class="form-label small fw-semibold">
+                        سبب الحذف <span class="text-danger">*</span>
+                    </label>
+                    <textarea id="bulkDeleteReason" class="form-control" rows="3" maxlength="500"
+                              placeholder="سبب موحد يظهر في سجل التدقيق"></textarea>
+                    <div class="form-text">سيُنقل الطلب إلى المهملات ويمكن استعادته قبل التنظيف الدوري.</div>
+                </div>
+                <div id="bulkCreateFields" class="d-none">
+                    <label for="bulkCreateNoteInput" class="form-label small fw-semibold">ملاحظة (اختياري)</label>
+                    <input id="bulkCreateNoteInput" class="form-control" maxlength="500"
+                           placeholder="ملاحظة موحدة تُحفظ مع الطلاب الجدد" />
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" id="bulkConfirmPhoneVerified" />
+                        <label class="form-check-label" for="bulkConfirmPhoneVerified">
+                            أؤكد أنني تحققت هاتفيًا من جميع الطلبات المحددة.
+                        </label>
+                    </div>
+                    <div class="form-text">
+                        سيُنشأ طالب فقط للطلبات الجديدة التي هاتفها موثّق؛ تُستثنى الطلبات ذات المطابقة.
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-sm btn-primary" id="bulkConfirmBtn">تأكيد</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 @section Scripts {
     <script nonce="@Context.Items["CspNonce"]">
         (() => {
-            const form = document.getElementById('identityBulkForm');
-            if (!form) return;
-            const boxes = Array.from(document.querySelectorAll('.identity-checkbox'));
-            const count = document.getElementById('selectedIdentityCount');
-            const toggle = document.getElementById('toggleAllIdentity');
-            const clear = document.getElementById('clearIdentitySelection');
-            const actions = Array.from(document.querySelectorAll('[data-identity-bulk-action]'));
-            const update = () => {
-                const selected = boxes.filter(b => b.checked).length;
-                if (count) count.textContent = selected;
-                actions.forEach(b => b.disabled = selected === 0);
-                if (toggle) {
-                    toggle.checked = boxes.length > 0 && selected === boxes.length;
-                    toggle.indeterminate = selected > 0 && selected < boxes.length;
+            const filterForm = document.getElementById('identityFilterForm');
+            const searchInput = document.getElementById('identitySearch');
+            const filterSubmit = document.getElementById('identityFilterSubmit');
+            let searchTimer = null;
+            let filterSubmitting = false;
+
+            const submitFilter = () => {
+                if (!filterForm || filterSubmitting) return;
+                filterSubmitting = true;
+                filterForm.classList.add('is-loading');
+                if (filterSubmit) {
+                    filterSubmit.disabled = true;
+                    filterSubmit.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> جارٍ التصفية...';
+                }
+                filterForm.requestSubmit();
+            };
+
+            filterForm?.querySelectorAll('[data-auto-submit]').forEach(el => {
+                el.addEventListener('change', submitFilter);
+            });
+            searchInput?.addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(submitFilter, 450);
+            });
+            searchInput?.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    clearTimeout(searchTimer);
+                    submitFilter();
+                }
+            });
+            filterForm?.addEventListener('submit', () => {
+                if (filterSubmitting) return;
+                filterSubmitting = true;
+                filterForm.classList.add('is-loading');
+                if (filterSubmit) filterSubmit.disabled = true;
+            });
+
+            const checkboxes = Array.from(document.querySelectorAll('.identity-checkbox'));
+            const toggleAll = document.getElementById('toggleAllIdentity');
+            const bulkBar = document.getElementById('bulkBar');
+            const selectedCount = document.getElementById('bulkSelectedCount');
+            const clearSelection = document.getElementById('bulkClearBtn');
+            const exportButton = document.getElementById('bulkExportBtn');
+            const createButton = document.getElementById('bulkCreateBtn');
+            const deleteButton = document.getElementById('bulkDeleteBtn');
+            const exportForm = document.getElementById('bulkExportForm');
+            const createForm = document.getElementById('bulkCreateForm');
+            const deleteForm = document.getElementById('bulkDeleteForm');
+            const modalElement = document.getElementById('bulkIdentityModal');
+            const modalTitle = document.getElementById('bulkIdentityTitle');
+            const modalMessage = document.getElementById('bulkIdentityMessage');
+            const deleteFields = document.getElementById('bulkDeleteFields');
+            const createFields = document.getElementById('bulkCreateFields');
+            const deleteReason = document.getElementById('bulkDeleteReason');
+            const createNote = document.getElementById('bulkCreateNoteInput');
+            const confirmVerified = document.getElementById('bulkConfirmPhoneVerified');
+            const confirmButton = document.getElementById('bulkConfirmBtn');
+            let pendingAction = null;
+
+            const selectedRows = () => checkboxes.filter(c => c.checked);
+            const eligibleCreateRows = () => selectedRows().filter(c => c.dataset.createEligible === 'true');
+
+            const updateSelection = () => {
+                const total = selectedRows().length;
+                if (selectedCount) selectedCount.textContent = total;
+                bulkBar?.classList.toggle('d-none', total === 0);
+                if (toggleAll) {
+                    toggleAll.checked = checkboxes.length > 0 && total === checkboxes.length;
+                    toggleAll.indeterminate = total > 0 && total < checkboxes.length;
+                }
+                checkboxes.forEach(c => c.closest('tr')?.classList.toggle('is-selected', c.checked));
+                if (createButton) {
+                    const eligible = eligibleCreateRows().length;
+                    createButton.disabled = eligible === 0;
+                    createButton.title = eligible === 0
+                        ? 'لا يوجد طلب جديد وهاتفه موثّق ضمن التحديد.'
+                        : '';
                 }
             };
-            boxes.forEach(b => b.addEventListener('change', update));
-            toggle?.addEventListener('change', () => {
-                boxes.forEach(b => b.checked = toggle.checked);
-                update();
+
+            const setFormIds = (targetForm, ids) => {
+                if (!targetForm) return;
+                const container = targetForm.querySelector('[data-bulk-ids]');
+                if (!container) return;
+                container.innerHTML = '';
+                ids.forEach(id => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'ids';
+                    input.value = id;
+                    container.appendChild(input);
+                });
+            };
+
+            const openModal = mode => {
+                if (!modalElement || !window.bootstrap || selectedRows().length === 0) return;
+                pendingAction = mode;
+                deleteFields?.classList.toggle('d-none', mode !== 'delete');
+                createFields?.classList.toggle('d-none', mode !== 'create');
+                if (deleteReason) {
+                    deleteReason.value = '';
+                    deleteReason.classList.remove('is-invalid');
+                }
+                if (createNote) createNote.value = '';
+                if (confirmVerified) confirmVerified.checked = false;
+                if (confirmButton) {
+                    confirmButton.disabled = mode === 'create';
+                    confirmButton.className = `btn btn-sm ${mode === 'delete' ? 'btn-danger' : 'btn-primary'}`;
+                    confirmButton.textContent = mode === 'delete' ? 'نقل إلى المهملات' : 'إنشاء الطلاب';
+                }
+                if (mode === 'delete') {
+                    modalTitle.textContent = 'تأكيد الحذف الجماعي';
+                    modalMessage.textContent = `سيتم نقل ${selectedRows().length} طلب/طلبات إلى سلة المهملات. تُستثنى الطلبات المرتبطة بقيد.`;
+                } else {
+                    const eligible = eligibleCreateRows().length;
+                    const skipped = selectedRows().length - eligible;
+                    modalTitle.textContent = 'تأكيد الإنشاء الجماعي';
+                    modalMessage.textContent = `سيتم إنشاء ${eligible} طالب/طلاب من الطلبات المؤهلة` +
+                        (skipped > 0 ? `، وتجاهل ${skipped} طلب/طلبات غير مؤهلة.` : '.');
+                }
+                bootstrap.Modal.getOrCreateInstance(modalElement).show();
+            };
+
+            toggleAll?.addEventListener('change', () => {
+                checkboxes.forEach(c => c.checked = toggleAll.checked);
+                updateSelection();
             });
-            clear?.addEventListener('click', () => {
-                boxes.forEach(b => b.checked = false);
-                update();
+            checkboxes.forEach(c => c.addEventListener('change', updateSelection));
+            clearSelection?.addEventListener('click', () => {
+                checkboxes.forEach(c => c.checked = false);
+                updateSelection();
             });
-            update();
+            exportButton?.addEventListener('click', () => {
+                const ids = selectedRows().map(c => c.value);
+                if (!ids.length || !exportForm) return;
+                setFormIds(exportForm, ids);
+                exportForm.requestSubmit();
+            });
+            deleteButton?.addEventListener('click', () => openModal('delete'));
+            createButton?.addEventListener('click', () => openModal('create'));
+            confirmVerified?.addEventListener('change', () => {
+                if (confirmButton && pendingAction === 'create') {
+                    confirmButton.disabled = !confirmVerified.checked;
+                }
+            });
+            confirmButton?.addEventListener('click', () => {
+                if (!pendingAction) return;
+                if (pendingAction === 'delete') {
+                    const reason = deleteReason?.value.trim() ?? '';
+                    if (reason.length < 3) {
+                        deleteReason?.classList.add('is-invalid');
+                        deleteReason?.focus();
+                        return;
+                    }
+                    setFormIds(deleteForm, selectedRows().map(c => c.value));
+                    const hiddenReason = deleteForm?.querySelector('input[name="reason"]');
+                    if (hiddenReason) hiddenReason.value = reason;
+                    bootstrap.Modal.getOrCreateInstance(modalElement).hide();
+                    deleteForm?.requestSubmit();
+                } else {
+                    if (!confirmVerified?.checked) return;
+                    const ids = eligibleCreateRows().map(c => c.value);
+                    if (!ids.length) return;
+                    setFormIds(createForm, ids);
+                    const hiddenNote = document.getElementById('bulkCreateNote');
+                    if (hiddenNote) hiddenNote.value = createNote?.value.trim() ?? '';
+                    bootstrap.Modal.getOrCreateInstance(modalElement).hide();
+                    createForm?.requestSubmit();
+                }
+            });
+
+            updateSelection();
         })();
     </script>
 }

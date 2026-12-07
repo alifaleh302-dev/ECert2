@@ -51,6 +51,27 @@ public class EnrollmentLifecycleTests
     }
 
     [Fact]
+    public async Task Correction_requested_application_can_be_approved_directly()
+    {
+        var (_, batchId) = await CreateBatchAsync();
+        var application = await SubmitAsync(batchId, "0771112409");
+
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var app = await db.Applications.SingleAsync(a => a.ApplicationId == application.ApplicationId);
+            app.Stage = ApplicationStages.CorrectionRequested;
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+        var approved = await workflow.ApproveAsync(application.ApplicationId, "reviewer");
+
+        Assert.Equal(ApplicationStages.Approved, approved.Stage);
+    }
+
+    [Fact]
     public async Task Cancelling_an_approved_application_voids_the_invoice_and_promotes_the_waitlist()
     {
         var (_, batchId) = await CreateBatchAsync(capacity: 1);

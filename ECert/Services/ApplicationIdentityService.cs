@@ -16,7 +16,8 @@ public sealed record IdentityMatchSuggestion(
     string FullName,
     string? Phone,
     string? Email,
-    string Reason);
+    string Reason,
+    bool IsActive = true);
 
 public sealed record IdentityConflict(string Kind, string Message, int? StudentId, int? ApplicationId);
 
@@ -28,7 +29,10 @@ public sealed record IdentityReviewFilter(
     int Page = 1,
     int PageSize = PagedResult<Application>.DefaultPageSize,
     string? AccountStatus = null,
-    bool? PhoneVerified = null);
+    bool? PhoneVerified = null,
+    DateTime? SubmittedFrom = null,
+    DateTime? SubmittedTo = null,
+    string? Sort = null);
 
 public sealed record IdentityReviewQueue(
     PagedResult<Application> Page,
@@ -99,11 +103,13 @@ public class ApplicationIdentityService
         var baseQuery = UnresolvedQuery(allowedCourseIds);
         var query = ApplyFilters(baseQuery, filter);
 
-        var page = await query
+        var ordered = string.Equals(filter.Sort, "newest", StringComparison.OrdinalIgnoreCase)
+            ? query.OrderByDescending(a => a.SubmittedAt).ThenByDescending(a => a.ApplicationId)
+            : query.OrderBy(a => a.SubmittedAt).ThenBy(a => a.ApplicationId);
+
+        var page = await ordered
             .Include(a => a.Batch)
             .Include(a => a.Course)
-            .OrderBy(a => a.SubmittedAt)
-            .ThenBy(a => a.ApplicationId)
             .ToPagedResultAsync(filter.Page, filter.PageSize, ct);
 
         var now = DateTime.Now;
@@ -146,6 +152,15 @@ public class ApplicationIdentityService
         {
             var cutoff = DateTime.Now - StaleAfter;
             query = query.Where(a => a.SubmittedAt < cutoff);
+        }
+
+        if (filter.SubmittedFrom is DateTime from)
+            query = query.Where(a => a.SubmittedAt >= from.Date);
+
+        if (filter.SubmittedTo is DateTime to)
+        {
+            var exclusiveTo = to.Date.AddDays(1);
+            query = query.Where(a => a.SubmittedAt < exclusiveTo);
         }
 
         if (string.Equals(filter.AccountStatus, "new", StringComparison.OrdinalIgnoreCase))
@@ -381,7 +396,8 @@ public class ApplicationIdentityService
 
             suggestions[student.StudentId] = (
                 new IdentityMatchSuggestion(kind, student.StudentId, applicationId,
-                    student.StudentNumber, student.FullName, student.Phone, student.Email, reason),
+                    student.StudentNumber, student.FullName, student.Phone, student.Email, reason,
+                    student.Status == StudentStatuses.Active),
                 new List<string> { reason });
         }
 
@@ -406,24 +422,14 @@ public class ApplicationIdentityService
             foreach (var student in byEmail) Add(student, "email", "البريد الإلكتروني مطابق");
         }
 
-        var nameToken = LongestNameToken(application.SubmittedFullNameArabic);
-        if (nameToken is not null)
-        {
-            var byName = await scopedStudents
-                .Where(s => s.Status != StudentStatuses.Merged &&
-                            ((s.FullNameArabic != null && s.FullNameArabic.Contains(nameToken)) ||
-                             s.FullName.Contains(nameToken)))
-                .Take(10)
-                .ToListAsync(ct);
-            foreach (var student in byName) Add(student, "name", "تشابه في الاسم");
-        }
-
         if (phone is not null)
         {
             var priorApplications = await _db.Applications.AsNoTracking()
                 .Include(a => a.Student)
                 .Where(a => a.ApplicationId != application.ApplicationId &&
                             a.StudentId != null &&
+                            a.Student != null &&
+                            a.Student.Status != StudentStatuses.Merged &&
                             a.SubmittedPhone == phone &&
                             (allowedCourseIds == null || allowedCourseIds.Contains(a.CourseId)))
                 .OrderByDescending(a => a.SubmittedAt)
@@ -438,7 +444,8 @@ public class ApplicationIdentityService
 
             var priorEnrollments = await _db.Registrations.AsNoTracking()
                 .Include(r => r.Student)
-                .Where(r => r.Student != null && r.Student.Phone == phone &&
+                .Where(r => r.Student != null && r.Student.Status != StudentStatuses.Merged &&
+                            r.Student.Phone == phone &&
                             (allowedCourseIds == null || allowedCourseIds.Contains(r.CourseId)))
                 .OrderByDescending(r => r.RegistrationDate)
                 .Take(10)
@@ -606,6 +613,20 @@ public class ApplicationIdentityService
         if (student is null) return new IdentityActionOutcome(false, "الطالب غير موجود.");
         if (student.Status == StudentStatuses.Merged || student.MergedIntoStudentId is not null)
             return new IdentityActionOutcome(false, "لا يمكن الربط بهوية مدموجة.");
+
+        if (student.Status != StudentStatuses.Active)
+            return new IdentityActionOutcome(false, "لا يمكن الربط إلا بطالب معتمد.");
+
+        var submittedPhone = PhoneNumbers.Normalize(application.SubmittedPhone);
+        var submittedEmail = StudentDirectoryService.NormalizeEmail(application.SubmittedEmail);
+        var phoneMatches = submittedPhone is not null &&
+                           string.Equals(student.Phone, submittedPhone, StringComparison.Ordinal);
+        var emailMatches = submittedEmail is not null && student.Email is not null &&
+                           string.Equals(student.Email.Trim().ToLowerInvariant(), submittedEmail,
+                               StringComparison.Ordinal);
+        if (!phoneMatches && !emailMatches)
+            return new IdentityActionOutcome(false,
+                "لا يمكن الربط إلا إذا تطابق رقم الهاتف أو البريد الإلكتروني مع الطالب.");
 
         if (allowedCourseIds is { } scoped && !await StudentTouchesCoursesAsync(studentId, scoped, ct))
             return new IdentityActionOutcome(false, "الطالب خارج نطاق دوراتك.");
@@ -1018,14 +1039,6 @@ public class ApplicationIdentityService
 
     private static string? TrimNote(string? note) =>
         string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-
-    private static string? LongestNameToken(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return null;
-        return name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .OrderByDescending(t => t.Length)
-            .FirstOrDefault(t => t.Length >= 3);
-    }
 
     private static string? FirstNonEmpty(params string?[] values) =>
         values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));

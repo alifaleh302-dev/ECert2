@@ -84,7 +84,11 @@ public class EnrollmentAdminUiTests
         var response = await client.PostFormWithTokenAsync(
             token,
             $"/Applications/Approve?id={applicationId}",
-            new[] { new KeyValuePair<string, string>("returnUrl", $"/Applications/Details/{applicationId}") });
+            new[]
+            {
+                new KeyValuePair<string, string>("acknowledgeUnverified", "true"),
+                new KeyValuePair<string, string>("returnUrl", $"/Applications/Details/{applicationId}")
+            });
 
         response.EnsureSuccessStatusCode();
 

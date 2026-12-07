@@ -53,13 +53,28 @@ public class IdentityReviewController : Controller
     public async Task<IActionResult> Index(
         string? search, int? courseId, int? batchId, bool staleOnly = false,
         int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize,
-        string? accountStatus = null, bool? phoneVerified = null)
+        string? accountStatus = null, bool? phoneVerified = null,
+        DateTime? submittedFrom = null, DateTime? submittedTo = null, string? sort = null)
     {
         if (!CanView) return Forbid();
 
+        accountStatus = accountStatus is "new" or "matched" or "verified" or "unverified"
+            ? accountStatus
+            : null;
+
+        if (submittedFrom.HasValue && submittedTo.HasValue &&
+            submittedFrom.Value > submittedTo.Value)
+        {
+            (submittedFrom, submittedTo) = (submittedTo, submittedFrom);
+        }
+
+        sort = string.Equals(sort, "newest", StringComparison.OrdinalIgnoreCase)
+            ? "newest"
+            : "oldest";
+
         var model = await _identity.GetQueueAsync(
             new IdentityReviewFilter(search, courseId, batchId, staleOnly, page, pageSize,
-                accountStatus, phoneVerified),
+                accountStatus, phoneVerified, submittedFrom, submittedTo, sort),
             User.AllowedCourseIds());
 
         ViewBag.Search = search;
@@ -68,6 +83,9 @@ public class IdentityReviewController : Controller
         ViewBag.StaleOnly = staleOnly;
         ViewBag.AccountStatus = accountStatus;
         ViewBag.PhoneVerified = phoneVerified;
+        ViewBag.SubmittedFrom = submittedFrom;
+        ViewBag.SubmittedTo = submittedTo;
+        ViewBag.Sort = sort;
         ViewBag.CanManage = CanManageApplication;
         ViewBag.CanManageStudents = CanManageStudents;
         ViewBag.IsSuperAdmin = User.IsSuperAdmin();
@@ -181,6 +199,14 @@ public class IdentityReviewController : Controller
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
         }
 
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (reason is null)
+        {
+            TempData["Error"] = "أدخل سبب الحذف الجماعي ليبقى الأثر واضحاً في سجل التدقيق.";
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
+        }
+        if (reason.Length > 500) reason = reason[..500];
+
         var deleted = 0;
         var skipped = 0;
         var actor = User.Identity?.Name ?? "admin";
@@ -211,6 +237,15 @@ public class IdentityReviewController : Controller
             TempData["Error"] = "اختر طلباً واحداً على الأقل لإنشاء الطلاب.";
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
         }
+
+        if (!phoneVerified)
+        {
+            TempData["Error"] = "يجب تأكيد التحقق من أرقام الهواتف قبل الإنشاء الجماعي.";
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
+        }
+
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (note is { Length: > 500 }) note = note[..500];
 
         var created = 0;
         var skipped = 0;

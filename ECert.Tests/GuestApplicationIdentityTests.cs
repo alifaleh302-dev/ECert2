@@ -107,8 +107,7 @@ public class GuestApplicationIdentityTests
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
-        var phone = "+96777" + Random.Shared.Next(1000000, 9999999);
-        var seed = await Factory.SeedPortalStudentAsync(phone, email: $"link.{Guid.NewGuid():N}@example.com",
+        var seed = await Factory.SeedPortalStudentAsync(app.Phone, email: $"link.{Guid.NewGuid():N}@example.com",
             fullName: "طالب موجود");
 
         var admin = await AdminAsync();
@@ -310,8 +309,7 @@ public class GuestApplicationIdentityTests
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
-        var phone = "+96777" + Random.Shared.Next(1000000, 9999999);
-        var seed = await Factory.SeedPortalStudentAsync(phone, email: $"legacy.{Guid.NewGuid():N}@example.com",
+        var seed = await Factory.SeedPortalStudentAsync(app.Phone, email: $"legacy.{Guid.NewGuid():N}@example.com",
             fullName: "طلب قديم");
         var admin = await AdminAsync();
 
@@ -372,8 +370,7 @@ public class GuestApplicationIdentityTests
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
-        var phone = "+96777" + Random.Shared.Next(1000000, 9999999);
-        var seed = await Factory.SeedPortalStudentAsync(phone, email: $"legacy.{Guid.NewGuid():N}@example.com",
+        var seed = await Factory.SeedPortalStudentAsync(app.Phone, email: $"legacy.{Guid.NewGuid():N}@example.com",
             fullName: "طلب قديم");
         var admin = await AdminAsync();
 
@@ -444,7 +441,7 @@ public class GuestApplicationIdentityTests
         var admin = await AdminAsync();
 
         var response = await admin.PostFormAsync(
-            "/IdentityReview",
+            "/portal/login",
             "/IdentityReview/ExportSelected",
             new List<KeyValuePair<string, string>>
             {
@@ -463,8 +460,7 @@ public class GuestApplicationIdentityTests
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         var app = await SubmitGuestAsync(courseId);
-        var phone = "+96777" + Random.Shared.Next(1000000, 9999999);
-        var seed = await Factory.SeedPortalStudentAsync(phone, email: $"gate.{Guid.NewGuid():N}@example.com",
+        var seed = await Factory.SeedPortalStudentAsync(app.Phone, email: $"gate.{Guid.NewGuid():N}@example.com",
             fullName: "طالب موجود");
         var admin = await AdminAsync();
 
@@ -496,7 +492,8 @@ public class GuestApplicationIdentityTests
 
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("مراجعة سريعة", html);
-        Assert.Contains("تحققت من الرقم", html);
+        Assert.Contains("ربط بطالب موجود", html);
+        Assert.Contains("طالب جديد", html);
     }
 
     [Fact]
@@ -516,8 +513,7 @@ public class GuestApplicationIdentityTests
             $"/IdentityReview?accountStatus=new&search={Uri.EscapeDataString(newName)}");
         Assert.Contains(newApp.ApplicationNumber, newHtml);
         Assert.DoesNotContain(matchedApp.ApplicationNumber, newHtml);
-        Assert.Contains("إنشاء طالب", newHtml);
-        Assert.Contains("حذف", newHtml);
+        Assert.Contains("مراجعة", newHtml);
 
         var matchedHtml = await admin.GetStringAsync(
             $"/IdentityReview?accountStatus=matched&search={Uri.EscapeDataString(matchedName)}");
@@ -569,7 +565,7 @@ public class GuestApplicationIdentityTests
         var returnUrl = $"/IdentityReview?accountStatus=new&search={Uri.EscapeDataString("جماعي")}";
 
         var create = await admin.PostFormAsync(
-            "/IdentityReview/Index",
+            "/portal/login",
             "/IdentityReview/BulkCreateStudents",
             new List<KeyValuePair<string, string>>
             {
@@ -589,7 +585,7 @@ public class GuestApplicationIdentityTests
         Assert.All(linked, id => Assert.NotNull(id));
 
         var delete = await admin.PostFormAsync(
-            "/IdentityReview/Index",
+            "/portal/login",
             "/IdentityReview/BulkDelete",
             new List<KeyValuePair<string, string>>
             {
@@ -627,6 +623,89 @@ public class GuestApplicationIdentityTests
         var restored = await Factory.WithDbAsync(db => db.Applications
             .SingleAsync(a => a.ApplicationId == first.ApplicationId));
         Assert.Null(restored.DeletedAt);
+    }
+
+    [Fact]
+    public async Task Bulk_delete_requires_a_reason()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+
+        var response = await admin.PostFormAsync(
+            "/IdentityReview",
+            "/IdentityReview/BulkDelete",
+            new Dictionary<string, string>
+            {
+                ["ids"] = app.ApplicationId.ToString()
+            });
+        response.EnsureSuccessStatusCode();
+
+        var stillVisible = await Factory.WithDbAsync(db => db.Applications
+            .CountAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Equal(1, stillVisible);
+    }
+
+    [Fact]
+    public async Task Bulk_create_students_requires_explicit_phone_confirmation()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+
+        var response = await admin.PostFormAsync(
+            "/IdentityReview",
+            "/IdentityReview/BulkCreateStudents",
+            new Dictionary<string, string>
+            {
+                ["ids"] = app.ApplicationId.ToString()
+            });
+        response.EnsureSuccessStatusCode();
+
+        var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Null(application.StudentId);
+        Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
+    }
+
+    [Fact]
+    public async Task Inactive_match_is_shown_but_cannot_be_linked()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var seed = await Factory.SeedPortalStudentAsync(app.Phone,
+            email: $"inactive.{Guid.NewGuid():N}@example.com",
+            fullName: "طالب غير معتمد");
+        await Factory.WithDbAsync(async db =>
+        {
+            var student = await db.Students.SingleAsync(s => s.StudentId == seed.StudentId);
+            student.Status = StudentStatuses.Inactive;
+            await db.SaveChangesAsync();
+            return true;
+        });
+        var admin = await AdminAsync();
+
+        var html = System.Net.WebUtility.HtmlDecode(
+            await admin.GetStringAsync($"/IdentityReview/Details/{app.ApplicationId}"));
+        Assert.Contains("طالب غير معتمد", html);
+        Assert.Contains("سجل الطالب غير معتمد", html);
+        Assert.DoesNotContain(">ربط<", html);
+
+        var response = await admin.PostFormAsync(
+            $"/IdentityReview/Details/{app.ApplicationId}",
+            "/IdentityReview/Link",
+            new Dictionary<string, string>
+            {
+                ["id"] = app.ApplicationId.ToString(),
+                ["studentId"] = seed.StudentId.ToString(),
+                ["phoneVerified"] = "true"
+            });
+        response.EnsureSuccessStatusCode();
+
+        var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Null(application.StudentId);
+        Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
     }
 
     private sealed record GuestApp(

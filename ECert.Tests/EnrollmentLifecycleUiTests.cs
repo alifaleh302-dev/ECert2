@@ -24,25 +24,26 @@ public class EnrollmentLifecycleUiTests
         var client = await SignInAdminAsync();
 
         var detailsPath = $"/Applications/Details/{application.ApplicationId}";
-        var token = await client.FetchTokenAsync(detailsPath);
-        var reviewed = await client.PostFormWithTokenAsync(
-            token,
-            $"/Applications/StartReview?id={application.ApplicationId}",
-            new[] { new KeyValuePair<string, string>("returnUrl", detailsPath) });
-        reviewed.EnsureSuccessStatusCode();
-
         Assert.Equal(ApplicationStages.UnderReview, await _fixture.Factory.WithDbAsync(db =>
             db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
                 .Select(a => a.Stage).SingleAsync()));
 
         var detailsHtml = await client.GetStringAsync(detailsPath);
-        Assert.Contains("معاينة الرسالة", detailsHtml);
         Assert.Contains("قبول وحجز مقعد", detailsHtml);
         Assert.Contains("قائمة الانتظار", detailsHtml);
         Assert.Contains("رفض", detailsHtml);
-        Assert.Contains("إلغاء", detailsHtml);
+        Assert.Contains("إلغاء الطلب", detailsHtml);
+        Assert.Contains("سجل رسائل الطلب", detailsHtml);
+        Assert.Contains("approveDecisionModal", detailsHtml);
+        Assert.Contains("waitlistDecisionModal", detailsHtml);
+        Assert.Contains("rejectDecisionModal", detailsHtml);
+        Assert.Contains("cancelDecisionModal", detailsHtml);
+        Assert.Contains("تغيير القالب", detailsHtml);
+        Assert.DoesNotContain("بيانات الدخول", detailsHtml);
+        Assert.DoesNotContain("مراسلة المتقدم", detailsHtml);
+        Assert.DoesNotContain("بدء المراجعة", detailsHtml);
 
-        token = await client.FetchTokenAsync(detailsPath);
+        var token = await client.FetchTokenAsync(detailsPath);
         var cancelled = await client.PostFormWithTokenAsync(
             token,
             $"/Applications/Cancel?id={application.ApplicationId}",

@@ -115,6 +115,9 @@ public class ApplicationsController : Controller
         ViewBag.TransferBatches = model.TransferBatches;
         ViewBag.CanMessage = CanMessage;
         ViewBag.ReturnUrl = Url.Action(nameof(Details), new { id });
+        ViewBag.OpenModal = TempData["OpenModal"];
+        ViewBag.DecisionReason = TempData["DecisionReason"];
+        ViewBag.DecisionMessage = TempData["DecisionMessage"];
         ViewBag.ApplicationId = id;
         ViewBag.MessageChannels = Array.Empty<ApplicationMessageChannelOption>();
         ViewBag.MessageTemplates = Array.Empty<ApplicationMessageTemplate>();
@@ -137,13 +140,24 @@ public class ApplicationsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id, string? returnUrl,
         bool sendMessage = false, string? messageChannel = null,
-        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
+        string? messageTemplate = null, string? messageBody = null,
+        bool acknowledgeUnverified = false, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
-        var application = await _db.Applications.FirstOrDefaultAsync(a => a.ApplicationId == id);
+        var application = await _db.Applications
+            .Include(a => a.Student)
+            .FirstOrDefaultAsync(a => a.ApplicationId == id);
         if (application == null) return NotFound();
         if (!User.CanAccessCourse(application.CourseId)) return Forbid();
+
+        if (application.Student is { } student && !student.HasVerifiedContact() && !acknowledgeUnverified)
+        {
+            TempData["Error"] = "المتقدم غير موثق. أكّد مراجعة بياناته قبل القبول.";
+            TempData["OpenModal"] = "approve";
+            TempData["DecisionMessage"] = messageBody;
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        }
 
         try
         {
@@ -160,33 +174,12 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            TempData["OpenModal"] = "approve";
+            TempData["DecisionMessage"] = messageBody;
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
         await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> StartReview(int id, string? returnUrl)
-    {
-        if (!CanManage) return Forbid();
-
-        var application = await _db.Applications.FirstOrDefaultAsync(a => a.ApplicationId == id);
-        if (application == null) return NotFound();
-        if (!User.CanAccessCourse(application.CourseId)) return Forbid();
-
-        try
-        {
-            await _workflow.StartReviewAsync(id, User.Identity?.Name ?? "admin");
-            TempData["Success"] = "تم نقل الطلب إلى قيد المراجعة.";
-        }
-        catch (InvalidOperationException ex)
-        {
-            TempData["Error"] = ex.Message;
-        }
-
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -210,6 +203,9 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            TempData["OpenModal"] = "cancel";
+            TempData["DecisionReason"] = reason;
+            TempData["DecisionMessage"] = messageBody;
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
@@ -260,6 +256,8 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            TempData["OpenModal"] = "waitlist";
+            TempData["DecisionMessage"] = messageBody;
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
@@ -278,6 +276,9 @@ public class ApplicationsController : Controller
         if (string.IsNullOrWhiteSpace(reason))
         {
             TempData["Error"] = "سبب الرفض مطلوب.";
+            TempData["OpenModal"] = "reject";
+            TempData["DecisionReason"] = reason;
+            TempData["DecisionMessage"] = messageBody;
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
@@ -293,6 +294,9 @@ public class ApplicationsController : Controller
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
+            TempData["OpenModal"] = "reject";
+            TempData["DecisionReason"] = reason;
+            TempData["DecisionMessage"] = messageBody;
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 

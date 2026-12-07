@@ -189,7 +189,7 @@ public class EnrollmentWorkflowService
         if (application.Stage == ApplicationStages.Waitlisted)
             return application;
 
-        if (application.Stage is not ApplicationStages.UnderReview)
+        if (application.Stage is not (ApplicationStages.UnderReview or ApplicationStages.CorrectionRequested))
             throw new InvalidOperationException("لا يمكن نقل هذا الطلب إلى قائمة الانتظار.");
 
         application.Stage = ApplicationStages.Waitlisted;
@@ -758,7 +758,7 @@ public class EnrollmentWorkflowService
             return;
 
         if (application.Stage is not (ApplicationStages.UnderReview
-            or ApplicationStages.Waitlisted))
+            or ApplicationStages.Waitlisted or ApplicationStages.CorrectionRequested))
             throw new InvalidOperationException("لا يمكن قبول الطلب في مرحلته الحالية.");
 
         if (!await _capacity.HasCapacityAsync(application.BatchId, ct))

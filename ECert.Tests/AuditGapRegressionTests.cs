@@ -309,7 +309,8 @@ public class AuditGapRegressionTests
         var token = await admin.FetchTokenAsync($"/Applications/Details/{waiting.ApplicationId}");
         var response = await admin.PostFormWithTokenAsync(token, "/Applications/Approve", new[]
         {
-            new KeyValuePair<string, string>("id", waiting.ApplicationId.ToString())
+            new KeyValuePair<string, string>("id", waiting.ApplicationId.ToString()),
+            new KeyValuePair<string, string>("acknowledgeUnverified", "true")
         });
         response.EnsureSuccessStatusCode();
 

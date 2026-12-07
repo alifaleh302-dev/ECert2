@@ -912,6 +912,61 @@ a.a-kpi:focus-visible {
 
 .a-result-count strong { color: var(--a-text); font-variant-numeric: tabular-nums; }
 
+/* Active filter pills shown below a toolbar. */
+.a-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.a-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 10px;
+    border: 1px solid var(--a-border);
+    border-radius: var(--a-r-full);
+    background: var(--a-surface);
+    color: var(--a-text-2);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: border-color var(--a-t-fast), color var(--a-t-fast), background var(--a-t-fast);
+}
+
+.a-filter-chip:hover {
+    border-color: var(--a-brand);
+    color: var(--a-brand);
+}
+
+.a-filter-chip i { font-size: 0.65rem; opacity: 0.7; }
+
+.a-filter-chip--clear {
+    border-color: transparent;
+    background: var(--a-brand-soft);
+    color: var(--a-brand);
+}
+
+/* Sticky bulk-action bar above the identity queue table. */
+.a-bulkbar {
+    position: sticky;
+    top: calc(var(--a-topbar-h) + 0.75rem);
+    z-index: 20;
+    border-color: var(--a-brand);
+    box-shadow: var(--a-e2);
+}
+
+.a-toolbar__advanced {
+    flex: 1 0 100%;
+    padding-top: var(--a-2);
+}
+
+.a-toolbar.is-loading { opacity: 0.72; }
+
+.a-table tbody tr.is-selected { background: var(--a-brand-soft); }
+
 /* --------------------------------------------------------------------------
    9. Tables
    -------------------------------------------------------------------------- */
@@ -2028,4 +2083,87 @@ html.is-standalone .admin-topbar {
 @media (max-width: 480px) {
     .admin-install-app { padding: 0 10px; }
     .admin-install-app__label { display: none; }
+}
+
+/* Application decision bar */
+.a-decision-card .a-card__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+.a-decision-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    font-size: .78rem;
+    color: var(--a-text-3);
+}
+.a-decision-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+.a-decision-btn {
+    min-height: 44px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.a-decision-divider {
+    width: 1px;
+    align-self: stretch;
+    min-height: 44px;
+    background: var(--a-border);
+    margin-inline: .5rem;
+}
+.a-decision-btn--danger-ghost {
+    background: var(--a-danger-soft);
+    color: var(--a-danger);
+    border: 1px solid transparent;
+}
+.a-decision-btn--danger-ghost:hover,
+.a-decision-btn--danger-ghost:focus-visible {
+    background: var(--a-danger);
+    color: #fff;
+}
+
+/* Decision bar responsive */
+@media (max-width: 575.98px) {
+    .a-decision-bar { flex-direction: column; align-items: stretch; }
+    .a-decision-divider { display: none; }
+    .a-decision-btn { width: 100%; }
+    .modal-footer { flex-direction: column-reverse; gap: .5rem; }
+    .modal-footer .btn { width: 100%; }
+    .modal-dialog { margin: .5rem; }
+    .a-modal-summary { padding: .75rem; }
+}
+
+/* Decision modals */
+.a-modal-summary {
+    background: var(--a-surface-2);
+    border: 1px solid var(--a-border);
+    border-radius: 12px;
+    padding: .85rem 1rem;
+}
+.a-decision-composer .a-template-toggle,
+.a-decision-composer .btn-link {
+    text-decoration: none;
+    font-weight: 700;
+}
+.a-channel-line {
+    line-height: 1.8;
+}
+[data-theme="dark"] .modal-content {
+    background: var(--a-surface);
+    color: var(--a-text);
+    border-color: var(--a-border);
+}
+[data-theme="dark"] .modal-header,
+[data-theme="dark"] .modal-footer {
+    border-color: var(--a-border);
+}
+[data-theme="dark"] .btn-close {
+    filter: invert(1) grayscale(1);
 }

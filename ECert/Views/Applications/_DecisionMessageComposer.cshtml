@@ -1,0 +1,82 @@
+@model ECert.Models.ViewModels.ApplicationDecisionMessageComposerModel
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    var channels = ViewBag.MessageChannels as IReadOnlyList<ApplicationMessageChannelOption>
+        ?? Array.Empty<ApplicationMessageChannelOption>();
+    var templates = ViewBag.MessageTemplates as IReadOnlyList<ApplicationMessageTemplate>
+        ?? Array.Empty<ApplicationMessageTemplate>();
+    var available = channels.Where(c => c.Available).ToList();
+    var selectedChannel = available.FirstOrDefault();
+    var allowed = Model.AllowedTemplateKeys.Count == 0
+        ? templates
+        : templates.Where(t => Model.AllowedTemplateKeys.Contains(t.Key, StringComparer.OrdinalIgnoreCase)).ToList();
+    var defaultTemplate = allowed.FirstOrDefault(t =>
+        string.Equals(t.Key, Model.DefaultTemplateKey, StringComparison.OrdinalIgnoreCase)) ?? allowed.FirstOrDefault();
+    var body = ViewBag.DecisionMessage as string;
+    if (string.IsNullOrWhiteSpace(body))
+        body = defaultTemplate?.Body ?? string.Empty;
+    var canSend = available.Count > 0;
+}
+<div class="a-decision-composer" data-decision-composer data-can-send="@(canSend ? "true" : "false")">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+        <label class="form-label small mb-0" for="messageBody-@Model.Prefix">@Model.Label</label>
+        @if (allowed.Count > 1)
+        {
+            <button type="button" class="btn btn-link btn-sm p-0 a-template-toggle" data-decision-template-toggle>تغيير القالب</button>
+        }
+    </div>
+
+    @if (allowed.Count > 1)
+    {
+        <select id="messageTemplate-@Model.Prefix" class="form-select form-select-sm mb-2 d-none" data-decision-template name="messageTemplate">
+            @foreach (var template in allowed)
+            {
+                <option value="@template.Key" data-body="@template.Body" selected="@(template.Key == defaultTemplate?.Key)">@template.Label</option>
+            }
+        </select>
+    }
+    else
+    {
+        <input type="hidden" name="messageTemplate" value="@(defaultTemplate?.Key ?? ApplicationMessageTemplates.Custom)" />
+    }
+
+    <textarea id="messageBody-@Model.Prefix" name="messageBody" rows="4" class="form-control"
+              maxlength="@ApplicationMessagingRules.MaxBodyLength"
+              data-decision-body
+              placeholder="اكتب رسالة للمتقدم...">@body</textarea>
+    <input type="hidden" name="sendMessage" value="@(canSend && !string.IsNullOrWhiteSpace(body) ? "true" : "false")" data-decision-send />
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+        @if (canSend)
+        {
+            <div class="a-channel-line small text-muted">
+                سيُرسل عبر <span class="fw-semibold" data-channel-label>@selectedChannel!.Label</span>
+                إلى <span class="fw-semibold" data-channel-masked>@selectedChannel.MaskedRecipient</span>
+                @if (available.Count > 1)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-decision-channel-toggle>تغيير</button>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="a-note a-note--warning mb-0">لا توجد قناة موثقة. سيُحفظ القرار دون إرسال رسالة.</div>
+        }
+        <span class="small text-muted" data-decision-count>@body.Length / @ApplicationMessagingRules.MaxBodyLength</span>
+    </div>
+
+    @if (available.Count > 1)
+    {
+        <select name="messageChannel" class="form-select form-select-sm mt-2 d-none" data-decision-channel>
+            @foreach (var option in available)
+            {
+                <option value="@option.Channel" data-label="@option.Label" data-masked="@option.MaskedRecipient" selected="@(option.Channel == selectedChannel!.Channel)">@option.Label — @option.MaskedRecipient</option>
+            }
+        </select>
+    }
+    else if (canSend)
+    {
+        <input type="hidden" name="messageChannel" value="@selectedChannel!.Channel" />
+    }
+</div>
