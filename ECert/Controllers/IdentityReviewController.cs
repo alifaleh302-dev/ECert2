@@ -106,7 +106,7 @@ public class IdentityReviewController : Controller
         return View(model);
     }
 
-    public async Task<IActionResult> Quick(int? afterId, string? studentSearch)
+    public async Task<IActionResult> Quick(int? afterId, string? studentSearch, string? returnUrl = null)
     {
         if (!CanView) return Forbid();
 
@@ -114,7 +114,7 @@ public class IdentityReviewController : Controller
         if (nextId is null)
         {
             TempData["Success"] = "لا توجد طلبات هوية غير محلولة الآن.";
-            return RedirectToAction(nameof(Index));
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
         }
 
         var model = await _identity.GetDetailsAsync(nextId.Value, User.AllowedCourseIds(), studentSearch);
@@ -124,6 +124,7 @@ public class IdentityReviewController : Controller
         ViewBag.CanManageStudents = CanManageStudents;
         ViewBag.StudentSearch = studentSearch;
         ViewBag.QuickMode = true;
+        ViewBag.QuickReturnUrl = SafeReturnUrl(returnUrl);
         return View(nameof(Details), model);
     }
 

@@ -29,6 +29,7 @@
         <form asp-action="Add" method="post" id="paymentForm">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="InvoiceId" />
+            <input type="hidden" asp-for="ReturnUrl" />
             <div role="alert" aria-live="polite">
                 <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
             </div>
@@ -51,15 +52,9 @@
                 </select>
                 <span asp-validation-for="PaymentMethod" class="a-error"></span>
             </div>
-            <div class="a-field" id="referenceGroup" hidden>
-                <label asp-for="ReferenceNumber" class="a-label"></label>
-                <input asp-for="ReferenceNumber" class="form-control" placeholder="مثال: TX-98541236" />
-                <span class="a-hint">رقم السند أو رقم العملية (إجباري للطرق الإلكترونية).</span>
-                <span asp-validation-for="ReferenceNumber" class="a-error"></span>
-            </div>
             <div class="a-field">
-                <label asp-for="Notes" class="a-label"></label>
-                <textarea asp-for="Notes" class="form-control" rows="2" placeholder="ملاحظات إضافية (اختياري)"></textarea>
+                <label asp-for="Notes" class="a-label">ملاحظة اختيارية</label>
+                <textarea asp-for="Notes" class="form-control" rows="2" placeholder="ملاحظة اختيارية — تُطبع على السند"></textarea>
                 <span asp-validation-for="Notes" class="a-error"></span>
             </div>
 
@@ -69,36 +64,3 @@
         </form>
     </div>
 </div>
-
-@section Scripts {
-<script nonce="@Context.Items["CspNonce"]">
-document.addEventListener('DOMContentLoaded', function() {
-    const methodSelect = document.getElementById('paymentMethod');
-    const refGroup = document.getElementById('referenceGroup');
-    const refInput = document.getElementById('ReferenceNumber');
-
-    function toggleReference() {
-        const method = methodSelect.value;
-        if (method === 'Cash') {
-            refGroup.hidden = true;
-            refInput.removeAttribute('required');
-        } else {
-            refGroup.hidden = false;
-            refInput.setAttribute('required', 'required');
-        }
-    }
-
-    methodSelect.addEventListener('change', toggleReference);
-    toggleReference();
-
-    document.getElementById('paymentForm').addEventListener('submit', function(e) {
-        const method = methodSelect.value;
-        if (method !== 'Cash' && (!refInput.value || refInput.value.trim() === '')) {
-            e.preventDefault();
-            Notify.warning('رقم السند مطلوب عند اختيار طريقة دفع إلكترونية');
-            refInput.focus();
-        }
-    });
-});
-</script>
-}

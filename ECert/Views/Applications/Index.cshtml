@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "طلبات الالتحاق";
     ViewData["PageIcon"] = "bi-inbox";
-    ViewData["PageDesc"] = "صندوق القبول: راجع الطلبات، قرّر، أضف متدرباً، واستورد دفعة";
+    ViewData["PageDesc"] = "صندوق القبول: راجع الطلبات، قرّر، سجّل طالباً موجوداً، واستورد دفعة";
     Layout = "_AdminLayout";
 
     bool canManage = ViewBag.CanManage is bool cm && cm;
@@ -38,8 +38,7 @@
     <div class="page-actions d-flex flex-wrap gap-2">
         @if (canManage)
         {
-            <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-person-plus"></i> طالب جديد</a>
-            <a asp-action="Create" asp-route-mode="existing" asp-route-returnUrl="@returnUrl" class="btn btn-outline-primary"><i class="bi bi-person-check"></i> تسجيل طالب موجود</a>
+            <a asp-action="Create" asp-route-mode="existing" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-person-check"></i> تسجيل طالب موجود</a>
             <a asp-action="Import" class="btn btn-outline-primary"><i class="bi bi-cloud-arrow-up"></i> استيراد</a>
         }
         <a asp-action="ExportXlsx" asp-route-stage="@activeStage" asp-route-search="@activeSearch"

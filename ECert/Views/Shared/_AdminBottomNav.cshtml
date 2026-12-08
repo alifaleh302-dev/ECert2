@@ -8,6 +8,10 @@
         ("Applications", "الطلبات", "bi-inbox"),
         ("Certificates", "الشهادات", "bi-award"),
     };
+    if (User.CanAccessSection("Pos"))
+    {
+        items.Insert(2, ("Pos", "التحصيل", "bi-cash-coin"));
+    }
 }
 <nav class="admin-bottom-nav" aria-label="تنقل لوحة الإدارة السريع">
     @foreach (var item in items)

@@ -167,6 +167,7 @@ public static class AdminPermissions
             ["Invoices"] = new[] { ViewInvoices, ManageFinance, ManageRegistrations, ViewRegistrations, ViewExemptions, RequestExemptions, ApproveExemptions },
             ["Exemptions"] = new[] { ViewExemptions, RequestExemptions, ApproveExemptions, ManageExemptionControl },
             ["Payments"] = new[] { ManagePayments, ViewPayments },
+            ["Pos"] = new[] { ManagePayments, ViewPayments },
             ["Custody"] = new[] { ViewCustody, ApproveCustody },
             ["Refunds"] = new[] { ManageRefunds, ApproveRefunds },
             ["Receivables"] = new[] { ViewReceivables },

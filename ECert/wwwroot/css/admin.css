@@ -288,6 +288,17 @@
 
 .admin-nav__link.is-active i { opacity: 1; color: #93c5fd; }
 
+.admin-nav__link--pos {
+    margin-block: 4px;
+    background: rgba(37, 99, 235, .14);
+    color: #dbeafe;
+}
+
+.admin-nav__link--pos i { color: #93c5fd; opacity: 1; }
+.admin-nav__link--pos:hover { background: rgba(37, 99, 235, .24); color: #fff; }
+.admin-nav__link--pos.is-active { background: var(--a-brand); color: #fff; }
+.admin-nav__link--pos.is-active::after { display: none; }
+
 .admin-nav__link.is-active::after {
     content: '';
     position: absolute;

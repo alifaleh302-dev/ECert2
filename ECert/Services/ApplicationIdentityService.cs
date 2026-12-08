@@ -50,7 +50,9 @@ public sealed record IdentityReviewDetails(
     IReadOnlyList<IdentityConflict> Conflicts,
     IReadOnlyList<AuditLog> History,
     IReadOnlyList<Student> StudentSearchResults,
-    IReadOnlyList<CourseBatch> TransferBatches);
+    IReadOnlyList<CourseBatch> TransferBatches,
+    bool PhoneExists,
+    bool EmailExists);
 
 public sealed record IdentityActionOutcome(bool Ok, string? Error, string? AccessToken = null, int? StudentId = null);
 
@@ -131,6 +133,84 @@ public class ApplicationIdentityService
         var batches = await ScopedBatchesAsync(allowedCourseIds, ct);
         return new IdentityReviewQueue(
             page, counts, courses, batches, matches.Matched, verifiedIds, matches.VerifiedAccounts);
+    }
+
+    public async Task<IReadOnlyList<PosIdentityApplication>> GetPosQueueAsync(
+        int limit, IReadOnlyCollection<int>? allowedCourseIds, CancellationToken ct = default)
+    {
+        var applications = await UnresolvedQuery(allowedCourseIds)
+            .Include(a => a.Course)
+            .Include(a => a.Batch)
+            .OrderByDescending(a => a.SubmittedAt)
+            .ThenByDescending(a => a.ApplicationId)
+            .Take(Math.Clamp(limit, 1, 20))
+            .ToListAsync(ct);
+
+        if (applications.Count == 0) return Array.Empty<PosIdentityApplication>();
+
+        var ids = applications.Select(a => a.ApplicationId).ToList();
+        var verifiedIds = await _db.ApplicationPhoneVerifications.AsNoTracking()
+            .Where(v => v.ApplicationId != null && ids.Contains(v.ApplicationId.Value) &&
+                        v.Purpose == ApplicationPhoneVerification.PurposeSubmit &&
+                        v.VerifiedAt != null)
+            .Select(v => v.ApplicationId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+        var verifiedSet = verifiedIds.ToHashSet();
+
+        var result = new List<PosIdentityApplication>(applications.Count);
+        foreach (var application in applications)
+        {
+            var suggestions = await SuggestMatchesAsync(application, allowedCourseIds, ct);
+            var conflicts = await ConflictsAsync(application, ct);
+            var phone = PhoneNumbers.Normalize(application.SubmittedPhone);
+            var email = StudentDirectoryService.NormalizeEmail(application.SubmittedEmail);
+            var phoneExists = phone is not null && await _db.Students.AsNoTracking()
+                .AnyAsync(s => s.Phone == phone && s.Status != StudentStatuses.Merged, ct);
+            var emailExists = email is not null && await _db.Students.AsNoTracking()
+                .AnyAsync(s => s.Email != null && s.Email.Trim().ToLower() == email &&
+                               s.Status != StudentStatuses.Merged, ct);
+            var canCreate = application.StudentId is null && application.EnrollmentId is null &&
+                            phone is not null && !phoneExists && (email is null || !emailExists);
+
+            result.Add(new PosIdentityApplication
+            {
+                ApplicationId = application.ApplicationId,
+                Number = application.ApplicationNumber,
+                Name = FirstNonEmpty(application.SubmittedFullNameArabic,
+                    application.SubmittedFullNameEnglish) ?? "بدون اسم",
+                Phone = application.SubmittedPhone,
+                Email = application.SubmittedEmail,
+                Course = application.Course?.CourseNameArabic ?? application.Course?.CourseName ?? string.Empty,
+                Batch = application.Batch?.BatchCode ?? string.Empty,
+                Stage = application.Stage,
+                StageLabel = ApplicationStages.Label(application.Stage),
+                SubmittedAt = application.SubmittedAt,
+                PhoneVerified = verifiedSet.Contains(application.ApplicationId),
+                CanCreateStudent = canCreate,
+                CanDelete = application.EnrollmentId is null &&
+                            application.Stage != ApplicationStages.Enrolled,
+                Suggestions = suggestions.Select(s => new PosIdentitySuggestion
+                {
+                    StudentId = s.StudentId ?? 0,
+                    StudentNumber = s.StudentNumber ?? string.Empty,
+                    Name = s.FullName,
+                    Phone = s.Phone,
+                    Email = s.Email,
+                    Kind = s.Kind,
+                    Reason = s.Reason
+                }).Where(s => s.StudentId > 0).ToList(),
+                Conflicts = conflicts.Select(c => new PosIdentityConflict
+                {
+                    Kind = c.Kind,
+                    Message = c.Message,
+                    StudentId = c.StudentId,
+                    ApplicationId = c.ApplicationId
+                }).ToList()
+            });
+        }
+
+        return result;
     }
 
     private IQueryable<Application> ApplyFilters(
@@ -352,6 +432,14 @@ public class ApplicationIdentityService
         var suggestions = await SuggestMatchesAsync(application, allowedCourseIds, ct);
         var conflicts = await ConflictsAsync(application, ct);
 
+        var normalizedPhone = PhoneNumbers.Normalize(application.SubmittedPhone);
+        var normalizedEmail = StudentDirectoryService.NormalizeEmail(application.SubmittedEmail);
+        var phoneExists = normalizedPhone is not null && await _db.Students.AsNoTracking()
+            .AnyAsync(s => s.Phone == normalizedPhone && s.Status != StudentStatuses.Merged, ct);
+        var emailExists = normalizedEmail is not null && await _db.Students.AsNoTracking()
+            .AnyAsync(s => s.Email != null && s.Email.Trim().ToLower() == normalizedEmail &&
+                           s.Status != StudentStatuses.Merged, ct);
+
         var history = await _db.AuditLogs.AsNoTracking()
             .Where(l => l.EntityType == "Application" && l.EntityId == applicationId)
             .OrderByDescending(l => l.Timestamp)
@@ -374,7 +462,7 @@ public class ApplicationIdentityService
             .ToListAsync(ct);
 
         return new IdentityReviewDetails(application, verification, suggestions, conflicts, history,
-            students, transfers);
+            students, transfers, phoneExists, emailExists);
     }
 
     public async Task<IReadOnlyList<IdentityMatchSuggestion>> SuggestMatchesAsync(

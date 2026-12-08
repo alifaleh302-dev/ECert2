@@ -12,17 +12,25 @@
     var matches = Model.Suggestions;
     var hasMatch = matches.Count > 0;
     var activeMatch = matches.FirstOrDefault(m => m.IsActive);
-    var returnUrl = quickMode ? Url.Action("Quick") : null;
+    var returnUrl = quickMode ? (ViewBag.QuickReturnUrl as string ?? Url.Action("Quick")) : null;
+    var phoneExists = Model.PhoneExists;
+    var emailExists = Model.EmailExists;
+    var isNewGuest = !phoneExists && !emailExists;
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/identity-review.css" asp-append-version="true" />
+}
+
+<div class="identity-detail-page">
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
         @if (quickMode)
         {
-            <a asp-action="Quick" asp-route-afterId="@app.ApplicationId" class="btn btn-outline-secondary">
+            <a asp-action="Quick" asp-route-afterId="@app.ApplicationId" asp-route-returnUrl="@ViewBag.QuickReturnUrl" class="btn btn-outline-secondary">
                 <i class="bi bi-skip-forward"></i> تخطي
             </a>
-            <a asp-action="Index" class="btn btn-outline-primary">
+            <a href="@(ViewBag.QuickReturnUrl as string ?? Url.Action("Index"))" class="btn btn-outline-primary">
                 <i class="bi bi-list-check"></i> إنهاء المراجعة السريعة
             </a>
         }
@@ -42,41 +50,80 @@
     <div class="alert alert-danger" role="alert">@error</div>
 }
 
-<div class="a-card mb-3">
+<div class="a-card identity-detail-summary mb-3">
     <div class="a-card__body">
-        <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+        <div class="identity-detail-summary__head">
             <div>
-                <h2 class="h5 mb-1" dir="ltr">@app.ApplicationNumber</h2>
-                <div class="text-muted small">
+                <h2 class="identity-detail-summary__number" dir="ltr">@app.ApplicationNumber</h2>
+                <div class="identity-detail-summary__course">
                     @(app.Course?.CourseNameArabic ?? app.Course?.CourseName ?? "—")
-                    — الدفعة @(app.Batch?.BatchCode ?? "—")
+                    <span>·</span> الدفعة @(app.Batch?.BatchCode ?? "—")
                 </div>
             </div>
-            <div class="text-end">
+            <div class="identity-detail-summary__badges">
                 <span class="a-badge a-badge--info">@ApplicationStages.Label(app.Stage)</span>
                 <span class="a-badge @(unresolved ? "a-badge--warning" : "a-badge--success")">
                     @ApplicationIdentityStatuses.Label(app.IdentityStatus)
                 </span>
             </div>
         </div>
-        <dl class="row mb-0">
-            <dt class="col-sm-3">الاسم</dt>
-            <dd class="col-sm-9">@(app.SubmittedFullNameArabic ?? app.SubmittedFullNameEnglish ?? "—")</dd>
-            <dt class="col-sm-3">الهاتف</dt>
-            <dd class="col-sm-9" dir="ltr">@(app.SubmittedPhone ?? "—")</dd>
-            <dt class="col-sm-3">البريد</dt>
-            <dd class="col-sm-9" dir="ltr">@(app.SubmittedEmail ?? "—")</dd>
-            <dt class="col-sm-3">الجنس</dt>
-            <dd class="col-sm-9">@(app.SubmittedGender == "Female" ? "أنثى" : app.SubmittedGender == "Male" ? "ذكر" : "—")</dd>
-            <dt class="col-sm-3">تاريخ التقديم</dt>
-            <dd class="col-sm-9">@app.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</dd>
-        </dl>
+        <div class="identity-detail-grid">
+            <div class="identity-detail-field identity-detail-field--wide">
+                <span>الاسم</span>
+                <strong>@(app.SubmittedFullNameArabic ?? app.SubmittedFullNameEnglish ?? "—")</strong>
+            </div>
+            <div class="identity-detail-field">
+                <span>الهاتف</span>
+                <strong dir="ltr">@(app.SubmittedPhone ?? "—")</strong>
+            </div>
+            <div class="identity-detail-field">
+                <span>الجنس</span>
+                <strong>@(app.SubmittedGender == "Female" ? "أنثى" : app.SubmittedGender == "Male" ? "ذكر" : "—")</strong>
+            </div>
+            <div class="identity-detail-field identity-detail-field--wide">
+                <span>البريد</span>
+                <strong dir="ltr">@(app.SubmittedEmail ?? "—")</strong>
+            </div>
+            <div class="identity-detail-field identity-detail-field--wide">
+                <span>تاريخ التقديم</span>
+                <strong>@app.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</strong>
+            </div>
+        </div>
     </div>
 </div>
 
+@if (unresolved)
+{
+    <div class="alert alert-warning identity-detail-note d-flex gap-2 align-items-start" role="status">
+        <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+        <div>
+            <strong>تنبيه فقط: هذه الهوية غير مؤكدة.</strong>
+            <div class="d-flex flex-wrap gap-1 mt-2">
+                @if (!string.IsNullOrWhiteSpace(app.SubmittedPhone))
+                {
+                    <span class="a-badge @(phoneExists ? "a-badge--info" : "a-badge--success")">
+                        الهاتف: @(phoneExists ? "مسجّل مسبقًا" : "جديد")
+                    </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(app.SubmittedEmail))
+                {
+                    <span class="a-badge @(emailExists ? "a-badge--info" : "a-badge--success")">
+                        البريد: @(emailExists ? "مسجّل مسبقًا" : "جديد")
+                    </span>
+                }
+                @if (isNewGuest)
+                {
+                    <span class="a-badge a-badge--success">زائر جديد بالكامل</span>
+                }
+            </div>
+            <div class="small text-muted mt-2">لا يوجد رفض تلقائي؛ راجع البيانات واتخذ القرار المناسب.</div>
+        </div>
+    </div>
+}
+
 @if (Model.Conflicts.Count > 0)
 {
-    <div class="alert alert-warning" role="alert">
+    <div class="alert alert-warning identity-detail-note" role="alert">
         <ul class="mb-0">
             @foreach (var conflict in Model.Conflicts)
             {
@@ -88,15 +135,15 @@
 
 @if (!unresolved)
 {
-    <div class="alert alert-success">
+    <div class="alert alert-success identity-detail-note">
         <i class="bi bi-check-circle"></i> تمت مراجعة هوية هذا الطلب.
     </div>
 }
 else
 {
-    <div class="row g-3">
+    <div class="row g-3 identity-action-grid">
         <div class="col-12 col-lg-4">
-            <div class="a-card h-100">
+            <div class="a-card h-100 identity-action-card">
                 <div class="a-card__body">
                     <h3 class="h6"><i class="bi bi-person-check"></i> ربط بطالب موجود</h3>
                     @if (!canManage)
@@ -128,7 +175,7 @@ else
                                         @if (match.IsActive)
                                         {
                                             <form asp-action="Link" method="post" class="mt-2"
-                                                  onsubmit="return confirm('ربط الطلب بهذا الطالب؟');">
+                                                  data-confirm="ربط الطلب بهذا الطالب؟">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@app.ApplicationId" />
                                                 <input type="hidden" name="studentId" value="@studentId" />
@@ -159,7 +206,7 @@ else
         </div>
 
         <div class="col-12 col-lg-4">
-            <div class="a-card h-100">
+            <div class="a-card h-100 identity-action-card">
                 <div class="a-card__body">
                     <h3 class="h6"><i class="bi bi-person-plus"></i> طالب جديد</h3>
                     @if (!canManageStudents)
@@ -180,7 +227,7 @@ else
                             إنشاء سجل طالب جديد من بيانات الطلب وربطه به.
                         </p>
                         <form asp-action="CreateStudent" method="post"
-                              onsubmit="return confirm('إنشاء طالب جديد وربطه بالطلب؟');">
+                              data-confirm="إنشاء طالب جديد وربطه بالطلب؟">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@app.ApplicationId" />
                             <input type="hidden" name="phoneVerified" value="true" />
@@ -196,7 +243,7 @@ else
         </div>
 
         <div class="col-12 col-lg-4">
-            <div class="a-card h-100">
+            <div class="a-card h-100 identity-action-card">
                 <div class="a-card__body">
                     <h3 class="h6"><i class="bi bi-trash"></i> حذف</h3>
                     <p class="small text-muted">
@@ -209,7 +256,7 @@ else
                     else
                     {
                         <form asp-action="Delete" method="post"
-                              onsubmit="return confirm('نقل الطلب إلى سلة المهملات؟');">
+                              data-confirm="نقل الطلب إلى سلة المهملات؟">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@app.ApplicationId" />
                             <input type="hidden" name="reason" value="حذف من مراجعة الهوية" />
@@ -228,7 +275,7 @@ else
 
 @if (app.Student is not null)
 {
-    <div class="a-card mt-3">
+    <div class="a-card identity-linked-card mt-3">
         <div class="a-card__body">
             <h3 class="h6">الهوية المرتبطة</h3>
             <div class="fw-semibold">@app.Student.FullName</div>
@@ -237,4 +284,15 @@ else
                class="btn btn-sm btn-outline-primary mt-2">ملف الطالب</a>
         </div>
     </div>
+}
+</div>
+
+@section Scripts {
+    <script nonce="@Context.Items["CspNonce"]">
+        document.querySelectorAll('form[data-confirm]').forEach(form => {
+            form.addEventListener('submit', event => {
+                if (!confirm(form.dataset.confirm)) event.preventDefault();
+            });
+        });
+    </script>
 }

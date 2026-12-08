@@ -16,6 +16,12 @@
 }
 
 <div class="rp-actions no-print">
+    @if (ViewBag.ReturnUrl is string returnUrl)
+    {
+        <a href="@returnUrl" class="btn btn-outline-primary">
+            <i class="bi bi-cash-coin"></i> رجوع للتحصيل
+        </a>
+    }
     <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice?.InvoiceId" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-right"></i> العودة للفاتورة
     </a>

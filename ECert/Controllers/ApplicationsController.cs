@@ -433,7 +433,7 @@ public class ApplicationsController : Controller
         {
             CourseId = courseId,
             ReturnUrl = SafeReturnUrl(returnUrl),
-            Mode = mode == "existing" || studentId.HasValue ? "existing" : "new",
+            Mode = "existing",
             StudentSearch = q
         };
 

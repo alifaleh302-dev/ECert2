@@ -1,0 +1,395 @@
+/* Identity review queue + single-request review */
+
+.identity-mobile-list { display: none; }
+.identity-filter-toggle { display: none; }
+
+/* Single request summary */
+.identity-detail-summary__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.identity-detail-summary__number {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+.identity-detail-summary__course {
+    margin-top: 3px;
+    color: var(--a-text-3);
+    font-size: 0.78rem;
+}
+.identity-detail-summary__course span { opacity: 0.55; }
+.identity-detail-summary__badges {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.identity-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+.identity-detail-field {
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--a-border);
+    border-radius: 10px;
+    background: var(--a-surface-2);
+}
+.identity-detail-field--wide { grid-column: 1 / -1; }
+.identity-detail-field > span {
+    display: block;
+    color: var(--a-text-3);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+.identity-detail-field > strong {
+    display: block;
+    margin-top: 2px;
+    color: var(--a-text);
+    font-size: 0.82rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.identity-detail-note { border-radius: 12px; }
+.identity-action-card .a-card__body { padding: 16px; }
+.identity-action-card h3 { margin-bottom: 8px; }
+.identity-linked-card .a-card__body { padding: 14px 16px; }
+
+@media (max-width: 767.98px) {
+    .identity-review-page .page-header,
+    .identity-detail-page .page-header {
+        margin-bottom: 12px;
+        align-items: center;
+        gap: 8px;
+    }
+    .identity-review-page .page-header__title-row,
+    .identity-detail-page .page-header__title-row { gap: 8px; }
+    .identity-review-page .page-header h1,
+    .identity-detail-page .page-header h1 {
+        font-size: 1.12rem;
+        line-height: 1.25;
+    }
+    .identity-review-page .page-header-icon,
+    .identity-detail-page .page-header-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        font-size: 0.95rem;
+    }
+    .identity-review-page .page-desc,
+    .identity-detail-page .page-desc {
+        margin-top: 3px;
+        font-size: 0.72rem;
+        line-height: 1.45;
+    }
+    .identity-detail-page .page-actions { width: 100%; }
+    .identity-detail-page .page-actions .btn {
+        flex: 1;
+        min-height: 38px;
+        padding: 6px 10px;
+        font-size: 0.75rem;
+    }
+
+    /* Queue summary */
+    .identity-review-page .a-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        margin-bottom: 10px;
+    }
+    .identity-review-page .a-kpi {
+        padding: 9px 10px;
+        gap: 7px;
+        border-radius: 13px;
+    }
+    .identity-review-page .a-kpi__icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        font-size: 0.88rem;
+    }
+    .identity-review-page .a-kpi__label { font-size: 0.66rem; margin-bottom: 0; }
+    .identity-review-page .a-kpi__value { font-size: 1.18rem; }
+    .identity-review-page .a-kpi__hint { font-size: 0.62rem; margin-top: 1px; }
+
+    /* Quick filters become one horizontal strip */
+    .identity-review-page .a-segmented {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 14px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .identity-review-page .a-segmented::-webkit-scrollbar { display: none; }
+    .identity-review-page .a-segmented__item {
+        flex: 0 0 auto;
+        gap: 4px;
+        padding: 6px 9px;
+        font-size: 0.7rem;
+        white-space: nowrap;
+    }
+    .identity-review-page .a-segmented__count {
+        min-width: 17px;
+        height: 17px;
+        padding: 0 5px;
+        font-size: 0.6rem;
+    }
+
+    /* Search always visible, secondary filters behind a toggle */
+    .identity-review-page .a-toolbar {
+        gap: 7px;
+        padding: 9px;
+        border-radius: 14px;
+        margin-bottom: 9px;
+    }
+    .identity-review-page .a-toolbar__field,
+    .identity-review-page .a-toolbar__field--grow { flex: 1 1 100%; min-width: 0; }
+    .identity-review-page .a-toolbar__meta {
+        order: 2;
+        padding-top: 0;
+        font-size: 0.7rem;
+    }
+    .identity-review-page .a-toolbar__advanced { padding-top: 4px; }
+    .identity-review-page #identityFilterForm:not(.is-mobile-open) .a-toolbar__field:not(.a-toolbar__field--grow),
+    .identity-review-page #identityFilterForm:not(.is-mobile-open) .a-toolbar__actions,
+    .identity-review-page #identityFilterForm:not(.is-mobile-open) .a-toolbar__advanced {
+        display: none;
+    }
+    .identity-review-page #identityFilterForm.is-mobile-open .a-toolbar__field { flex: 1 1 calc(50% - 4px); }
+    .identity-review-page #identityFilterForm.is-mobile-open .a-toolbar__field--grow { flex: 1 1 100%; }
+    .identity-review-page #identityFilterForm.is-mobile-open .a-toolbar__actions { width: 100%; }
+    .identity-review-page #identityFilterForm.is-mobile-open .a-toolbar__actions .btn { flex: 1; min-height: 38px; }
+    .identity-filter-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 30px;
+        padding: 4px 9px;
+        border: 1px solid var(--a-border);
+        border-radius: 999px;
+        background: var(--a-surface);
+        color: var(--a-text-2);
+        font-size: 0.7rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .identity-filter-toggle[aria-expanded="true"] {
+        border-color: var(--a-brand);
+        background: var(--a-brand-soft);
+        color: var(--a-brand);
+    }
+    .identity-filter-toggle__count {
+        min-width: 17px;
+        height: 17px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: var(--a-brand);
+        color: #fff;
+        font-size: 0.6rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .identity-review-page .a-filter-chips { gap: 4px; margin-bottom: 8px; }
+    .identity-review-page .a-filter-chip { padding: 4px 8px; font-size: 0.68rem; }
+
+    /* Queue cards replace the table on phones */
+    .identity-review-page .identity-table-card { display: none; }
+    .identity-review-page #bulkBar { display: none !important; }
+    .identity-mobile-list {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+    .identity-mobile-card {
+        padding: 11px;
+        border: 1px solid var(--a-border);
+        border-radius: 14px;
+        background: var(--a-surface);
+        box-shadow: var(--a-e1);
+    }
+    .identity-mobile-card__top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .identity-mobile-card__identity {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+    .identity-mobile-card__avatar {
+        width: 34px;
+        height: 34px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        border-radius: 10px;
+        background: var(--a-brand-soft);
+        color: var(--a-brand);
+        font-size: 0.72rem;
+        font-weight: 800;
+    }
+    .identity-mobile-card__identity b {
+        display: block;
+        color: var(--a-text);
+        font-size: 0.82rem;
+        line-height: 1.25;
+    }
+    .identity-mobile-card__identity small {
+        display: block;
+        margin-top: 1px;
+        color: var(--a-text-3);
+        font-size: 0.65rem;
+    }
+    .identity-mobile-card__meta {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 8px;
+        color: var(--a-text-2);
+        font-size: 0.72rem;
+    }
+    .identity-mobile-card__meta > span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+    }
+    .identity-mobile-card__meta i { color: var(--a-text-3); font-size: 0.7rem; }
+    .identity-mobile-card__meta span span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .identity-mobile-card__course {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 7px;
+        color: var(--a-text-3);
+        font-size: 0.68rem;
+        white-space: nowrap;
+        overflow: hidden;
+    }
+    .identity-mobile-card__course i { flex: none; }
+    .identity-mobile-card__course span:not(.identity-mobile-card__dot) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .identity-mobile-card__dot { opacity: 0.45; }
+    .identity-mobile-card__status {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 8px;
+    }
+    .identity-mobile-card__phone {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.68rem;
+        font-weight: 700;
+    }
+    .identity-mobile-card__phone.is-verified { color: var(--a-success); }
+    .identity-mobile-card__phone.is-unverified { color: var(--a-danger); }
+    .identity-mobile-card__footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 9px;
+        padding-top: 8px;
+        border-top: 1px solid var(--a-border);
+    }
+    .identity-mobile-card__date {
+        color: var(--a-text-3);
+        font-size: 0.62rem;
+        white-space: nowrap;
+    }
+    .identity-mobile-card__footer .btn {
+        min-height: 32px;
+        padding: 4px 10px;
+        font-size: 0.7rem;
+        border-radius: 9px;
+    }
+
+    /* Single request */
+    .identity-detail-page .a-card { border-radius: 14px; }
+    .identity-detail-page .a-card__body { padding: 12px; }
+    .identity-detail-page .identity-detail-summary .a-card__body { padding: 12px; }
+    .identity-detail-summary__head { margin-bottom: 9px; gap: 8px; }
+    .identity-detail-summary__number { font-size: 0.92rem; white-space: nowrap; }
+    .identity-detail-summary__course { font-size: 0.7rem; }
+    .identity-detail-summary__badges .a-badge { font-size: 0.64rem; padding: 2px 7px; }
+    .identity-detail-grid { gap: 6px; }
+    .identity-detail-field { padding: 7px 9px; border-radius: 9px; }
+    .identity-detail-field > span { font-size: 0.62rem; }
+    .identity-detail-field > strong { font-size: 0.75rem; }
+    .identity-detail-page .alert {
+        padding: 9px 11px;
+        margin-bottom: 8px;
+        border-radius: 12px;
+        font-size: 0.72rem;
+        line-height: 1.5;
+    }
+    .identity-detail-page .alert strong { font-size: 0.76rem; }
+    .identity-detail-page .alert .a-badge { font-size: 0.62rem; padding: 2px 7px; }
+    .identity-detail-page .identity-detail-note ul { padding-inline-start: 16px; }
+    .identity-detail-page .identity-action-grid {
+        --bs-gutter-x: 0;
+        --bs-gutter-y: 7px;
+        margin-bottom: 0;
+    }
+    .identity-action-card .a-card__body { padding: 11px; }
+    .identity-action-card h3 { font-size: 0.8rem; margin-bottom: 5px; }
+    .identity-action-card p { font-size: 0.7rem; margin-bottom: 7px; line-height: 1.45; }
+    .identity-action-card .border.rounded { padding: 8px !important; }
+    .identity-action-card .btn { min-height: 38px; font-size: 0.75rem; }
+    .identity-action-card .alert { margin-bottom: 6px !important; }
+    .identity-linked-card .a-card__body { padding: 11px; }
+    .identity-linked-card h3 { font-size: 0.8rem; }
+}
+
+@media (min-width: 992px) {
+    .identity-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .identity-detail-field--wide { grid-column: span 2; }
+}
+
+@media (min-width: 1200px) {
+    .identity-review-page .a-toolbar {
+        display: grid;
+        grid-template-columns: minmax(240px, 2fr) repeat(4, minmax(130px, 1fr)) auto;
+        align-items: end;
+    }
+    .identity-review-page .a-toolbar__field,
+    .identity-review-page .a-toolbar__field--grow { min-width: 0; flex: none; }
+    .identity-review-page .a-toolbar__actions { align-self: end; }
+    .identity-review-page .a-toolbar__meta,
+    .identity-review-page .a-toolbar__advanced { grid-column: 1 / -1; }
+}
+
+@media (max-width: 767.98px) {
+    .identity-detail-page .page-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+    .identity-detail-page .page-actions .btn {
+        flex: 0 0 auto;
+        min-height: 36px;
+        padding: 5px 12px;
+        font-size: 0.72rem;
+    }
+}

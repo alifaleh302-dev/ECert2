@@ -1,10 +1,10 @@
 @model TraineeFormViewModel
 @{
-    var existingMode = Model.Mode == "existing";
+    var existingMode = true;
     var selectedStudent = Model.IsExistingStudent;
-    ViewData["Title"] = selectedStudent ? "تسجيل طالب موجود" : existingMode ? "اختيار طالب" : "متدرب جديد";
-    ViewData["PageIcon"] = selectedStudent ? "bi-person-check" : "bi-person-plus";
-    ViewData["PageDesc"] = "أضف طلب التحاق يدوياً لطالب جديد أو سجّل طالباً موجوداً في دورة ودفعة";
+    ViewData["Title"] = selectedStudent ? "تسجيل طالب موجود" : "اختيار طالب";
+    ViewData["PageIcon"] = "bi-person-check";
+    ViewData["PageDesc"] = "سجّل طالباً موجوداً في دورة ودفعة، أو ابحث عنه أولاً";
     ViewData["BreadcrumbParent"] = "طلبات الالتحاق";
     ViewData["BreadcrumbParentController"] = "Applications";
     Layout = "_AdminLayout";
@@ -17,16 +17,6 @@
     </div>
 </div>
 
-<div class="mb-3 d-flex gap-2">
-    <a asp-action="Create" asp-route-courseId="@Model.CourseId"
-       class="btn @(existingMode ? "btn-outline-primary" : "btn-primary")">
-        <i class="bi bi-person-plus"></i> طالب جديد
-    </a>
-    <a asp-action="Create" asp-route-mode="existing" asp-route-courseId="@Model.CourseId"
-       class="btn @(existingMode ? "btn-primary" : "btn-outline-primary")">
-        <i class="bi bi-search"></i> طالب موجود
-    </a>
-</div>
 
 @if (existingMode && !selectedStudent)
 {
@@ -79,7 +69,7 @@
                 {
                     <div class="a-note a-note--info">
                         <i class="bi bi-info-circle"></i>
-                        <div>لا يوجد طالب مطابق. جرّب بحثاً آخر أو أضف طالباً جديداً.</div>
+                        <div>لا يوجد طالب مطابق. جرّب بحثاً آخر، أو استخدم شاشة POS لتسجيل طالب جديد.</div>
                     </div>
                 }
             }

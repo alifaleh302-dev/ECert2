@@ -157,6 +157,8 @@ public class AddPaymentViewModel
 
     [Display(Name = "ملاحظات")]
     public string? Notes { get; set; }
+
+    public string? ReturnUrl { get; set; }
 }
 
 public class CreateUserViewModel

@@ -151,6 +151,14 @@
                     <i class="bi bi-speedometer2" aria-hidden="true"></i> لوحة التحكم
                 </a>
 
+                @if (User.CanAccessSection("Pos"))
+                {
+                    <a class="admin-nav__link admin-nav__link--pos @(IsActive("Pos") ? "is-active" : "")"
+                       asp-controller="Pos" asp-action="Index">
+                        <i class="bi bi-cash-coin" aria-hidden="true"></i> التحصيل السريع
+                    </a>
+                }
+
                 @foreach (var group in visibleGroups)
                 {
                     bool groupActive = group.Items.Any(i => ItemActive(i.Ctrl));

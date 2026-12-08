@@ -1,0 +1,526 @@
+@model PosViewModel
+@using System.Globalization
+@using System.Security.Claims
+@using System.Text.Json
+@{
+    ViewData["Title"] = "التحصيل السريع";
+    Layout = null;
+
+    var currency = ViewBag.Currency as string ?? "ر.ي";
+    var canManage = ViewBag.CanManage as bool? ?? false;
+    var canResolveIdentity = Model.CanResolveIdentity;
+    var canManageStudents = Model.CanManageStudents;
+    var displayName = User.Identity?.Name ?? "مستخدم النظام";
+    var roleName = User.FindFirst(ClaimTypes.Role)?.Value ?? "كاشير";
+    var userInitials = string.Concat((displayName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0]));
+    if (string.IsNullOrWhiteSpace(userInitials)) userInitials = "؟";
+
+    string Money(decimal value) => value.ToString("N0", CultureInfo.InvariantCulture);
+    string DueLabel(DateTime? due)
+    {
+        if (due is null) return "غير محدد";
+        if (due.Value.Date == DateTime.Today) return "اليوم";
+        if (due.Value.Date < DateTime.Today) return "متأخرة";
+        return due.Value.ToString("dd MMM", new CultureInfo("ar"));
+    }
+
+    var rows = Model.Invoices.Select(i => new
+    {
+        id = i.InvoiceId,
+        number = i.InvoiceNumber,
+        student = string.IsNullOrWhiteSpace(i.TraineeNameArabic) ? i.TraineeName : i.TraineeNameArabic,
+        studentEnglish = i.TraineeName,
+        initials = string.Concat((string.IsNullOrWhiteSpace(i.TraineeNameArabic) ? i.TraineeName : i.TraineeNameArabic)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])),
+        phone = i.TraineePhone,
+        course = i.Registration?.Course?.CourseNameArabic ?? i.Registration?.Course?.CourseName ?? "",
+        batch = i.Registration?.Batch?.Name ?? i.Registration?.Batch?.BatchCode ?? "",
+        total = i.TotalAmount,
+        paid = i.PaidAmount,
+        remaining = i.RemainingAmount,
+        dueLabel = DueLabel(i.DueDate),
+        dueDate = i.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        today = i.DueDate?.Date == DateTime.Today,
+        queue = true,
+        wait = "بانتظار الدفع",
+        status = i.PaidAmount > 0 ? "partial" : "unpaid",
+        identity = i.Registration?.StudentId is null ? "unresolved" : (string?)null,
+        studentUrl = i.Registration?.StudentId is int sid ? Url.Action("Details", "Students", new { id = sid }) : null
+    }).ToArray();
+
+    var jsonOptions = new JsonSerializerOptions
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Default,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+    var json = JsonSerializer.Serialize(rows, jsonOptions);
+    var returnUrl = Url.Action("Index", "Pos");
+    var quickReviewUrl = Url.Action("Quick", "IdentityReview", new { returnUrl });
+    var newApplicationUrl = Url.Action("Create", "Applications", new { returnUrl });
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="icon" href="~/icons/admin/icon-192.png">
+    <title>@ViewData["Title"] — ECERT</title>
+    <link rel="stylesheet" href="~/css/pos.css" asp-append-version="true">
+</head>
+<body>
+    @await Html.PartialAsync("_PosIcons")
+
+    <aside class="sys-rail" aria-label="تنقل النظام">
+        <a class="sys-rail__brand" asp-controller="Dashboard" asp-action="Index" title="ECERT">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/><path d="M24 12l3.1 7.1 7.7.8-5.8 5.1 1.6 7.6L24 28.9l-6.6 3.7 1.6-7.6-5.8-5.1 7.7-.8L24 12z" fill="currentColor"/></svg>
+        </a>
+        <nav class="sys-rail__nav">
+            <a class="sys-rail__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-dashboard"></use></svg><span>الرئيسية</span></a>
+            <a class="sys-rail__item" asp-controller="Applications" asp-action="Index"><svg class="icon"><use href="#i-inbox"></use></svg><span>الطلبات</span></a>
+            <a class="sys-rail__item is-active" asp-controller="Pos" asp-action="Index" aria-current="page"><svg class="icon"><use href="#i-cash"></use></svg><span>التحصيل</span></a>
+            <a class="sys-rail__item" asp-controller="Certificates" asp-action="Index"><svg class="icon"><use href="#i-award"></use></svg><span>الشهادات</span></a>
+            <a class="sys-rail__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-grid"></use></svg><span>المزيد</span></a>
+        </nav>
+        <a class="sys-rail__avatar" asp-controller="Users" asp-action="Index" title="@displayName">@userInitials</a>
+    </aside>
+
+    <div class="app">
+        <header class="topbar">
+            <div class="brand">
+                <div class="brand__mark" aria-hidden="true">
+                    <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/><circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="1" opacity=".35"/><path d="M24 12l3.1 7.1 7.7.8-5.8 5.1 1.6 7.6L24 28.9l-6.6 3.7 1.6-7.6-5.8-5.1 7.7-.8L24 12z" fill="currentColor"/></svg>
+                </div>
+                <div class="brand__text">
+                    <span class="brand__eyebrow">ECERT / مركز التدريب</span>
+                    <h1>شاشة التشغيل السريع</h1>
+                </div>
+            </div>
+
+            <div class="topbar__center">
+                <div class="shift-pill"><span class="dot"></span> متصل بالخادم</div>
+                <div class="topbar__clock" id="clock">--:--</div>
+                <span class="review-badge">نظام فعلي</span>
+            </div>
+
+            <div class="topbar__actions">
+                <button class="icon-btn" id="fullscreenBtn" type="button" title="ملء الشاشة" aria-label="ملء الشاشة">
+                    <svg class="icon"><use href="#i-fullscreen"></use></svg>
+                </button>
+                <a class="user-chip" asp-controller="Users" asp-action="Index">
+                    <span class="avatar avatar--sm">@userInitials</span>
+                    <span class="user-chip__text"><b>@displayName</b><small>@roleName</small></span>
+                </a>
+            </div>
+        </header>
+
+        <nav class="modebar" aria-label="أوضاع التشغيل">
+            <div class="mode-tabs" role="tablist">
+                <button class="mode-tab is-active" id="paymentsTab" data-mode="payments" type="button" role="tab" aria-selected="true">
+                    <svg class="icon"><use href="#i-cash"></use></svg>
+                    <span>تحصيل الفواتير</span>
+                    <span class="mode-count" id="openCount">@Model.OpenCount</span>
+                </button>
+                <button class="mode-tab" id="registerTab" data-mode="register" type="button" role="tab" aria-selected="false">
+                    <svg class="icon"><use href="#i-user"></use></svg>
+                    <span>تسجيل جديد</span>
+                </button>
+            </div>
+            <div class="modebar__right">
+                <button class="ghost-btn ghost-btn--queue" id="queueToggle" type="button">
+                    <svg class="icon"><use href="#i-queue"></use></svg>
+                    طابور التحصيل
+                    <span class="badge" id="queueCount">@Model.OpenCount</span>
+                </button>
+                <span class="keyhint"><kbd>F2</kbd> بحث</span>
+                <span class="keyhint"><kbd>F4</kbd> دفع</span>
+                <span class="keyhint"><kbd>F3</kbd> تسجيل</span>
+            </div>
+        </nav>
+
+        <main class="workspace">
+            <section class="view view--payments is-active" id="paymentsView" aria-label="تحصيل الفواتير">
+                <div class="panel panel--search">
+                    <div class="panel__head">
+                        <div>
+                            <p class="eyebrow">الخطوة 1</p>
+                            <h2>ابحث وابدأ التحصيل</h2>
+                            <p class="muted">امسح باركود الفاتورة أو ابحث بالهاتف، الاسم، أو رقم الفاتورة.</p>
+                        </div>
+                        <span class="live-pill"><span class="dot"></span> بحث فوري</span>
+                    </div>
+
+                    <div class="searchbox">
+                        <svg class="icon searchbox__icon"><use href="#i-search"></use></svg>
+                        <input id="invoiceSearch" type="search" autocomplete="off" value="@Model.Search" placeholder="ابحث برقم الفاتورة، الهاتف، أو اسم الطالب..." aria-label="بحث الفواتير">
+                        <span class="searchbox__hint"><kbd>Enter</kbd> اختيار</span>
+                        <button class="scan-btn" type="button" title="محاكاة مسح الباركود" id="scanBtn">
+                            <svg class="icon"><use href="#i-scan"></use></svg>
+                        </button>
+                    </div>
+
+                    <div class="quick-filters" role="group" aria-label="تصفية سريعة">
+                        <button class="chip is-active" data-filter="open" type="button">غير مدفوعة <span id="filterOpenCount">@Model.OpenCount</span></button>
+                        <button class="chip" data-filter="partial" type="button">جزئية <span>@Model.PartialCount</span></button>
+                        <button class="chip" data-filter="today" type="button">اليوم <span>@Model.TodayCount</span></button>
+                        @if (Model.UnresolvedCount > 0)
+                        {
+                            <a class="chip chip--identity" id="identityChip" href="@quickReviewUrl">هوية معلّقة <span id="identityCount">@Model.UnresolvedCount</span></a>
+                        }
+                    </div>
+
+                    @if (Model.IdentityApplications.Any())
+                    {
+                        <div class="identity-queue" id="identityQueue">
+                            <div class="section-label">
+                                <span>هوية معلّقة — إجراءات سريعة</span>
+                                <span class="muted"><span id="identityLoadedCount">@Model.IdentityApplications.Count</span> من <span id="identityTotalCount">@Model.UnresolvedCount</span></span>
+                            </div>
+                            @foreach (var item in Model.IdentityApplications)
+                            {
+                                var linkBlocked = item.Conflicts.Any(c => c.Kind == "split-identity" || c.Kind == "active-seat");
+                                <button class="identity-row" type="button" data-identity-open="@item.ApplicationId" aria-label="عرض تفاصيل الطلب @item.Number">
+                                    <span class="identity-row__avatar">@item.Name.Substring(0, Math.Min(2, item.Name.Length))</span>
+                                    <span class="identity-row__main">
+                                        <b>@item.Name</b>
+                                        <small>@item.Number · @item.Course</small>
+                                    </span>
+                                    <span class="identity-row__badges">
+                                        @if (item.Conflicts.Any())
+                                        {
+                                            <span class="identity-row__badge identity-row__badge--warn">تعارض</span>
+                                        }
+                                        else if (item.Suggestions.Any())
+                                        {
+                                            <span class="identity-row__badge identity-row__badge--match">تطابق</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="identity-row__badge">جديد</span>
+                                        }
+                                        <span class="identity-row__badge identity-row__badge--phone">@(item.PhoneVerified ? "هاتف مؤكد" : "هاتف غير مؤكد")</span>
+                                        <svg class="icon identity-row__chevron"><use href="#i-chevron"></use></svg>
+                                    </span>
+                                </button>
+                                <template id="identityTemplate-@item.ApplicationId">
+                                    <article class="identity-card" data-application="@item.ApplicationId" data-identity-name="@item.Name">
+                                        <div class="identity-card__head">
+                                            <span class="identity-card__icon"><svg class="icon"><use href="#i-identity"></use></svg></span>
+                                            <div class="identity-card__who">
+                                                <b>@item.Name</b>
+                                                <small>@item.Number · @item.Course · @item.Batch</small>
+                                            </div>
+                                            <span class="status-badge @(item.PhoneVerified ? "status-badge--queue" : "status-badge--unpaid")">
+                                                @(item.PhoneVerified ? "هاتف مؤكد" : "هاتف غير مؤكد")
+                                            </span>
+                                        </div>
+
+                                        <div class="identity-card__contact">
+                                            @if (!string.IsNullOrWhiteSpace(item.Phone))
+                                            {
+                                                <span class="phone">@item.Phone</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(item.Email))
+                                            {
+                                                <span class="identity-card__email">@item.Email</span>
+                                            }
+                                            <span class="identity-card__date">@item.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</span>
+                                        </div>
+
+                                        @if (item.Conflicts.Any())
+                                        {
+                                            <div class="identity-card__conflicts">
+                                                @foreach (var conflict in item.Conflicts)
+                                                {
+                                                    <span class="identity-conflict identity-conflict--@conflict.Kind">
+                                                        <svg class="icon"><use href="#i-alert"></use></svg>@conflict.Message
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+
+                                        @if (item.Suggestions.Any())
+                                        {
+                                            <div class="identity-card__suggestions">
+                                                @foreach (var suggestion in item.Suggestions)
+                                                {
+                                                    <div class="identity-suggestion">
+                                                        <span class="identity-suggestion__avatar">@suggestion.Name.Substring(0, Math.Min(2, suggestion.Name.Length))</span>
+                                                        <span class="identity-suggestion__body">
+                                                            <b>@suggestion.Name</b>
+                                                            <small>@suggestion.Reason · @suggestion.StudentNumber</small>
+                                                        </span>
+                                                        @if (canResolveIdentity && !linkBlocked)
+                                                        {
+                                                            <button class="identity-action identity-action--link" type="button"
+                                                                    data-identity-action="link" data-student-id="@suggestion.StudentId">
+                                                                ربط
+                                                            </button>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <p class="identity-card__hint">لا يوجد تطابق مباشر بالهاتف أو البريد — يمكن إنشاء ملف جديد بعد التحقق.</p>
+                                        }
+                                        @if (linkBlocked)
+                                        {
+                                            <p class="identity-card__hint">الربط غير متاح بسبب تعارض نشط في نفس الدفعة — راجع الطلب أو احذفه.</p>
+                                        }
+
+                                        <div class="identity-card__actions">
+                                            @if (canManageStudents && item.CanCreateStudent)
+                                            {
+                                                <button class="identity-action identity-action--create" type="button" data-identity-action="create">
+                                                    إنشاء طالب
+                                                </button>
+                                            }
+                                            @if (canResolveIdentity && !item.PhoneVerified)
+                                            {
+                                                <button class="identity-action" type="button" data-identity-action="confirm-phone">
+                                                    تأكيد الهاتف
+                                                </button>
+                                            }
+                                            @if (canResolveIdentity && item.CanDelete)
+                                            {
+                                                <button class="identity-action identity-action--danger" type="button" data-identity-action="delete">
+                                                    حذف
+                                                </button>
+                                            }
+                                            <a class="identity-action identity-action--review"
+                                               href="@Url.Action("Details", "IdentityReview", new { id = item.ApplicationId, returnUrl })">
+                                                مراجعة كاملة
+                                            </a>
+                                        </div>
+                                    </article>
+                                </template>
+                            }
+                            <div class="identity-empty" id="identityEmpty" hidden>لا توجد طلبات هوية معلقة الآن.</div>
+                            @if (Model.UnresolvedCount > Model.IdentityApplications.Count)
+                            {
+                                <a class="identity-more" href="@Url.Action("Index", "IdentityReview")">
+                                    عرض كل @Model.UnresolvedCount طلبًا
+                                    <svg class="icon"><use href="#i-arrow-left"></use></svg>
+                                </a>
+                            }
+                        </div>
+                    }
+
+                    <div class="identity-drawer" id="identityDrawer" hidden>
+                        <div class="identity-drawer__backdrop" data-identity-close></div>
+                        <section class="identity-drawer__panel" role="dialog" aria-modal="true" aria-labelledby="identityDrawerTitle">
+                            <header class="identity-drawer__head">
+                                <div>
+                                    <p class="eyebrow">طلب هوية معلّق</p>
+                                    <h2 id="identityDrawerTitle">تفاصيل الطلب</h2>
+                                </div>
+                                <button class="identity-drawer__close" type="button" data-identity-close aria-label="إغلاق">
+                                    <svg class="icon"><use href="#i-close"></use></svg>
+                                </button>
+                            </header>
+                            <div class="identity-drawer__body" id="identityDrawerBody"></div>
+                        </section>
+                    </div>
+
+                    <div class="section-label"><span>النتائج</span><span class="muted" id="resultCount">@Model.Invoices.Count فواتير</span></div>
+                    <div class="result-list" id="invoiceResults" aria-live="polite"></div>
+
+                    <div class="queue-card" id="queueCard">
+                        <div class="queue-card__head">
+                            <div><p class="eyebrow">وصول سريع</p><h3>طلبات بانتظار الدفع</h3><p class="queue-card__hint">طلبات تنتظر الدفع — اضغط لبدء التحصيل، وحل الهوية إن لزم.</p></div>
+                            <button class="text-btn" id="nextQueueBtn" type="button">التالي <svg class="icon"><use href="#i-chevron"></use></svg></button>
+                        </div>
+                        <div class="queue-list" id="queueList"></div>
+                    </div>
+                </div>
+
+                <div class="panel panel--summary" id="paymentSummary" aria-live="polite">
+                    <div class="empty-summary">
+                        <div class="empty-visual">
+                            <div class="empty-visual__ring"></div>
+                            <div class="empty-visual__ring"></div>
+                            <div class="empty-visual__core"><svg class="icon"><use href="#i-receipt"></use></svg></div>
+                        </div>
+                        <h2>اختر فاتورة للبدء</h2>
+                        <p>ابحث في اليمين، أو اختر من طابور التحصيل. سيظهر هنا الملخص ولوحة الدفع.</p>
+                        <div class="empty-stats">
+                            <div class="empty-stat"><b>@Model.OpenCount</b><span>فاتورة مفتوحة</span></div>
+                            <div class="empty-stat"><b>@Money(Model.Invoices.Sum(i => i.RemainingAmount))</b><span>إجمالي مستحق</span></div>
+                            <div class="empty-stat"><b>@Money(Model.TodayCollected)</b><span>محصّل اليوم</span></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="view view--register" id="registerView" aria-label="تسجيل جديد">
+                <div class="panel panel--search">
+                    <div class="mobile-stepper" id="mobileStepper">
+                        <button class="mobile-back" id="regBackBtn" type="button"><svg class="icon"><use href="#i-arrow-left"></use></svg> رجوع</button>
+                        <div class="mobile-steps" aria-label="خطوات التسجيل">
+                            <span data-step="1" class="is-active">1 الطالب</span>
+                            <span data-step="2">2 الدورة</span>
+                            <span data-step="3">3 الدفع</span>
+                        </div>
+                    </div>
+                    <div class="panel__head">
+                        <div>
+                            <p class="eyebrow">تسجيل سريع</p>
+                            <h2>ابدأ من الطالب</h2>
+                            <p class="muted">ابحث عن طالب موجود، أو أنشئ ملفًا سريعًا في أقل من دقيقة.</p>
+                        </div>
+                        <span class="live-pill live-pill--warm"><span class="dot"></span> وضع POS</span>
+                    </div>
+
+                    <div class="student-switch" role="tablist" aria-label="نوع الطالب">
+                        <button class="switch-card is-active" data-student-type="existing" type="button">
+                            <span class="switch-card__icon"><svg class="icon"><use href="#i-search"></use></svg></span>
+                            <span><b>طالب موجود</b><small>ابحث بالهاتف أو الاسم</small></span>
+                        </button>
+                        <button class="switch-card" data-student-type="new" type="button">
+                            <span class="switch-card__icon"><svg class="icon"><use href="#i-plus"></use></svg></span>
+                            <span><b>طالب جديد</b><small>بيانات مختصرة وسريعة</small></span>
+                        </button>
+                    </div>
+
+                    <div id="existingStudentPanel">
+                        <div class="searchbox searchbox--compact">
+                            <svg class="icon searchbox__icon"><use href="#i-search"></use></svg>
+                            <input id="studentSearch" type="search" autocomplete="off" placeholder="ابحث باسم الطالب أو رقم الهاتف..." aria-label="بحث الطلاب">
+                            <span class="searchbox__hint"><kbd>Enter</kbd> اختيار</span>
+                        </div>
+                        <div class="student-results" id="studentResults"></div>
+                    </div>
+
+                    <div id="newStudentPanel" hidden>
+                        <form class="quick-form" id="quickStudentForm" autocomplete="off">
+                            <label class="field field--full">
+                                <span>الاسم بالعربية <b class="req">*</b></span>
+                                <input id="newName" type="text" placeholder="مثال: أحمد محمد الشامي" required>
+                            </label>
+                            <label class="field">
+                                <span>رقم الهاتف <b class="req">*</b></span>
+                                <input id="newPhone" type="tel" inputmode="tel" placeholder="7xxxxxxxx" required>
+                            </label>
+                            <label class="field field--gender">
+                                <span>الجنس <b class="req">*</b></span>
+                                <div class="radio-group" role="radiogroup" aria-label="الجنس">
+                                    <label class="radio-pill"><input type="radio" name="newGender" value="Male"><span>ذكر</span></label>
+                                    <label class="radio-pill"><input type="radio" name="newGender" value="Female"><span>أنثى</span></label>
+                                </div>
+                            </label>
+                            <label class="field field--full">
+                                <span>البريد الإلكتروني <em>اختياري</em></span>
+                                <input id="newEmail" type="email" placeholder="name@example.com">
+                            </label>
+                        </form>
+                        <p class="form-note"><svg class="icon"><use href="#i-alert"></use></svg> الاسم الإنجليزي والبريد يمكن استكمالهما لاحقًا قبل إصدار الشهادة.</p>
+                    </div>
+
+                    <div class="section-label"><span>الدورة والدفعة</span><span class="muted">اختر مرة واحدة</span></div>
+                    <div class="course-grid" id="courseGrid"></div>
+                    <div class="batch-strip" id="batchStrip"></div>
+
+                    <div id="academicPanel" hidden>
+                        <div class="section-label"><span>البيانات الجامعية</span><span class="muted">مطلوبة لهذه الدورة</span></div>
+                        <div class="academic-grid">
+                            <label class="field">
+                                <span>الجامعة <b class="req">*</b></span>
+                                <select id="academicUniversity"></select>
+                            </label>
+                            <label class="field">
+                                <span>الكلية <b class="req">*</b></span>
+                                <select id="academicCollege" disabled></select>
+                            </label>
+                            <label class="field">
+                                <span>التخصص <b class="req">*</b></span>
+                                <select id="academicSpecialization" disabled></select>
+                            </label>
+                            <label class="field">
+                                <span>المستوى الدراسي <b class="req">*</b></span>
+                                <select id="academicLevel" disabled></select>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mobile-actions" id="regMobileActions">
+                        <button class="ghost-btn" id="regPrevBtn" type="button">رجوع</button>
+                        <button class="primary-btn" id="regNextBtn" type="button">متابعة للدورة</button>
+                    </div>
+                </div>
+
+                <div class="panel panel--summary" id="registrationSummary" aria-live="polite"></div>
+            </section>
+        </main>
+
+        <footer class="statusbar">
+            <div class="statusbar__left"><span class="dot"></span> متصل بالخادم <span class="sep"></span> محصّل اليوم <b>@Money(Model.TodayCollected) @currency</b></div>
+            <div class="statusbar__keys">
+                <span><kbd>F2</kbd> بحث / دفع</span>
+                <span><kbd>F3</kbd> تسجيل</span>
+                <span><kbd>Esc</kbd> مسح</span>
+                <span><kbd>Alt</kbd> + <kbd>1..4</kbd> طريقة الدفع</span>
+            </div>
+            <div class="statusbar__right">ECERT POS · الإصدار 1.0</div>
+        </footer>
+        <div class="payment-backdrop" id="paymentBackdrop"></div>
+    </div>
+
+    <nav class="sys-bottom-nav" aria-label="التنقل السريع">
+        <a class="sys-bottom-nav__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-dashboard"></use></svg><span>الرئيسية</span></a>
+        <a class="sys-bottom-nav__item" asp-controller="Applications" asp-action="Index"><svg class="icon"><use href="#i-inbox"></use></svg><span>الطلبات</span></a>
+        <a class="sys-bottom-nav__item is-active" asp-controller="Pos" asp-action="Index" aria-current="page"><svg class="icon"><use href="#i-cash"></use></svg><span>التحصيل</span></a>
+        <a class="sys-bottom-nav__item" asp-controller="Certificates" asp-action="Index"><svg class="icon"><use href="#i-award"></use></svg><span>الشهادات</span></a>
+        <a class="sys-bottom-nav__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-more"></use></svg><span>المزيد</span></a>
+    </nav>
+
+    <div class="mobile-sheet" id="queueSheet" hidden>
+        <div class="mobile-sheet__backdrop" data-close-sheet></div>
+        <div class="mobile-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="queueSheetTitle">
+            <div class="mobile-sheet__handle"></div>
+            <div class="mobile-sheet__head">
+                <div><p class="eyebrow">وصول سريع</p><h3 id="queueSheetTitle">طلبات بانتظار الدفع</h3><p class="queue-card__hint">طلبات تنتظر الدفع — اضغط لبدء التحصيل.</p></div>
+                <button class="icon-btn" data-close-sheet type="button" aria-label="إغلاق"><svg class="icon"><use href="#i-close"></use></svg></button>
+            </div>
+            <div class="mobile-sheet__list" id="mobileQueueList"></div>
+        </div>
+    </div>
+
+    <form id="posPayForm" method="post" action="@Url.Action("Add", "Payments")" hidden>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="InvoiceId" id="posInvoiceId">
+        <input type="hidden" name="Amount" id="posAmount">
+        <input type="hidden" name="PaymentMethod" id="posMethod">
+        <input type="hidden" name="Notes" id="posNotes">
+        <input type="hidden" name="ReturnUrl" value="@returnUrl">
+    </form>
+
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+    <script id="posData" type="application/json">@Html.Raw(json)</script>
+    <script nonce="@Context.Items["CspNonce"]">
+        window.POS_CONFIG = {
+            currency: @Html.Raw(JsonSerializer.Serialize(currency)),
+            canManage: @(canManage ? "true" : "false"),
+            initialFilter: @Html.Raw(JsonSerializer.Serialize(Model.Filter)),
+            initialSearch: @Html.Raw(JsonSerializer.Serialize(Model.Search ?? "")),
+            todayCollected: @Html.Raw(JsonSerializer.Serialize(Model.TodayCollected)),
+            identityUrl: @Html.Raw(JsonSerializer.Serialize(quickReviewUrl)),
+            newApplicationUrl: @Html.Raw(JsonSerializer.Serialize(newApplicationUrl)),
+            canRegister: @(Model.CanRegister ? "true" : "false"),
+            canResolveIdentity: @(Model.CanResolveIdentity ? "true" : "false"),
+            canManageStudents: @(Model.CanManageStudents ? "true" : "false"),
+            identityLinkUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("IdentityLink", "Pos"))),
+            identityCreateUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("IdentityCreateStudent", "Pos"))),
+            identityConfirmPhoneUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("IdentityConfirmPhone", "Pos"))),
+            identityDeleteUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("IdentityDelete", "Pos"))),
+            registrationCourses: @Html.Raw(JsonSerializer.Serialize(Model.RegistrationCourses, jsonOptions)),
+            academicCatalog: @Html.Raw(JsonSerializer.Serialize(Model.AcademicCatalog, jsonOptions)),
+            studentSearchUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("StudentSearch", "Pos"))),
+            createRegistrationUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("CreateRegistration", "Pos")))
+        };
+    </script>
+    <script src="~/js/pos.js" asp-append-version="true"></script>
+</body>
+</html>

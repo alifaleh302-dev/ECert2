@@ -49,6 +49,9 @@ public class PaymentsController : Controller
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
 
+    private string? SafeReturnUrl(string? returnUrl) =>
+        !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+
     private static bool CanAccess(ClaimsPrincipal user, Invoice invoice) =>
         invoice.Registration != null && user.CanAccessCourse(invoice.Registration.CourseId);
 
@@ -95,7 +98,7 @@ public class PaymentsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Add(int invoiceId)
+    public async Task<IActionResult> Add(int invoiceId, string? returnUrl = null)
     {
         if (!HasPermission("manage-payments")) return Forbid();
         var invoice = await _db.Invoices.Include(i => i.Registration).FirstOrDefaultAsync(i => i.InvoiceId == invoiceId);
@@ -112,7 +115,7 @@ public class PaymentsController : Controller
             return RedirectToAction("Details", "Invoices", new { id = invoiceId });
         }
         ViewBag.Invoice = invoice;
-        return View(new AddPaymentViewModel { InvoiceId = invoiceId });
+        return View(new AddPaymentViewModel { InvoiceId = invoiceId, ReturnUrl = SafeReturnUrl(returnUrl) });
     }
 
     [HttpPost]
@@ -139,26 +142,19 @@ public class PaymentsController : Controller
         if (await _periods.IsLockedAsync(DateTime.Now))
         {
             TempData["Error"] = await _periods.BlockedMessageAsync(DateTime.Now);
-            return RedirectToAction("Add", new { invoiceId = model.InvoiceId });
+            return RedirectToAction("Add", new { invoiceId = model.InvoiceId, returnUrl = SafeReturnUrl(model.ReturnUrl) });
         }
 
         if (model.Amount <= 0)
         {
             TempData["Error"] = "المبلغ يجب أن يكون أكبر من صفر!";
-            return RedirectToAction("Add", new { invoiceId = model.InvoiceId });
-        }
-
-        // Validate reference number for non-cash payments
-        if (model.PaymentMethod != "Cash" && string.IsNullOrWhiteSpace(model.ReferenceNumber))
-        {
-            TempData["Error"] = "رقم السند مطلوب عند اختيار طريقة دفع إلكترونية!";
-            return RedirectToAction("Add", new { invoiceId = model.InvoiceId });
+            return RedirectToAction("Add", new { invoiceId = model.InvoiceId, returnUrl = SafeReturnUrl(model.ReturnUrl) });
         }
 
         if (model.Amount > invoice.RemainingAmount)
         {
             TempData["Error"] = "المبلغ أكبر من المتبقي!";
-            return RedirectToAction("Add", new { invoiceId = model.InvoiceId });
+            return RedirectToAction("Add", new { invoiceId = model.InvoiceId, returnUrl = SafeReturnUrl(model.ReturnUrl) });
         }
 
         var payment = new Payment
@@ -183,7 +179,7 @@ public class PaymentsController : Controller
         {
             await transaction.RollbackAsync();
             TempData["Error"] = "المبلغ أكبر من المتبقي!";
-            return RedirectToAction("Add", new { invoiceId = model.InvoiceId });
+            return RedirectToAction("Add", new { invoiceId = model.InvoiceId, returnUrl = SafeReturnUrl(model.ReturnUrl) });
         }
 
         _db.Payments.Add(payment);
@@ -210,7 +206,7 @@ public class PaymentsController : Controller
         await NotifyReceiptAsync(payment, invoice);
 
         TempData["Success"] = $"تم تسجيل دفعة بقيمة {model.Amount:N2} {await _settings.GetCurrencySymbolAsync()} بنجاح.";
-        return RedirectToAction("Receipt", new { id = payment.PaymentId });
+        return RedirectToAction("Receipt", new { id = payment.PaymentId, returnUrl = SafeReturnUrl(model.ReturnUrl) });
     }
 
     /// <summary>
@@ -218,7 +214,7 @@ public class PaymentsController : Controller
     /// WhatsApp share link. Rendered on its own print-friendly layout.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Receipt(int id)
+    public async Task<IActionResult> Receipt(int id, string? returnUrl = null)
     {
         if (!User.HasAnyPermission(AdminPermissions.ManagePayments, AdminPermissions.ViewPayments)) return Forbid();
         var payment = await _db.Payments
@@ -241,6 +237,7 @@ public class PaymentsController : Controller
             await _db.SaveChangesAsync();
         }
 
+        ViewBag.ReturnUrl = SafeReturnUrl(returnUrl);
         ViewBag.VerificationUrl = _receipts.BuildVerificationUrl(payment.PublicId!, GetPublicBaseUrl());
         ViewBag.QrDataUri = _receipts.BuildQrDataUri((string)ViewBag.VerificationUrl);
         ViewBag.WhatsAppLink = WhatsAppLinkBuilder.BuildLink(payment.Invoice.TraineePhone,
