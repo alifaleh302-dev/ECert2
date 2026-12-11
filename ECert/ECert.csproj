@@ -28,7 +28,7 @@
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <!-- Rasterises the social share cards (Open Graph images) for chat previews. HarfBuzz
          provides Arabic shaping; the native assets ship the Linux binaries the container needs. -->
-    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="2.88.9" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="2.88.9" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="2.8.2.5" />
