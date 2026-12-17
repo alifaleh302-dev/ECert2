@@ -150,31 +150,31 @@ WHERE existing.`CourseInstructorId` IS NULL;");
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {
         if (!await ColumnExistsAsync(table, column))
-            await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+            await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
     }
 
     private async Task AddForeignKeyIfMissingAsync(string table, string constraintName, string definition)
     {
         if (await ConstraintExistsAsync(table, constraintName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD CONSTRAINT `{constraintName}` {definition};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD CONSTRAINT `{constraintName}` {definition};");
     }
 
     private async Task AddIndexIfMissingAsync(string table, string indexName, string definition)
     {
         if (await IndexExistsAsync(table, indexName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD {definition};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD {definition};");
     }
 
     private async Task DropForeignKeyAsync(string table, string constraintName)
     {
         if (!await ConstraintExistsAsync(table, constraintName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` DROP FOREIGN KEY `{constraintName}`;");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` DROP FOREIGN KEY `{constraintName}`;");
     }
 
     private async Task DropIndexAsync(string table, string indexName)
     {
         if (!await IndexExistsAsync(table, indexName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` DROP INDEX `{indexName}`;");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` DROP INDEX `{indexName}`;");
     }
 
     private async Task DropIndexesForColumnAsync(string table, string column)

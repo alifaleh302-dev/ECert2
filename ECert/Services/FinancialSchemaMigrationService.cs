@@ -134,14 +134,14 @@ CREATE TABLE IF NOT EXISTS `AccountingPeriodLocks` (
     private async Task EnsureColumnAsync(string tableName, string columnName, string definitionSql)
     {
         if (await ColumnExistsAsync(tableName, columnName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task EnsureIndexAsync(string tableName, string indexName, string columns, bool unique)
     {
         if (await IndexExistsAsync(tableName, indexName)) return;
         var uniqueKeyword = unique ? "UNIQUE " : string.Empty;
-        await _db.Database.ExecuteSqlRawAsync($"CREATE {uniqueKeyword}INDEX `{indexName}` ON `{tableName}` ({columns});");
+        await _db.Database.ExecuteDdlAsync($"CREATE {uniqueKeyword}INDEX `{indexName}` ON `{tableName}` ({columns});");
     }
 
     private async Task<bool> ColumnExistsAsync(string tableName, string columnName)

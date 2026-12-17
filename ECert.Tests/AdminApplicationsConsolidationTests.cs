@@ -56,7 +56,7 @@ public class AdminApplicationsConsolidationTests
         var admin = await SignInAdminAsync();
         var html = WebUtility.HtmlDecode(await admin.GetStringAsync("/Applications"));
 
-        Assert.Contains("/Applications/Create", html);
+        Assert.Contains("mode=register", html);
         Assert.Contains("/Applications/Import", html);
         Assert.Contains("/Applications/ExportXlsx", html);
         Assert.Contains("قبول المحدد", html);
@@ -140,15 +140,12 @@ public class AdminApplicationsConsolidationTests
         var name = UniqueName("متدرب يدوي");
         var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
 
-        var response = await admin.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
+        var response = await admin.PostFormAsync("/Pos", "/Pos/CreateRegistration", new Dictionary<string, string>
         {
             ["FullNameArabic"] = name,
-            ["FullNameEnglish"] = "Manual Trainee",
             ["Phone"] = phone,
             ["Gender"] = "Male",
-            ["CourseId"] = courseId.ToString(),
-            ["BatchId"] = batchId.ToString(),
-            ["AcceptImmediately"] = "true"
+            ["BatchId"] = batchId.ToString()
         });
         response.EnsureSuccessStatusCode();
 
@@ -225,18 +222,20 @@ public class AdminApplicationsConsolidationTests
         var seed = await _fixture.Factory.SeedPortalStudentAsync(
             phone, courseId: courseId, invoiceTotal: 500m, invoicePaid: 0m,
             status: EnrollmentStatuses.Accepted);
+        var invoiceId = seed.InvoiceId
+            ?? throw new InvalidOperationException("Seeded portal student has no invoice.");
 
         var admin = await SignInAdminAsync();
-        var html = WebUtility.HtmlDecode(await admin.GetStringAsync($"/Invoices/Details/{seed.InvoiceId}"));
+        var html = WebUtility.HtmlDecode(await admin.GetStringAsync($"/Invoices/Details/{invoiceId}"));
         Assert.Contains("الإعفاء المالي", html);
         Assert.Contains("RequestExemption", html);
         Assert.Contains("رسوم الشهادة", html);
         Assert.Contains("ActivateCertificateFee", html);
 
-        var token = await admin.FetchTokenAsync($"/Invoices/Details/{seed.InvoiceId}");
+        var token = await admin.FetchTokenAsync($"/Invoices/Details/{invoiceId}");
         var response = await admin.PostFormWithTokenAsync(token, "/Invoices/RequestExemption", new[]
         {
-            new KeyValuePair<string, string>("InvoiceId", seed.InvoiceId.ToString()),
+            new KeyValuePair<string, string>("InvoiceId", invoiceId.ToString()),
             new KeyValuePair<string, string>("RegistrationId", seed.RegistrationId.ToString()),
             new KeyValuePair<string, string>("ExemptionAmount", "100"),
             new KeyValuePair<string, string>("Reason", "منحة")

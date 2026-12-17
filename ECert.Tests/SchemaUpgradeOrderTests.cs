@@ -40,6 +40,10 @@ ALTER TABLE `AuditLogs` DROP COLUMN `RowHash`;
 ALTER TABLE `ExpenseCategories` DROP COLUMN `MaxAmount`;
 ALTER TABLE `Expenses` DROP COLUMN `SubmittedByUserId`;
 ALTER TABLE `InAppNotifications` DROP COLUMN `PushSentAt`;
+ALTER TABLE `Applications` DROP INDEX `IX_Applications_DeletedAt`;
+ALTER TABLE `Applications` DROP COLUMN `DeleteReason`;
+ALTER TABLE `Applications` DROP COLUMN `DeletedAt`;
+ALTER TABLE `Applications` DROP COLUMN `DeletedBy`;
 ALTER TABLE `Students` DROP COLUMN `PhoneVerifiedAt`;
 ALTER TABLE `StudentProfileChangeRequests` DROP COLUMN `RequestedGender`;
 ALTER TABLE `StudentProfileChangeRequests` DROP COLUMN `RequestedUniversityId`;
@@ -75,6 +79,7 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.False(await bootstrap.TableExistsAsync("StudentPushDevices"));
             Assert.False(await bootstrap.TableExistsAsync("ApplicationMessages"));
             Assert.False(await bootstrap.TableExistsAsync("ApplicationContactVerifications"));
+            Assert.False(await bootstrap.ColumnExistsAsync("Applications", "DeletedAt"));
         }
         finally
         {
@@ -108,6 +113,10 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.True(await upgraded.TableExistsAsync("StudentPushDevices"));
             Assert.True(await upgraded.TableExistsAsync("ApplicationMessages"));
             Assert.True(await upgraded.TableExistsAsync("ApplicationContactVerifications"));
+            Assert.True(await upgraded.ColumnExistsAsync("Applications", "DeletedAt"));
+            Assert.True(await upgraded.ColumnExistsAsync("Applications", "DeleteReason"));
+            Assert.False(await upgraded.ColumnExistsAsync("Students", "HeardFrom"));
+            Assert.False(await upgraded.ColumnExistsAsync("Registrations", "HeardFrom"));
             Assert.True(await upgraded.TableExistsAsync("SecuritySettings"));
             Assert.True(await upgraded.TableExistsAsync("UserCategories"));
             Assert.True(await upgraded.TableExistsAsync("CustodyEntries"));

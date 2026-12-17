@@ -22,7 +22,6 @@ public sealed class LegacyCertificateImportService
 {
     public const string Source = "Legacy";
     public const string SymbolicPhone = "LEGACY";
-    public const string HeardFromLabel = "استيراد شهادات قديمة";
 
     private readonly ECertDbContext _db;
     private readonly CertificateSecurityService _security;
@@ -294,8 +293,7 @@ public sealed class LegacyCertificateImportService
                 RegistrationDate = issueDate,
                 AcceptedDate = issueDate,
                 ProcessedBy = actor,
-                CertificateIssued = true,
-                HeardFrom = HeardFromLabel
+                CertificateIssued = true
             };
             _db.Registrations.Add(registration);
 

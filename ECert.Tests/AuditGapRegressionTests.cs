@@ -121,16 +121,13 @@ public class AuditGapRegressionTests
 
         var firstPhone = UniqueLocalPhone();
         var firstName = UniqueName("مقبول يدوي");
-        var first = await admin.PostFormAsync("/Applications/Create", "/Applications/Create",
+        var first = await admin.PostFormAsync("/Pos", "/Pos/CreateRegistration",
             new Dictionary<string, string>
             {
                 ["FullNameArabic"] = firstName,
-                ["FullNameEnglish"] = "Manual Accepted",
                 ["Phone"] = "0" + firstPhone,
                 ["Gender"] = "Male",
-                ["CourseId"] = courseId.ToString(),
-                ["BatchId"] = batchId.ToString(),
-                ["AcceptImmediately"] = "true"
+                ["BatchId"] = batchId.ToString()
             });
         first.EnsureSuccessStatusCode();
 
@@ -142,21 +139,18 @@ public class AuditGapRegressionTests
         Assert.StartsWith("APP-", application.ApplicationNumber);
 
         var secondPhone = UniqueLocalPhone();
-        var second = await admin.PostFormAsync("/Applications/Create", "/Applications/Create",
+        var second = await admin.PostFormAsync("/Pos", "/Pos/CreateRegistration",
             new Dictionary<string, string>
             {
                 ["FullNameArabic"] = UniqueName("مرفوض لامتلاء"),
-                ["FullNameEnglish"] = "Over Capacity",
                 ["Phone"] = "0" + secondPhone,
                 ["Gender"] = "Female",
-                ["CourseId"] = courseId.ToString(),
-                ["BatchId"] = batchId.ToString(),
-                ["AcceptImmediately"] = "true"
+                ["BatchId"] = batchId.ToString()
             });
 
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        var html = System.Net.WebUtility.HtmlDecode(await second.Content.ReadAsStringAsync());
-        Assert.Contains("ممتلئة", html);
+        var body = await second.Content.ReadAsStringAsync();
+        Assert.Contains("ممتلئة", body);
         Assert.Null(await Factory.FindRegistrationByPhoneAsync(PhoneNumbers.Normalize("0" + secondPhone)!));
     }
 

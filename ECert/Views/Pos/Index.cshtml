@@ -4,7 +4,11 @@
 @using System.Text.Json
 @{
     ViewData["Title"] = "التحصيل السريع";
-    Layout = null;
+    ViewData["BreadcrumbParent"] = "لوحة التحكم";
+    ViewData["BreadcrumbParentController"] = "Dashboard";
+    ViewData["BodyClass"] = "pos-page";
+    ViewData["FlushContent"] = true;
+    Layout = "_AdminLayout";
 
     var currency = ViewBag.Currency as string ?? "ر.ي";
     var canManage = ViewBag.CanManage as bool? ?? false;
@@ -56,82 +60,41 @@
     var json = JsonSerializer.Serialize(rows, jsonOptions);
     var returnUrl = Url.Action("Index", "Pos");
     var quickReviewUrl = Url.Action("Quick", "IdentityReview", new { returnUrl });
-    var newApplicationUrl = Url.Action("Create", "Applications", new { returnUrl });
+    var newApplicationUrl = Url.Action("Index", "Pos", new { mode = "register" });
 }
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0f172a">
-    <link rel="icon" href="~/icons/admin/icon-192.png">
-    <title>@ViewData["Title"] — ECERT</title>
-    <link rel="stylesheet" href="~/css/pos.css" asp-append-version="true">
-</head>
-<body>
-    @await Html.PartialAsync("_PosIcons")
+@section Styles {
+    <link rel="stylesheet" href="~/css/pos.css" asp-append-version="true" />
+}
 
-    <aside class="sys-rail" aria-label="تنقل النظام">
-        <a class="sys-rail__brand" asp-controller="Dashboard" asp-action="Index" title="ECERT">
-            <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/><path d="M24 12l3.1 7.1 7.7.8-5.8 5.1 1.6 7.6L24 28.9l-6.6 3.7 1.6-7.6-5.8-5.1 7.7-.8L24 12z" fill="currentColor"/></svg>
-        </a>
-        <nav class="sys-rail__nav">
-            <a class="sys-rail__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-dashboard"></use></svg><span>الرئيسية</span></a>
-            <a class="sys-rail__item" asp-controller="Applications" asp-action="Index"><svg class="icon"><use href="#i-inbox"></use></svg><span>الطلبات</span></a>
-            <a class="sys-rail__item is-active" asp-controller="Pos" asp-action="Index" aria-current="page"><svg class="icon"><use href="#i-cash"></use></svg><span>التحصيل</span></a>
-            <a class="sys-rail__item" asp-controller="Certificates" asp-action="Index"><svg class="icon"><use href="#i-award"></use></svg><span>الشهادات</span></a>
-            <a class="sys-rail__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-grid"></use></svg><span>المزيد</span></a>
-        </nav>
-        <a class="sys-rail__avatar" asp-controller="Users" asp-action="Index" title="@displayName">@userInitials</a>
-    </aside>
+<partial name="_PosIcons" />
+<div class="pos" id="posApp">
 
-    <div class="app">
-        <header class="topbar">
-            <div class="brand">
-                <div class="brand__mark" aria-hidden="true">
-                    <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/><circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="1" opacity=".35"/><path d="M24 12l3.1 7.1 7.7.8-5.8 5.1 1.6 7.6L24 28.9l-6.6 3.7 1.6-7.6-5.8-5.1 7.7-.8L24 12z" fill="currentColor"/></svg>
-                </div>
-                <div class="brand__text">
-                    <span class="brand__eyebrow">ECERT / مركز التدريب</span>
-                    <h1>شاشة التشغيل السريع</h1>
-                </div>
-            </div>
 
-            <div class="topbar__center">
-                <div class="shift-pill"><span class="dot"></span> متصل بالخادم</div>
-                <div class="topbar__clock" id="clock">--:--</div>
-                <span class="review-badge">نظام فعلي</span>
-            </div>
-
-            <div class="topbar__actions">
-                <button class="icon-btn" id="fullscreenBtn" type="button" title="ملء الشاشة" aria-label="ملء الشاشة">
-                    <svg class="icon"><use href="#i-fullscreen"></use></svg>
-                </button>
-                <a class="user-chip" asp-controller="Users" asp-action="Index">
-                    <span class="avatar avatar--sm">@userInitials</span>
-                    <span class="user-chip__text"><b>@displayName</b><small>@roleName</small></span>
-                </a>
-            </div>
-        </header>
 
         <nav class="modebar" aria-label="أوضاع التشغيل">
             <div class="mode-tabs" role="tablist">
-                <button class="mode-tab is-active" id="paymentsTab" data-mode="payments" type="button" role="tab" aria-selected="true">
-                    <svg class="icon"><use href="#i-cash"></use></svg>
-                    <span>تحصيل الفواتير</span>
-                    <span class="mode-count" id="openCount">@Model.OpenCount</span>
-                </button>
-                <button class="mode-tab" id="registerTab" data-mode="register" type="button" role="tab" aria-selected="false">
+                @if (Model.CanPay)
+                {
+                    <button class="mode-tab @(Model.RegisterMode ? "" : "is-active")" id="paymentsTab" data-mode="payments" type="button" role="tab" aria-selected="@(Model.RegisterMode ? "false" : "true")">
+                        <svg class="icon"><use href="#i-cash"></use></svg>
+                        <span>تحصيل الفواتير</span>
+                        <span class="mode-count" id="openCount">@Model.OpenCount</span>
+                    </button>
+                }
+                <button class="mode-tab @(Model.CanPay && !Model.RegisterMode ? "" : "is-active")" id="registerTab" data-mode="register" type="button" role="tab" aria-selected="@(Model.CanPay && !Model.RegisterMode ? "false" : "true")">
                     <svg class="icon"><use href="#i-user"></use></svg>
                     <span>تسجيل جديد</span>
                 </button>
             </div>
             <div class="modebar__right">
-                <button class="ghost-btn ghost-btn--queue" id="queueToggle" type="button">
-                    <svg class="icon"><use href="#i-queue"></use></svg>
-                    طابور التحصيل
-                    <span class="badge" id="queueCount">@Model.OpenCount</span>
-                </button>
+                @if (Model.CanPay)
+                {
+                    <button class="ghost-btn ghost-btn--queue" id="queueToggle" type="button">
+                        <svg class="icon"><use href="#i-queue"></use></svg>
+                        طابور التحصيل
+                        <span class="badge" id="queueCount">@Model.OpenCount</span>
+                    </button>
+                }
                 <span class="keyhint"><kbd>F2</kbd> بحث</span>
                 <span class="keyhint"><kbd>F4</kbd> دفع</span>
                 <span class="keyhint"><kbd>F3</kbd> تسجيل</span>
@@ -139,13 +102,15 @@
         </nav>
 
         <main class="workspace">
-            <section class="view view--payments is-active" id="paymentsView" aria-label="تحصيل الفواتير">
+            @if (Model.CanPay)
+            {
+                <section class="view view--payments @(Model.RegisterMode ? "" : "is-active")" id="paymentsView" aria-label="تحصيل الفواتير">
                 <div class="panel panel--search">
                     <div class="panel__head">
                         <div>
                             <p class="eyebrow">الخطوة 1</p>
                             <h2>ابحث وابدأ التحصيل</h2>
-                            <p class="muted">امسح باركود الفاتورة أو ابحث بالهاتف، الاسم، أو رقم الفاتورة.</p>
+                            <p class="muted">ابحث بالهاتف، الاسم، أو رقم الفاتورة.</p>
                         </div>
                         <span class="live-pill"><span class="dot"></span> بحث فوري</span>
                     </div>
@@ -154,9 +119,6 @@
                         <svg class="icon searchbox__icon"><use href="#i-search"></use></svg>
                         <input id="invoiceSearch" type="search" autocomplete="off" value="@Model.Search" placeholder="ابحث برقم الفاتورة، الهاتف، أو اسم الطالب..." aria-label="بحث الفواتير">
                         <span class="searchbox__hint"><kbd>Enter</kbd> اختيار</span>
-                        <button class="scan-btn" type="button" title="محاكاة مسح الباركود" id="scanBtn">
-                            <svg class="icon"><use href="#i-scan"></use></svg>
-                        </button>
                     </div>
 
                     <div class="quick-filters" role="group" aria-label="تصفية سريعة">
@@ -352,9 +314,10 @@
                         </div>
                     </div>
                 </div>
-            </section>
+                </section>
+            }
 
-            <section class="view view--register" id="registerView" aria-label="تسجيل جديد">
+            <section class="view view--register @(Model.RegisterMode || !Model.CanPay ? "is-active" : "")" id="registerView" aria-label="تسجيل جديد">
                 <div class="panel panel--search">
                     <div class="mobile-stepper" id="mobileStepper">
                         <button class="mobile-back" id="regBackBtn" type="button"><svg class="icon"><use href="#i-arrow-left"></use></svg> رجوع</button>
@@ -418,10 +381,22 @@
                         <p class="form-note"><svg class="icon"><use href="#i-alert"></use></svg> الاسم الإنجليزي والبريد يمكن استكمالهما لاحقًا قبل إصدار الشهادة.</p>
                     </div>
 
-                    <div class="section-label"><span>الدورة والدفعة</span><span class="muted">اختر مرة واحدة</span></div>
-                    <div class="course-grid" id="courseGrid"></div>
+                    <div class="section-label"><span>الدورة والدفعة</span><span class="muted" id="courseCountLabel">اكتب للبحث</span></div>
+                    <div class="course-picker">
+                        <div class="course-search">
+                            <svg class="icon course-search__icon"><use href="#i-search"></use></svg>
+                            <input id="courseSearch" type="search" autocomplete="off" role="combobox"
+                                   aria-expanded="false" aria-controls="courseResults" aria-autocomplete="list"
+                                   placeholder="ابحث باسم الدورة أو كودها..." aria-label="بحث الدورات">
+                            <button class="course-search__clear" id="courseSearchClear" type="button" hidden aria-label="مسح البحث">
+                                <svg class="icon"><use href="#i-close"></use></svg>
+                            </button>
+                        </div>
+                        <div class="course-results" id="courseResults" role="listbox" aria-label="نتائج الدورات"></div>
+                    </div>
                     <div class="batch-strip" id="batchStrip"></div>
 
+                    <p class="academic-note" id="academicNote" hidden></p>
                     <div id="academicPanel" hidden>
                         <div class="section-label"><span>البيانات الجامعية</span><span class="muted">مطلوبة لهذه الدورة</span></div>
                         <div class="academic-grid">
@@ -454,26 +429,8 @@
             </section>
         </main>
 
-        <footer class="statusbar">
-            <div class="statusbar__left"><span class="dot"></span> متصل بالخادم <span class="sep"></span> محصّل اليوم <b>@Money(Model.TodayCollected) @currency</b></div>
-            <div class="statusbar__keys">
-                <span><kbd>F2</kbd> بحث / دفع</span>
-                <span><kbd>F3</kbd> تسجيل</span>
-                <span><kbd>Esc</kbd> مسح</span>
-                <span><kbd>Alt</kbd> + <kbd>1..4</kbd> طريقة الدفع</span>
-            </div>
-            <div class="statusbar__right">ECERT POS · الإصدار 1.0</div>
-        </footer>
         <div class="payment-backdrop" id="paymentBackdrop"></div>
     </div>
-
-    <nav class="sys-bottom-nav" aria-label="التنقل السريع">
-        <a class="sys-bottom-nav__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-dashboard"></use></svg><span>الرئيسية</span></a>
-        <a class="sys-bottom-nav__item" asp-controller="Applications" asp-action="Index"><svg class="icon"><use href="#i-inbox"></use></svg><span>الطلبات</span></a>
-        <a class="sys-bottom-nav__item is-active" asp-controller="Pos" asp-action="Index" aria-current="page"><svg class="icon"><use href="#i-cash"></use></svg><span>التحصيل</span></a>
-        <a class="sys-bottom-nav__item" asp-controller="Certificates" asp-action="Index"><svg class="icon"><use href="#i-award"></use></svg><span>الشهادات</span></a>
-        <a class="sys-bottom-nav__item" asp-controller="Dashboard" asp-action="Index"><svg class="icon"><use href="#i-more"></use></svg><span>المزيد</span></a>
-    </nav>
 
     <div class="mobile-sheet" id="queueSheet" hidden>
         <div class="mobile-sheet__backdrop" data-close-sheet></div>
@@ -496,12 +453,14 @@
         <input type="hidden" name="ReturnUrl" value="@returnUrl">
     </form>
 
-    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+</div>
 
+@section Scripts {
     <script id="posData" type="application/json">@Html.Raw(json)</script>
     <script nonce="@Context.Items["CspNonce"]">
         window.POS_CONFIG = {
             currency: @Html.Raw(JsonSerializer.Serialize(currency)),
+            userKey: @Html.Raw(JsonSerializer.Serialize(User.Identity?.Name ?? "guest")),
             canManage: @(canManage ? "true" : "false"),
             initialFilter: @Html.Raw(JsonSerializer.Serialize(Model.Filter)),
             initialSearch: @Html.Raw(JsonSerializer.Serialize(Model.Search ?? "")),
@@ -509,6 +468,12 @@
             identityUrl: @Html.Raw(JsonSerializer.Serialize(quickReviewUrl)),
             newApplicationUrl: @Html.Raw(JsonSerializer.Serialize(newApplicationUrl)),
             canRegister: @(Model.CanRegister ? "true" : "false"),
+            canPay: @(Model.CanPay ? "true" : "false"),
+            registerMode: @(Model.RegisterMode ? "true" : "false"),
+            initialStudent: @Html.Raw(JsonSerializer.Serialize(Model.InitialStudent, jsonOptions)),
+            initialCourseId: @Html.Raw(JsonSerializer.Serialize(Model.InitialCourseId)),
+            initialBatchId: @Html.Raw(JsonSerializer.Serialize(Model.InitialBatchId)),
+            applicationsUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("Index", "Applications"))),
             canResolveIdentity: @(Model.CanResolveIdentity ? "true" : "false"),
             canManageStudents: @(Model.CanManageStudents ? "true" : "false"),
             identityLinkUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("IdentityLink", "Pos"))),
@@ -522,5 +487,4 @@
         };
     </script>
     <script src="~/js/pos.js" asp-append-version="true"></script>
-</body>
-</html>
+}

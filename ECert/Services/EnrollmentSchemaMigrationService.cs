@@ -57,7 +57,6 @@ CREATE TABLE IF NOT EXISTS `Students` (
     `Gender` VARCHAR(20) NULL,
     `Phone` VARCHAR(30) NOT NULL,
     `Email` VARCHAR(150) NULL,
-    `HeardFrom` VARCHAR(80) NULL,
     `UniversityId` INT NULL,
     `CollegeId` INT NULL,
     `AcademicSpecializationId` INT NULL,
@@ -210,7 +209,7 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
         var locationExpr = await ColumnExistsAsync("Courses", "Location") ? "c.`Location`" : "NULL";
         var capacityExpr = await ColumnExistsAsync("Courses", "TotalSeats") ? "GREATEST(0, c.`TotalSeats`)" : "0";
 
-        await _db.Database.ExecuteSqlRawAsync($@"
+        await _db.Database.ExecuteDdlAsync($@"
 INSERT INTO `CourseBatches`
     (`CourseId`, `BatchCode`, `Name`, `StartDate`, `EndDate`, `Location`, `DeliveryMode`,
      `Capacity`, `Status`, `SeatHoldHours`, `PaymentPolicy`, `CreatedAt`)
@@ -281,7 +280,6 @@ WHERE NOT EXISTS (SELECT 1 FROM `CourseBatches` b WHERE b.`CourseId` = c.`Course
                     Phone = PhoneNumbers.Normalize(registration.Phone)
                         ?? (string.IsNullOrWhiteSpace(registration.Phone) ? key : registration.Phone),
                     Email = registration.Email,
-                    HeardFrom = registration.HeardFrom,
                     UniversityId = registration.UniversityId,
                     CollegeId = registration.CollegeId,
                     AcademicSpecializationId = registration.AcademicSpecializationId,
@@ -367,7 +365,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `CourseBatches` b WHERE b.`CourseId` = c.`Course
         if (await ColumnExistsAsync(table, column))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
     }
 
     private async Task EnsureIndexAsync(string table, string indexName, string columnsSql)
@@ -375,7 +373,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `CourseBatches` b WHERE b.`CourseId` = c.`Course
         if (await IndexExistsAsync(table, indexName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"CREATE INDEX `{indexName}` ON `{table}` ({columnsSql});");
+        await _db.Database.ExecuteDdlAsync($"CREATE INDEX `{indexName}` ON `{table}` ({columnsSql});");
     }
 
     private async Task<bool> TableExistsAsync(string table) =>

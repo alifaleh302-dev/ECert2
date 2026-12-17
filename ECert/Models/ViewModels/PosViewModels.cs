@@ -13,6 +13,11 @@ public sealed class PosViewModel
     public int TodayCount { get; init; }
     public decimal TodayCollected { get; init; }
     public bool CanRegister { get; init; }
+    public bool CanPay { get; init; }
+    public bool RegisterMode { get; init; }
+    public PosInitialStudent? InitialStudent { get; init; }
+    public int? InitialCourseId { get; init; }
+    public int? InitialBatchId { get; init; }
     public bool CanResolveIdentity { get; init; }
     public bool CanManageStudents { get; init; }
     public IReadOnlyList<PosCourseOption> RegistrationCourses { get; init; } = Array.Empty<PosCourseOption>();
@@ -82,6 +87,24 @@ public sealed class PosBatchOption
     public string? Duration { get; init; }
     public string? StartDate { get; init; }
     public bool IsFull { get; init; }
+}
+
+public sealed class PosInitialStudent
+{
+    public int Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string? EnglishName { get; init; }
+    public string Phone { get; init; } = string.Empty;
+    public string? Gender { get; init; }
+    public string? Email { get; init; }
+    public string StudentNumber { get; init; } = string.Empty;
+    public int? UniversityId { get; init; }
+    public int? CollegeId { get; init; }
+    public int? AcademicSpecializationId { get; init; }
+    public string? AcademicLevel { get; init; }
+    public int Courses { get; init; }
+    public string Initials { get; init; } = string.Empty;
+    public IReadOnlyList<int> EnrolledCourseIds { get; init; } = Array.Empty<int>();
 }
 
 public sealed class PosRegistrationRequest

@@ -213,7 +213,6 @@ public class ApplicationsImportService
             row.Phone = import.Text(rowNumber, ExcelColumns.Phone);
             row.Country = import.OptionalText(rowNumber, ExcelColumns.Country);
             row.Email = import.OptionalText(rowNumber, ExcelColumns.Email);
-            row.HeardFrom = import.OptionalText(rowNumber, ExcelColumns.HeardFrom);
             row.University = import.OptionalText(rowNumber, ExcelColumns.University);
             row.College = import.OptionalText(rowNumber, ExcelColumns.College);
             row.Specialization = import.OptionalText(rowNumber, ExcelColumns.Specialization);
@@ -310,7 +309,6 @@ public class ApplicationsImportService
                 Gender = row.Gender,
                 Phone = row.NormalizedPhone!,
                 Email = string.IsNullOrWhiteSpace(row.Email) ? null : row.Email.Trim(),
-                HeardFrom = string.IsNullOrWhiteSpace(row.HeardFrom) ? "استيراد Excel" : row.HeardFrom.Trim(),
                 UniversityId = row.UniversityId,
                 CollegeId = row.CollegeId,
                 AcademicSpecializationId = row.AcademicSpecializationId,

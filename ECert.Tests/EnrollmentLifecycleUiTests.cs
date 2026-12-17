@@ -66,6 +66,8 @@ public class EnrollmentLifecycleUiTests
         var (_, duplicateBatch) = await CreateBatchWithCourseAsync();
         var keeper = await SubmitAsync(keeperBatch, "0771112502");
         var duplicate = await SubmitAsync(duplicateBatch, "0771112503");
+        var keeperStudentId = keeper.StudentId
+            ?? throw new InvalidOperationException("Keeper application was not linked to a student.");
 
         var client = await SignInAdminAsync();
         var pagePath = $"/Students/Merge/{duplicate.StudentId}";
@@ -75,7 +77,7 @@ public class EnrollmentLifecycleUiTests
         var response = await client.PostFormWithTokenAsync(
             token,
             pagePath,
-            new[] { new KeyValuePair<string, string>("targetStudentId", keeper.StudentId.ToString()) });
+            new[] { new KeyValuePair<string, string>("targetStudentId", keeperStudentId.ToString()) });
         response.EnsureSuccessStatusCode();
 
         var merged = await _fixture.Factory.WithDbAsync(db =>

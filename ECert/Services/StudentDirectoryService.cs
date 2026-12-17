@@ -12,7 +12,6 @@ public sealed class StudentProfile
     public string? Gender { get; init; }
     public string Phone { get; init; } = string.Empty;
     public string? Email { get; init; }
-    public string? HeardFrom { get; init; }
     public int? UniversityId { get; init; }
     public int? CollegeId { get; init; }
     public int? AcademicSpecializationId { get; init; }
@@ -198,10 +197,6 @@ public class StudentDirectoryService
                 student.EmailVerifiedAt = null;
             }
         }
-
-        if (string.IsNullOrWhiteSpace(student.HeardFrom) &&
-            !string.IsNullOrWhiteSpace(profile.HeardFrom))
-            student.HeardFrom = profile.HeardFrom.Trim();
 
         student.UniversityId ??= profile.UniversityId;
         student.CollegeId ??= profile.CollegeId;

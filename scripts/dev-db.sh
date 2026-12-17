@@ -78,4 +78,14 @@ fi
 
 run_sql "CREATE DATABASE IF NOT EXISTS \`${DATABASE}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
+# The mysql image creates the app user with rights on its own database only, but the test suite
+# creates ecert_test_* databases. Grant the pattern from inside the container as root.
+if command -v docker >/dev/null 2>&1 \
+    && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER"; then
+    docker exec "$CONTAINER" mysql -uroot -p"$ROOT_PASSWORD" -e \
+        "GRANT ALL PRIVILEGES ON \`ecert\_test\_%\`.* TO '${USER}'@'%'; FLUSH PRIVILEGES;" \
+        >/dev/null 2>&1 \
+        || echo "Warning: could not grant test-database privileges to '${USER}'; the test suite may fail." >&2
+fi
+
 echo "MySQL is ready. Database '${DATABASE}' exists; user '${USER}' can create test databases."

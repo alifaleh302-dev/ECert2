@@ -121,7 +121,7 @@ WHERE `CourseNameArabic` IS NULL
         if (await ColumnExistsAsync(tableName, columnName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task<bool> ColumnExistsAsync(string tableName, string columnName)

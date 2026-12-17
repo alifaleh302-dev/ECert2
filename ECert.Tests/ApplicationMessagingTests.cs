@@ -567,7 +567,7 @@ public class ApplicationMessagingTests
             await Task.Delay(500);
         }
 
-        Assert.True(false,
+        Assert.Fail(
             $"Delivery row for message {messageId} stayed {deliveryStatus ?? "missing"}; expected {expectedStatus}.");
     }
 

@@ -49,7 +49,6 @@ public sealed class RegistrationImportRow
     public string? Country { get; set; }
     public string? NormalizedPhone { get; set; }
     public string? Email { get; set; }
-    public string? HeardFrom { get; set; }
     public string? University { get; set; }
     public string? College { get; set; }
     public string? Specialization { get; set; }

@@ -28,7 +28,7 @@ WHERE `OriginalAmount` = 0 AND `TotalAmount` > 0;");
     private async Task EnsureColumnAsync(string tableName, string columnName, string definitionSql)
     {
         if (await ColumnExistsAsync(tableName, columnName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task<bool> ColumnExistsAsync(string tableName, string columnName)

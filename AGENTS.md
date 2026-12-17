@@ -695,6 +695,8 @@ ECert.Tests/                   # اختبارات تكامل حقيقية عبر
 
 1. `Database.MigrateAsync()` لقاعدة فارغة، فيطبّق `Data/Migrations/InitialCreate`.
 2. للقواعد القديمة التي لا تملك `__EFMigrationsHistory`: تُشغّل خدمات `*SchemaMigrationService` ثم تُسجّل خط الأساس `InitialCreate` وتطبّق أي migrations لاحقة.
+3. إذا كانت خدمة DDL أنشأت شكل migration معيّن قبل تسجيل التاريخ، تُسجّل `BaselineMigrationsAsync` تلك الـmigration أيضاً (مثل `_GuestApplicationIdentity` و`_AddApplicationSoftDelete`) وإلا فشل `ADD COLUMN` بتكرار العمود.
+4. `DropColumn` غير idempotent في MySQL: استخدم `information_schema` + `PREPARE` كما في `RemoveHeardFrom`.
 3. إنشاء/التأكد من جدول `DataProtectionKeys`.
 4. `DbSeeder.Seed` ثم `DbSeeder.SeedHomepageCms`.
 5. فهارس ما بعد البذر: `InvoiceNumberIndexSchemaMigrationService` و`PerformanceIndexSchemaMigrationService`.
@@ -1105,9 +1107,24 @@ dotnet test ECert.Tests/ECert.Tests.csproj --filter "FullyQualifiedName~<TestCla
   (`bypassVerification: true`) لأنه إجراء موظف واعٍ.
 - **طلبات تعديل البيانات:** الاسم/الجنس/البيانات الجامعية من البوابة تُحفظ في
   `StudentProfileChangeRequests` بنوع `Profile` وتنتظر موافقة الإدارة؛ لا تُطبّق مباشرة.
-- **إعادة استخدام الطالب:** `Applications/Create?mode=existing` يبحث بالاسم/الرقم/الهاتف،
-  ويعيد استخدام `StudentId` بدل إنشاء هوية جديدة. إن كان للطالب قيد نشط في نفس الدورة
-  بدفعة أخرى، يُنفّذ `EnrollmentWorkflowService.TransferAsync` بدل إنشاء قيد ثانٍ.
+- **مسار التسجيل الموحّد:** تسجيل الموظفين يتم من شاشة التحصيل فقط
+  (`Pos?mode=register`). زرّا «إلحاق بدورة» في `Students/Details` و«تسجيل طالب موجود»
+  في `Applications` يفتحانها، و`Applications/Create` تحوّل إليها. لا تُعد واجهة تسجيل
+  ثانية في `Applications`.
+- **إعادة استخدام الطالب:** `PosController.CreateRegistration` يبحث بالهاتف إن لم يُحدّد
+  الطالب، ويعيد استخدام `StudentId` بدل إنشاء هوية جديدة. إن كان للطالب قيد نشط في نفس
+  الدورة بدفعة أخرى، يُنفّذ `EnrollmentWorkflowService.TransferAsync` بدل إنشاء قيد ثانٍ؛
+  وإن كان له طلب قائم (زائر) يُرفض التسجيل ويُطلب مراجعته من شاشة الطلبات.
+- **حدود المراجعة:** تسجيل الزوار من الموقع/البوابة يبقى `UnderReview` حتى يراجعه موظف
+  مخوّل. تسجيل POS يُعتمد فوراً وينشئ القيد والفاتورة؛ لا يوجد خيار «حفظ للمراجعة» في POS.
+- **البيانات الجامعية في POS:** تظهر حقول الجامعة/الكلية/التخصص/المستوى فقط حين تكون
+  `Course.RequiresAcademicDetails` مطلوبة، وتُخفى تلقائياً إن كان ملف الطالب يحتويها
+  (يُعرض سطر «مأخوذة من ملف الطالب»). الاختيار الأخير يُحفظ في `localStorage` لكل مستخدم
+  كقيمة افتراضية للطالب الجديد التالي.
+- **أيقونات POS:** كل `<use href="#i-...">` في `Views/Pos` يعتمد على
+  `<partial name="_PosIcons" />`؛ إزالة هذا السطر تُخفي كل أيقونات الشاشة بصمت.
+- **التنبيهات (toasts):** `.toast-stack` ثابت فوق الواجهة (`z-index: 1400`). أي رفع
+  لـ`z-index` في `admin.css` فوق هذه القيمة يجعل رسائل الخطأ غير مرئية.
 
 ## 25. تعطيل حساب الطالب وإعادة تفعيله
 
@@ -1135,3 +1152,67 @@ dotnet test ECert.Tests/ECert.Tests.csproj --filter "FullyQualifiedName~<TestCla
 - **تشغيل Push فعلياً:** يحتاج مفاتيح Firebase/APNs واختباراً على جهاز حقيقي؛
   لا يوجد Android SDK في بيئة التطوير هذه.
 - **توسيع الكاش:** قياس نسبة الإصابة في الإنتاج قبل زيادة المدة أو إضافة صفحات أخرى.
+
+---
+
+# PART III — VERIFIED WORKSPACE STATE (ECert2)
+
+> أُضيف هذا القسم بعد تجهيز بيئة العمل في مساحة OpenHands الحالية. الحقائق أدناه متحقَّقة
+> فعلياً بتاريخ 2026-12-17، وليست افتراضات. أعد التحقق قبل الاعتماد عليها في جلسة جديدة.
+
+## بيئة العمل المتحققة
+
+| العنصر | القيمة |
+|---|---|
+| المستودع | `alifaleh302-dev/ECert2` (خاص)، الفرع `main` |
+| مسار العمل | `/workspace/project` |
+| .NET SDK | 10.0.405 في `$HOME/.dotnet` (غير مثبّت مسبقاً؛ ثُبّت عبر `dotnet-install.sh`) |
+| تبعيات النظام | `libicu-dev` و`libssl-dev` و`zlib1g-dev` و`libkrb5-dev` مطلوبة، وإلا يفشل أي أمر `dotnet` |
+| Docker | daemon يعمل بعد `sudo dockerd`؛ وصول العميل يتطلب `sudo` أو `chmod 666 /var/run/docker.sock` |
+| MySQL | حاوية `ecert-mysql` (mysql:8.0) على `127.0.0.1:3306`، مستخدم `ecert/ecertpass`، قاعدة `ecert` |
+| التطبيق | `http://0.0.0.0:12000` مع `--no-launch-profile` (وإلا يفرض `launchSettings` المنفذين 5000/5001) |
+| متغيرات البيئة | `/workspace/infra/ecert/dev.env` بصلاحيات `600` (خارج المستودع) |
+| سجل التشغيل | `/workspace/infra/ecert/app.log` |
+| أداة EF | `dotnet-ef` 10.0.4 مثبّتة عالمياً في `$HOME/.dotnet/tools` |
+
+## إجراء التشغيل في هذه المساحة
+
+```bash
+sudo dockerd > /tmp/dockerd.log 2>&1 &          # إن لم يكن يعمل
+sudo chmod 666 /var/run/docker.sock
+scripts/dev-db.sh
+source /workspace/infra/ecert/dev.env
+dotnet run --project ECert/ECert.csproj --no-build --no-launch-profile
+```
+
+## دروس متحقَّقة
+
+- **أوامر `dotnet` تفشل بلا `libicu`**: الرسالة `Couldn't find a valid ICU package` مع خروج
+  134؛ الحل تثبيت `libicu-dev`.
+- **إنشاء الـ triggers يحتاج صلاحية إضافية**: حاوية MySQL الافتراضية تُشغّل binary logging،
+  فتفشل `CREATE TRIGGER` بـ`SUPER privilege`. الحل:
+  `SET GLOBAL log_bin_trust_function_creators = 1;`.
+- **`scripts/dev-db.sh` كان يمنح المستخدم حقوق قاعدة واحدة فقط**، بينما الاختبارات تنشئ
+  `ecert_test_*`؛ أُضيف في السكربت منح `GRANT ALL ON \`ecert\_test\_%\`.*`.
+- **`launchSettings.json` يتجاوز `ASPNETCORE_URLS`**؛ استخدم `--no-launch-profile` عند ضبط المنفذ.
+- **إضافة Migration جديدة تتعارض مع قاعدة تطوير قديمة**: خدمات `*SchemaMigrationService`
+  تضيف الأعمدة نفسها قبل الـmigration. عند إضافة migration جديدة، أعد إنشاء قاعدة التطوير
+  (`DROP DATABASE ecert` ثم تشغيل التطبيق) بدل إعادة استخدام قاعدة بُنيت قبل الـmigration.
+- **حقول الحذف الناعم في `Application`** (`DeletedAt`, `DeletedBy`, `DeleteReason`) كانت في
+  النموذج بلا migration؛ أُضيفت `AddApplicationSoftDelete` وهي مطلوبة وإلا يفشل استعلام
+  الطلبات على قاعدة جديدة.
+
+## تنظيف التحذيرات وقاعدة الـ DDL (2026-12-17)
+
+- **البناء الآن بلا تحذيرات**: `dotnet build ECert.slnx --no-incremental` يعطي
+  `0 Warning(s), 0 Error(s)`. لا تُعِد تحذيرات تم إصلاحها (nullable في الاختبارات، `xUnit2020`،
+  `NU1510`، `NU1903`).
+- **`System.Text.Json` مثبّت صراحةً على 11.0.1** في `ECert/ECert.csproj` لأن
+  `Microsoft.Extensions.DependencyModel 11.0.0` (عبر EF Design وSerilog) يجلب 11.0.0
+  المصابة بـCVE-2026-128145 وCVE-2026-136570. عند ترقية Serilog أو EF، أعد فحص
+  `dotnet list package --include-transitive --vulnerable`.
+- **لا تستخدم `ExecuteSqlRawAsync` بسلسلة مُقحَمة** في خدمات المخطط؛ استخدم
+  `SchemaSqlExtensions.ExecuteDdlAsync` المخصّص لـDDL، فهو يبقي محلّل EF1002 فعّالاً لبقية
+  الاستدعاءات. معرّفات الجداول والأعمدة يجب أن تبقى ثوابت في الكود.
+- **`System.Security.Cryptography.Xml` أُزيل من المراجع**: صار جزءاً من إطار .NET 10،
+  ووجوده كان ينتج `NU1510` فقط.

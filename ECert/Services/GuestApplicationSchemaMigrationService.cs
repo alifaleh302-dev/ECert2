@@ -127,13 +127,13 @@ public class GuestApplicationSchemaMigrationService
     private async Task EnsureColumnAsync(string table, string column, string definition)
     {
         if (await ColumnExistsAsync(table, column)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
     }
 
     private async Task EnsureIndexAsync(string table, string indexName, string columnsSql)
     {
         if (await IndexExistsAsync(table, indexName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"CREATE INDEX `{indexName}` ON `{table}` ({columnsSql});");
+        await _db.Database.ExecuteDdlAsync($"CREATE INDEX `{indexName}` ON `{table}` ({columnsSql});");
     }
 
     private async Task<bool> TableExistsAsync(string table)

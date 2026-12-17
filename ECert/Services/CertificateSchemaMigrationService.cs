@@ -67,7 +67,7 @@ public class CertificateSchemaMigrationService
         if (!await TableExistsAsync(tableName) || await ColumnExistsAsync(tableName, columnName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task<bool> TableExistsAsync(string tableName)
@@ -178,7 +178,7 @@ WHERE TABLE_SCHEMA = DATABASE()
         if (!await ColumnExistsAsync("Certificates", columnName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `Certificates` MODIFY COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `Certificates` MODIFY COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task EnsureUniqueIndexAsync(string indexName, string columnName)
@@ -186,7 +186,7 @@ WHERE TABLE_SCHEMA = DATABASE()
         if (await IndexExistsAsync(indexName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"CREATE UNIQUE INDEX `{indexName}` ON `Certificates`(`{columnName}`);");
+        await _db.Database.ExecuteDdlAsync($"CREATE UNIQUE INDEX `{indexName}` ON `Certificates`(`{columnName}`);");
     }
 
     private async Task EnsureIndexAsync(string indexName, string columnName)
@@ -194,7 +194,7 @@ WHERE TABLE_SCHEMA = DATABASE()
         if (await IndexExistsAsync(indexName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"CREATE INDEX `{indexName}` ON `Certificates`(`{columnName}`);");
+        await _db.Database.ExecuteDdlAsync($"CREATE INDEX `{indexName}` ON `Certificates`(`{columnName}`);");
     }
 
     private async Task NormalizeCertificateDataAsync()

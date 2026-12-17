@@ -34,9 +34,6 @@ public class Registration
     [Display(Name = "البريد الإلكتروني")]
     public string? Email { get; set; }
 
-    [Display(Name = "كيف سمعت عنا؟")]
-    public string? HeardFrom { get; set; }
-
     [Display(Name = "الجامعة")]
     public int? UniversityId { get; set; }
     public University? University { get; set; }

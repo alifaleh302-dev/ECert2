@@ -39,6 +39,7 @@ public class StudentPortalProfileServiceTests
         }, modelStateValid: true, clientIp: "127.0.0.1");
 
         Assert.Equal(ProfileUpdateStatus.ValidationFailed, result.Status);
+        Assert.NotNull(result.Errors);
         Assert.Contains(result.Errors,
             e => e.Field == nameof(PortalProfileEditViewModel.Gender));
 

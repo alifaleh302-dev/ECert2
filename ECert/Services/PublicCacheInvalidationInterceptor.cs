@@ -60,14 +60,18 @@ public sealed class PublicCacheInvalidationInterceptor : SaveChangesInterceptor
         return await base.SavedChangesAsync(eventData, result, cancellationToken);
     }
 
-    public override void SaveChangesFailed(DbContextErrorEventData eventData) =>
-        _pending.Remove(eventData.Context);
+    public override void SaveChangesFailed(DbContextErrorEventData eventData)
+    {
+        if (eventData.Context is { } context)
+            _pending.Remove(context);
+    }
 
     public override Task SaveChangesFailedAsync(
         DbContextErrorEventData eventData,
         CancellationToken cancellationToken = default)
     {
-        _pending.Remove(eventData.Context);
+        if (eventData.Context is { } context)
+            _pending.Remove(context);
         return base.SaveChangesFailedAsync(eventData, cancellationToken);
     }
 

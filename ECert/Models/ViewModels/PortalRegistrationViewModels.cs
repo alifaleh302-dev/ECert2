@@ -17,10 +17,6 @@ public class PortalRegistrationSubmitModel
     [Display(Name = "أرغب في الحصول على شهادة")]
     public bool WantsCertificate { get; set; }
 
-    [StringLength(80, ErrorMessage = "كيف عرفت عنا لا يتجاوز 80 حرفًا")]
-    [Display(Name = "كيف عرفت عنا؟")]
-    public string? HeardFrom { get; set; }
-
     [Display(Name = "أوافق على شروط التسجيل")]
     public bool AcceptTerms { get; set; }
 
@@ -75,7 +71,6 @@ public class PortalRegistrationViewModel
     public int? SelectedBatchId { get; set; }
     public bool WaitlistOnly { get; set; }
     public bool WantsCertificate { get; set; }
-    public string? HeardFrom { get; set; }
     public bool AcceptTerms { get; set; }
 
     public string StudentNumber { get; set; } = string.Empty;

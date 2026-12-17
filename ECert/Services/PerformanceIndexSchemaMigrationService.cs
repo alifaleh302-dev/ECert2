@@ -113,7 +113,7 @@ public class PerformanceIndexSchemaMigrationService
 
         try
         {
-            await _db.Database.ExecuteSqlRawAsync(
+            await _db.Database.ExecuteDdlAsync(
                 $"ALTER TABLE `{table}` MODIFY COLUMN `{column}` VARCHAR({length}) NOT NULL;");
         }
         catch (Exception ex)
@@ -150,7 +150,7 @@ public class PerformanceIndexSchemaMigrationService
         if (await ColumnExistsAsync(table, column))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
     }
 
     private async Task CreateIndexIfMissingAsync(string table, string indexName, string columns)
@@ -161,7 +161,7 @@ public class PerformanceIndexSchemaMigrationService
         // A missing table or column (an older deployment) must not abort startup.
         try
         {
-            await _db.Database.ExecuteSqlRawAsync($"CREATE INDEX `{indexName}` ON `{table}` ({columns});");
+            await _db.Database.ExecuteDdlAsync($"CREATE INDEX `{indexName}` ON `{table}` ({columns});");
         }
         catch (Exception ex)
         {

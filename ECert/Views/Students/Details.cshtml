@@ -23,7 +23,7 @@
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل الطلاب</a>
         @if (canManage && !isMerged)
         {
-            <a asp-controller="Applications" asp-action="Create" asp-route-studentId="@Model.StudentId"
+            <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" asp-route-studentId="@Model.StudentId"
                class="btn btn-success"><i class="bi bi-journal-plus"></i> إلحاق بدورة</a>
             <a asp-action="Edit" asp-route-id="@Model.StudentId" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل البيانات</a>
             <a asp-action="Merge" asp-route-id="@Model.StudentId" class="btn btn-outline-danger"><i class="bi bi-people"></i> دمج هوية مكررة</a>

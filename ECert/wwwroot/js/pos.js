@@ -41,6 +41,8 @@
         studentQuery: '',
         selectedCourseId: courses[0]?.courseId ?? null,
         selectedBatchId: null,
+        courseQuery: '',
+        courseActiveIndex: 0,
         certificateSelected: true,
         regMethod: 'cash',
         mobileStep: 1,
@@ -93,6 +95,11 @@
         return (course?.batches || []).find((b) => String(b.batchId) === String(state.selectedBatchId)) || null;
     };
     const selectedStudent = () => state.studentResults.find((s) => String(s.id) === String(state.selectedStudentId)) || null;
+    const enrolledCourseIds = () => new Set((selectedStudent()?.enrolledCourseIds || []).map(Number));
+    const availableCourses = () => {
+        const taken = enrolledCourseIds();
+        return courses.filter((course) => !taken.has(Number(course.courseId)));
+    };
     const courseRequiresAcademic = () => selectedCourse()?.requiresAcademicDetails === true;
     const academicComplete = () => Boolean(
         state.academic.universityId && state.academic.collegeId &&
@@ -124,7 +131,16 @@
         const panel = $('#academicPanel');
         if (!panel) return;
         const required = courseRequiresAcademic();
-        panel.hidden = !required;
+        const fromStudent = state.regType === 'existing' && Boolean(selectedStudent()) && academicComplete();
+        panel.hidden = !required || fromStudent;
+        const note = $('#academicNote');
+        if (note) {
+            note.hidden = !(required && fromStudent);
+            if (required && fromStudent) {
+                const names = academicNames();
+                note.textContent = `مأخوذة من ملف الطالب: ${names.university} · ${names.college} · ${names.specialization} · ${names.level}`;
+            }
+        }
         if (!required) return;
 
         const universities = academicCatalog.universities || [];
@@ -166,13 +182,23 @@
             state.academic.levelId = '';
         }
         renderAcademicPanel();
+        // Remember the chain the employee just picked; it is the default for the next new student.
+        if (academicComplete()) writeStore(academicDefaultsKey(), { ...state.academic });
         renderRegistrationSummary();
         updateMobileRegActions();
     }
 
     function resetAcademic() {
         state.academic = { universityId: '', collegeId: '', specializationId: '', levelId: '' };
+        applyAcademicDefaults();
         renderAcademicPanel();
+    }
+
+    function applyAcademicDefaults() {
+        if (academicComplete()) return;
+        const saved = readStore(academicDefaultsKey(), null);
+        if (!saved) return;
+        state.academic = { ...state.academic, ...saved };
     }
 
     function prefillAcademicFromStudent(student) {
@@ -190,19 +216,131 @@
         return `<button class="method ${active === id ? 'is-active' : ''}" data-reg-method="${id}" type="button">${icon(iconName)}<span>${label}</span><kbd>${key}</kbd></button>`;
     }
 
-    function renderCourseGrid() {
-        const grid = $('#courseGrid');
-        if (!grid) return;
-        if (!courses.length) {
-            grid.innerHTML = `<p class="muted" style="font-size:11px;padding:6px 2px;grid-column:1/-1">لا توجد دورات متاحة للتسجيل حالياً.</p>`;
+    // ---------- Course picker ----------
+    // The catalogue can hold hundreds of courses, so the till searches a preloaded list
+    // instead of browsing a grid: one payload, instant keystroke filtering, no requests.
+    const recentCoursesKey = () => `pos.recent.courses.${config.userKey || 'guest'}`;
+    const academicDefaultsKey = () => `pos.academic.default.${config.userKey || 'guest'}`;
+
+    function readStore(key, fallback) {
+        try {
+            const raw = window.localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+        } catch { return fallback; }
+    }
+
+    function writeStore(key, value) {
+        try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
+    }
+
+    const AR_DIACRITICS = /[\u064B-\u0652\u0670\u0640]/g;
+    function normalizeAr(value) {
+        return String(value || '')
+            .replace(AR_DIACRITICS, '')
+            .replace(/[أإآٱ]/g, 'ا')
+            .replace(/ى/g, 'ي')
+            .replace(/ة/g, 'ه')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toLowerCase();
+    }
+
+    function courseHaystack(course) {
+        const batchCodes = (course.batches || []).map((batch) => batch.code || '').join(' ');
+        return normalizeAr(`${course.name} ${course.meta || ''} ${batchCodes}`);
+    }
+
+    function recentCourseIds() {
+        return (readStore(recentCoursesKey(), []) || []).map(Number);
+    }
+
+    function rememberCourse(id) {
+        const next = [Number(id), ...recentCourseIds().filter((item) => item !== Number(id))].slice(0, 8);
+        writeStore(recentCoursesKey(), next);
+    }
+
+    function scoreCourse(course, query) {
+        const name = normalizeAr(course.name);
+        if (name.startsWith(query)) return 100;
+        if (name.split(' ').some((word) => word.startsWith(query))) return 80;
+        if (name.includes(query)) return 60;
+        if (courseHaystack(course).includes(query)) return 40;
+        return -1;
+    }
+
+    function filteredCourses() {
+        const query = normalizeAr(state.courseQuery);
+        const list = availableCourses();
+        if (!query) {
+            const recent = recentCourseIds();
+            const rank = (course) => {
+                const index = recent.indexOf(Number(course.courseId));
+                return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+            };
+            return {
+                items: [...list].sort((a, b) => rank(a) - rank(b)).slice(0, 12),
+                total: list.length,
+                recent: recent.length > 0
+            };
+        }
+        const ranked = list
+            .map((course) => ({ course, score: scoreCourse(course, query) }))
+            .filter((row) => row.score >= 0)
+            .sort((a, b) => b.score - a.score || a.course.name.localeCompare(b.course.name, 'ar'));
+        return { items: ranked.slice(0, 20).map((row) => row.course), total: ranked.length, recent: false };
+    }
+
+    function renderCourseResults() {
+        const box = $('#courseResults');
+        const label = $('#courseCountLabel');
+        if (!box) return;
+        const { items, total, recent } = filteredCourses();
+        const searching = state.courseQuery.trim().length > 0;
+        if (label) {
+            label.textContent = searching
+                ? `${total} نتيجة`
+                : (recent ? `${total} دورة · الأحدث استخداماً أولاً` : `${total} دورة متاحة`);
+        }
+        if (!items.length) {
+            box.innerHTML = `<p class="course-results__empty">${courses.length
+                ? 'لا توجد دورة مطابقة. جرّب كلمة أخرى، أو تحقق من أن الطالب غير مسجّل في كل الدورات.'
+                : 'لا توجد دورات متاحة للتسجيل حالياً.'}</p>`;
             return;
         }
-        grid.innerHTML = courses.map((course) => `
-            <button class="course-card ${String(course.courseId) === String(state.selectedCourseId) ? 'is-active' : ''}" data-course="${course.courseId}" type="button">
-                <b>${escapeHtml(course.name)}</b>
-                <span>${escapeHtml(course.meta || '')}</span>
-                <strong>${money(course.price)} <small>${currency}</small></strong>
-            </button>`).join('');
+        if (state.courseActiveIndex >= items.length) state.courseActiveIndex = 0;
+        box.innerHTML = items.map((course, index) => {
+            const selected = String(course.courseId) === String(state.selectedCourseId);
+            const openBatches = (course.batches || []).filter((batch) => batch.seats > 0).length;
+            return `
+            <button class="course-row ${selected ? 'is-active' : ''} ${index === state.courseActiveIndex ? 'is-cursor' : ''}"
+                    data-course="${course.courseId}" data-index="${index}" type="button" role="option"
+                    aria-selected="${selected}">
+                <span class="course-row__main">
+                    <b>${escapeHtml(course.name)}</b>
+                    <small>${escapeHtml(course.meta || '')}</small>
+                </span>
+                <span class="course-row__meta">
+                    <strong>${money(course.price)} <small>${currency}</small></strong>
+                    <em>${openBatches} دفعة متاحة</em>
+                </span>
+            </button>`;
+        }).join('');
+
+        const alreadyEnrolled = state.regType === 'existing'
+            ? courses.filter((course) => enrolledCourseIds().has(Number(course.courseId)))
+            : [];
+        if (alreadyEnrolled.length) {
+            box.insertAdjacentHTML('beforeend', `<p class="course-results__note">${icon('alert')}
+                الطالب مسجّل بالفعل في: ${alreadyEnrolled.map((course) => escapeHtml(course.name)).join(' · ')} — اختر دورة أخرى، أو انقل القيد من ملف الطالب.</p>`);
+        }
+    }
+
+    function setCourseQuery(value) {
+        state.courseQuery = value;
+        state.courseActiveIndex = 0;
+        const clear = $('#courseSearchClear');
+        if (clear) clear.hidden = !value.trim();
+        renderCourseResults();
     }
 
     function renderBatchStrip() {
@@ -376,10 +514,22 @@
         setTimeout(() => (type === 'existing' ? $('#studentSearch') : $('#newName'))?.focus(), 50);
     }
 
+    function ensureCourseAvailable() {
+        const list = availableCourses();
+        if (list.some((course) => String(course.courseId) === String(state.selectedCourseId))) return;
+        const first = list[0];
+        state.selectedCourseId = first ? first.courseId : null;
+        state.selectedBatchId = (first?.batches || []).find((b) => b.seats > 0)?.batchId
+            ?? first?.batches?.[0]?.batchId ?? null;
+    }
+
     function selectStudent(id) {
         state.selectedStudentId = id;
         const student = state.studentResults.find((s) => String(s.id) === String(id));
         if (student) prefillAcademicFromStudent(student);
+        ensureCourseAvailable();
+        renderCourseResults();
+        renderBatchStrip();
         renderStudentResults();
         renderRegistrationSummary();
         updateMobileRegActions();
@@ -387,10 +537,13 @@
 
     function selectCourse(id) {
         state.selectedCourseId = id;
+        rememberCourse(id);
+        setCourseQuery('');
+        $('#courseSearch')?.blur();
         const list = selectedCourse()?.batches || [];
         state.selectedBatchId = (list.find((b) => b.seats > 0) || list[0])?.batchId ?? null;
         state.certificateSelected = true;
-        renderCourseGrid();
+        renderCourseResults();
         renderBatchStrip();
         if (courseRequiresAcademic() && state.regType === 'existing' && selectedStudent() && !academicComplete()) {
             prefillAcademicFromStudent(selectedStudent());
@@ -429,7 +582,7 @@
         $('#registerView')?.classList.toggle('is-active', mode === 'register');
         if (mode === 'register') {
             closePaymentSheet();
-            renderCourseGrid();
+            renderCourseResults();
             renderBatchStrip();
             renderStudentResults();
             renderRegistrationSummary();
@@ -474,10 +627,42 @@
         window.location.href = url.toString();
     }
 
+    async function reportRegistrationFailure(message, detailsUrl) {
+        const url = detailsUrl || null;
+        if (!url) {
+            await Notify.alert(message, { title: 'تعذر إتمام التسجيل', danger: true });
+            return;
+        }
+        const open = await Notify.confirm({
+            title: 'تعذر إتمام التسجيل',
+            text: message,
+            confirmLabel: 'فتح شاشة الطلبات',
+            cancelLabel: 'إغلاق',
+            danger: true
+        });
+        if (open) window.location.href = url;
+    }
+
+    function registrationBlockReason() {
+        if (state.regType === 'existing' && !selectedStudent()) return 'اختر طالبًا من نتائج البحث أولاً.';
+        if (state.regType === 'new') {
+            if (!state.newStudent.name.trim()) return 'أدخل الاسم بالعربية للطالب الجديد.';
+            if (!state.newStudent.phone.trim()) return 'أدخل رقم هاتف الطالب.';
+            if (!state.newStudent.gender) return 'حدّد جنس الطالب (ذكر / أنثى).';
+        }
+        const batch = selectedBatch();
+        if (!batch) return 'اختر دورة ودفعة متاحة قبل إنشاء التسجيل.';
+        if (batch.seats <= 0) return 'الدفعة المختارة ممتلئة. اختر دفعة أخرى.';
+        if (courseRequiresAcademic() && !academicComplete()) {
+            return 'هذه الدورة تتطلب البيانات الجامعية: أكمل الجامعة والكلية والتخصص والمستوى.';
+        }
+        return 'أكمل بيانات الطالب واختر دفعة متاحة.';
+    }
+
     async function createRegistration(payNow) {
         const batch = selectedBatch();
         if (!canCreateRegistration() || !batch) {
-            showToast('أكمل بيانات الطالب واختر دفعة متاحة', 'error');
+            showToast(registrationBlockReason(), 'warn');
             return;
         }
 
@@ -511,19 +696,40 @@
             const response = await fetch(config.createRegistrationUrl, { method: 'POST', body: form });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) {
-                showToast(data.error || 'تعذر إنشاء التسجيل', 'error');
                 buttons.forEach((btn) => { if (btn) btn.disabled = false; });
                 renderRegistrationSummary();
+                await reportRegistrationFailure(data.error || 'تعذر إنشاء التسجيل. راجع البيانات وحاول مرة أخرى.', data.detailsUrl);
                 return;
             }
             showToast(data.message || 'تم إنشاء الطلب');
+            if (courseRequiresAcademic() && academicComplete()) writeStore(academicDefaultsKey(), { ...state.academic });
+            if (data.transferred) {
+                const student = selectedStudent();
+                if (student) {
+                    student.enrolledCourseIds = [...new Set([...(student.enrolledCourseIds || []), Number(state.selectedCourseId)])];
+                    student.courses = (student.courses || 0) + 1;
+                }
+                ensureCourseAvailable();
+                renderCourseResults();
+                renderBatchStrip();
+                renderStudentResults();
+                renderRegistrationSummary();
+                if (payNow && data.invoiceId) setTimeout(() => goPos({ invoiceId: data.invoiceId }), 600);
+                return;
+            }
+            if (data.review) {
+                // A pending application is reviewed on the applications screen, not at the till.
+                setTimeout(() => { if (data.detailsUrl) window.location.href = data.detailsUrl; }, 900);
+                return;
+            }
             const delay = payNow && data.invoiceId ? 450 : 900;
             setTimeout(() => {
                 if (payNow && data.invoiceId) goPos({ invoiceId: data.invoiceId });
-                else goPos({ created: data.applicationNumber || '1' });
+                else if (config.canPay) goPos({ created: data.applicationNumber || '1' });
+                else renderRegistrationSummary();
             }, delay);
         } catch {
-            showToast('تعذر الاتصال بالخادم', 'error');
+            showToast('تعذر الاتصال بالخادم. تحقّق من الشبكة ثم أعد المحاولة.', 'error');
             buttons.forEach((btn) => { if (btn) btn.disabled = false; });
             renderRegistrationSummary();
         }
@@ -863,19 +1069,8 @@
     }
 
     function showToast(message, type = 'success') {
-        const stack = $('#toastStack');
-        if (!stack) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast--${type}`;
-        toast.innerHTML = `${icon(type === 'error' ? 'alert' : 'check')}<span>${escapeHtml(message)}</span>`;
-        stack.appendChild(toast);
-        setTimeout(() => toast.remove(), 3600);
-    }
-
-    function nowClock() {
-        const clock = $('#clock');
-        if (!clock) return;
-        clock.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const kind = type === 'error' ? 'danger' : type === 'warn' ? 'warning' : 'success';
+        Notify.toast(message, kind);
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -890,14 +1085,12 @@
         renderResults();
         renderQueue();
         renderPaymentSummary();
-        renderCourseGrid();
+        renderCourseResults();
         renderBatchStrip();
         renderAcademicPanel();
         renderStudentResults();
         renderRegistrationSummary();
         setMobileStep(1);
-        nowClock();
-        setInterval(nowClock, 15000);
 
         searchInput?.addEventListener('input', (e) => {
             state.search = e.target.value;
@@ -920,9 +1113,39 @@
         $$('.mode-tab[data-mode]').forEach((tab) => tab.addEventListener('click', () => setMode(tab.dataset.mode)));
         $$('.switch-card').forEach((btn) => btn.addEventListener('click', () => setRegType(btn.dataset.studentType)));
 
-        $('#courseGrid')?.addEventListener('click', (e) => {
-            const card = e.target.closest('[data-course]');
-            if (card) selectCourse(card.dataset.course);
+        $('#courseResults')?.addEventListener('click', (e) => {
+            const row = e.target.closest('[data-course]');
+            if (row) selectCourse(row.dataset.course);
+        });
+        $('#courseSearch')?.addEventListener('input', (e) => setCourseQuery(e.target.value));
+        $('#courseSearchClear')?.addEventListener('click', () => {
+            const input = $('#courseSearch');
+            if (input) { input.value = ''; input.focus(); }
+            setCourseQuery('');
+        });
+        $('#courseSearch')?.addEventListener('keydown', (e) => {
+            const { items } = filteredCourses();
+            if (!items.length) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                state.courseActiveIndex = (state.courseActiveIndex + step + items.length) % items.length;
+                renderCourseResults();
+                $(`#courseResults [data-index="${state.courseActiveIndex}"]`)?.scrollIntoView({ block: 'nearest' });
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const course = items[state.courseActiveIndex] || items[0];
+                if (course) selectCourse(course.courseId);
+                return;
+            }
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                const input = $('#courseSearch');
+                if (input) input.value = '';
+                setCourseQuery('');
+            }
         });
         $('#batchStrip')?.addEventListener('click', (e) => {
             const chip = e.target.closest('[data-batch]');
@@ -1066,16 +1289,6 @@
                 card.animate([{ boxShadow: '0 0 0 0 rgba(15,118,110,.35)' }, { boxShadow: '0 0 0 10px rgba(15,118,110,0)' }], { duration: 900 });
             }
         });
-        $('#scanBtn')?.addEventListener('click', () => {
-            const inv = invoices.find((i) => statusOf(i) !== 'paid') || invoices[0];
-            if (!inv) return;
-            searchInput.value = inv.number || inv.id;
-            state.search = searchInput.value;
-            renderResults();
-            selectInvoice(inv.id);
-            showToast('تم مسح الباركود — تم اختيار الفاتورة');
-        });
-
         $('#paymentSummary')?.addEventListener('click', (e) => {
             if (e.target.closest('#paymentBackBtn')) { closePaymentSheet(); return; }
             const method = e.target.closest('[data-method]');
@@ -1148,6 +1361,31 @@
             const clean = new URL(window.location.href);
             clean.search = '';
             window.history.replaceState({}, '', clean.toString());
+        }
+
+        // Deep link: /Pos?mode=register&studentId=12&courseId=7&batchId=3
+        if (config.initialStudent) {
+            state.regType = 'existing';
+            state.studentResults = [config.initialStudent];
+            state.selectedStudentId = config.initialStudent.id;
+            state.studentQuery = config.initialStudent.name || '';
+            const searchBox = $('#studentSearch');
+            if (searchBox) searchBox.value = state.studentQuery;
+            prefillAcademicFromStudent(config.initialStudent);
+        }
+        if (config.initialCourseId) state.selectedCourseId = config.initialCourseId;
+        if (config.initialBatchId) state.selectedBatchId = config.initialBatchId;
+        ensureCourseAvailable();
+        applyAcademicDefaults();
+        renderAcademicPanel();
+        renderCourseResults();
+        renderBatchStrip();
+        renderStudentResults();
+        renderRegistrationSummary();
+
+        if (config.registerMode || !config.canPay) {
+            setMode('register');
+            if (config.initialStudent && isMobile()) setMobileStep(2);
         }
 
         window.addEventListener('popstate', () => {

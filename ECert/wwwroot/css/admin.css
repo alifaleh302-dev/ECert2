@@ -2178,3 +2178,23 @@ html.is-standalone .admin-topbar {
 [data-theme="dark"] .btn-close {
     filter: invert(1) grayscale(1);
 }
+
+/* --------------------------------------------------------------------------
+   Full-bleed pages (POS): the page owns its own scrolling surface.
+   -------------------------------------------------------------------------- */
+.admin-content--flush {
+    padding: 0;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+body.pos-page { overflow: hidden; }
+body.pos-page .admin-shell { height: 100dvh; min-height: 0; overflow: hidden; }
+body.pos-page .admin-main { height: 100dvh; overflow: hidden; }
+body.pos-page .admin-content--flush { flex: 1 1 auto; min-height: 0; }
+
+@media (max-width: 760px) {
+    body.pos-page .admin-content--flush { padding-bottom: var(--a-bottomnav-h, 58px); }
+}

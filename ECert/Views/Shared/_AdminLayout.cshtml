@@ -127,7 +127,7 @@
         })();
     </script>
 </head>
-<body>
+<body class="@(ViewData["BodyClass"] as string)">
     <div class="admin-shell">
         <a href="#adminContent" class="visually-hidden-focusable position-absolute top-0 start-0 m-3 btn btn-primary btn-sm">تخطي إلى المحتوى</a>
 
@@ -270,7 +270,7 @@
                 </div>
             </header>
 
-            <main class="admin-content" id="adminContent">
+            <main class="admin-content @(ViewData["FlushContent"] as bool? == true ? "admin-content--flush" : "")" id="adminContent">
                 <partial name="_Flash" />
                 @RenderBody()
             </main>

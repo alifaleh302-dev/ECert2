@@ -16,7 +16,6 @@ public sealed class PortalRegistrationFormDto
     public int? SelectedBatchId { get; init; }
     public bool WaitlistOnly { get; init; }
     public bool WantsCertificate { get; init; }
-    public string? HeardFrom { get; init; }
     public bool AcceptTerms { get; init; }
     public string StudentNumber { get; init; } = string.Empty;
     public string? FullNameArabic { get; init; }
@@ -76,7 +75,6 @@ public sealed class PortalRegistrationApiRequest
     public int CourseId { get; set; }
     public int? BatchId { get; set; }
     public bool WantsCertificate { get; set; }
-    public string? HeardFrom { get; set; }
     public bool AcceptTerms { get; set; }
     public string? FullNameArabic { get; set; }
     public string? FullNameEnglish { get; set; }

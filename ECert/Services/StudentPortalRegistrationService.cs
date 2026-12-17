@@ -70,7 +70,6 @@ public class StudentPortalRegistrationService
             SelectedBatchId = selectedBatch?.BatchId,
             WaitlistOnly = selectedBatch?.WaitlistOnly ?? false,
             WantsCertificate = input?.WantsCertificate ?? false,
-            HeardFrom = input?.HeardFrom,
             AcceptTerms = input?.AcceptTerms ?? false,
             StudentNumber = student.StudentNumber,
             Phone = student.Phone,
@@ -149,9 +148,6 @@ public class StudentPortalRegistrationService
         if (string.IsNullOrWhiteSpace(student.Gender) && NormalizeGender(input.Gender) is null)
             errors.Add(new(nameof(input.Gender), "اختر الجنس من القائمة."));
 
-        if (!string.IsNullOrWhiteSpace(input.HeardFrom) && input.HeardFrom.Trim().Length > 80)
-            errors.Add(new(nameof(input.HeardFrom), "كيف عرفت عنا لا يتجاوز 80 حرفًا."));
-
         AcademicSelection? academic = null;
         if (course.RequiresAcademicDetails && HasMissingAcademic(student))
             academic = await ValidateAcademicAsync(student, input, errors, ct);
@@ -196,9 +192,6 @@ public class StudentPortalRegistrationService
             student.SpecializationNameSnapshot ??= student.AcademicSpecialization?.SpecializationName;
         }
 
-        if (string.IsNullOrWhiteSpace(student.HeardFrom) && !string.IsNullOrWhiteSpace(input.HeardFrom))
-            student.HeardFrom = input.HeardFrom.Trim();
-
         return new PortalRegistrationPreparation
         {
             Course = course,
@@ -224,7 +217,6 @@ public class StudentPortalRegistrationService
             Gender = student.Gender,
             Phone = student.Phone,
             Email = student.Email,
-            HeardFrom = student.HeardFrom,
             UniversityId = student.UniversityId,
             CollegeId = student.CollegeId,
             AcademicSpecializationId = student.AcademicSpecializationId,

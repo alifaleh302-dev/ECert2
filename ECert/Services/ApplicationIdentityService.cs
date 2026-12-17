@@ -905,7 +905,7 @@ public class ApplicationIdentityService
             ApplicationId = application.ApplicationId,
             Purpose = ApplicationPhoneVerification.PurposeSubmit,
             Channel = ApplicationPhoneVerification.ChannelStaff,
-            Destination = PhoneNumbers.Normalize(application.SubmittedPhone) ?? application.SubmittedPhone,
+            Destination = PhoneNumbers.Normalize(application.SubmittedPhone) ?? application.SubmittedPhone ?? string.Empty,
             CodeHash = "STAFF-CONFIRMED",
             ExpiresAt = verifiedAt,
             ConsumedAt = verifiedAt,

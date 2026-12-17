@@ -789,7 +789,6 @@ public class EnrollmentWorkflowService
             Gender = student.Gender,
             Phone = student.Phone,
             Email = student.Email,
-            HeardFrom = student.HeardFrom,
             UniversityId = student.UniversityId,
             CollegeId = student.CollegeId,
             AcademicSpecializationId = student.AcademicSpecializationId,

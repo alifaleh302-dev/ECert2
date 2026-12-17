@@ -39,42 +39,56 @@ public class PosController : Controller
     private bool CanResolveIdentity => User.HasPermission(AdminPermissions.ManageApplications);
     private bool CanManageStudents => User.HasPermission(AdminPermissions.ManageStudents);
 
-    public async Task<IActionResult> Index(string? search, string? filter)
+    public async Task<IActionResult> Index(
+        string? search, string? filter, string? mode, int? studentId, int? courseId, int? batchId)
     {
-        if (!CanView) return Forbid();
+        if (!CanView && !CanRegister) return Forbid();
+
+        var registerMode = string.Equals(mode, "register", StringComparison.OrdinalIgnoreCase)
+            || studentId.HasValue || courseId.HasValue || batchId.HasValue;
 
         filter = filter?.ToLowerInvariant() is "partial" or "today" ? filter.ToLowerInvariant() : "open";
         var today = DateTime.Today;
         var tomorrow = today.AddDays(1);
 
-        var openQuery = _db.Invoices.AsNoTracking()
-            .InScope(User)
-            .Where(i => i.Status != "Cancelled" && i.TotalAmount > i.PaidAmount);
+        var invoices = new List<Invoice>();
+        var openCount = 0;
+        var partialCount = 0;
+        var todayCount = 0;
+        var todayCollected = 0m;
+        var unresolvedCount = 0;
+        IReadOnlyList<PosIdentityApplication> identityApplications = Array.Empty<PosIdentityApplication>();
 
-        var invoices = await openQuery
-            .Include(i => i.Registration).ThenInclude(r => r!.Student)
-            .Include(i => i.Registration).ThenInclude(r => r!.Course)
-            .Include(i => i.Registration).ThenInclude(r => r!.Batch)
-            .OrderBy(i => i.DueDate == null)
-            .ThenBy(i => i.DueDate)
-            .ThenBy(i => i.CreatedAt)
-            .Take(MaxResults)
-            .ToListAsync();
+        // A registration-only user may open the till to enrol people; the money panels stay hidden.
+        if (CanView)
+        {
+            var openQuery = _db.Invoices.AsNoTracking()
+                .InScope(User)
+                .Where(i => i.Status != "Cancelled" && i.TotalAmount > i.PaidAmount);
 
-        var openCount = await openQuery.CountAsync();
-        var partialCount = await openQuery.CountAsync(i => i.PaidAmount > 0);
-        var todayCount = await openQuery.CountAsync(i => i.DueDate >= today && i.DueDate < tomorrow);
-        var todayCollected = await _db.Payments.AsNoTracking()
-            .InScope(User)
-            .Where(p => !p.IsCancelled && p.PaymentDate >= today && p.PaymentDate < tomorrow)
-            .SumAsync(p => (decimal?)p.Amount) ?? 0m;
+            invoices = await openQuery
+                .Include(i => i.Registration).ThenInclude(r => r!.Student)
+                .Include(i => i.Registration).ThenInclude(r => r!.Course)
+                .Include(i => i.Registration).ThenInclude(r => r!.Batch)
+                .OrderBy(i => i.DueDate == null)
+                .ThenBy(i => i.DueDate)
+                .ThenBy(i => i.CreatedAt)
+                .Take(MaxResults)
+                .ToListAsync();
 
-        var unresolvedQuery = _db.Applications.AsNoTracking()
-            .InScope(User)
-            .Where(a => a.StudentId == null || a.IdentityStatus == ApplicationIdentityStatuses.Unresolved);
+            openCount = await openQuery.CountAsync();
+            partialCount = await openQuery.CountAsync(i => i.PaidAmount > 0);
+            todayCount = await openQuery.CountAsync(i => i.DueDate >= today && i.DueDate < tomorrow);
+            todayCollected = await _db.Payments.AsNoTracking()
+                .InScope(User)
+                .Where(p => !p.IsCancelled && p.PaymentDate >= today && p.PaymentDate < tomorrow)
+                .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
-        var unresolvedCount = await unresolvedQuery.CountAsync();
-        var identityApplications = await _identity.GetPosQueueAsync(8, User.AllowedCourseIds());
+            unresolvedCount = await _db.Applications.AsNoTracking()
+                .InScope(User)
+                .CountAsync(a => a.StudentId == null || a.IdentityStatus == ApplicationIdentityStatuses.Unresolved);
+            identityApplications = await _identity.GetPosQueueAsync(8, User.AllowedCourseIds());
+        }
 
         var courseEntities = await _db.Courses.AsNoTracking()
             .InScope(User)
@@ -172,6 +186,58 @@ public class PosController : Controller
                 .ToListAsync()
         };
 
+        PosInitialStudent? initialStudent = null;
+        if (studentId is int sid && CanRegister)
+        {
+            var student = await _db.Students.AsNoTracking()
+                .Where(s => s.StudentId == sid && s.Status != StudentStatuses.Merged)
+                .Select(s => new
+                {
+                    s.StudentId,
+                    Name = s.FullNameArabic ?? s.FullName,
+                    s.FullNameEnglish,
+                    s.Phone,
+                    s.Gender,
+                    s.Email,
+                    s.StudentNumber,
+                    s.UniversityId,
+                    s.CollegeId,
+                    s.AcademicSpecializationId,
+                    s.AcademicLevel
+                })
+                .FirstOrDefaultAsync();
+
+            if (student is not null)
+            {
+                var enrolledCourseIds = await _db.Registrations.AsNoTracking()
+                    .Where(r => r.StudentId == sid &&
+                                r.Status != EnrollmentStatuses.Cancelled &&
+                                r.Status != EnrollmentStatuses.Rejected &&
+                                r.Status != EnrollmentStatuses.Withdrawn)
+                    .Select(r => r.CourseId)
+                    .Distinct()
+                    .ToListAsync();
+
+                initialStudent = new PosInitialStudent
+                {
+                    Id = student.StudentId,
+                    Name = student.Name,
+                    EnglishName = student.FullNameEnglish,
+                    Phone = student.Phone,
+                    Gender = student.Gender,
+                    Email = student.Email,
+                    StudentNumber = student.StudentNumber,
+                    UniversityId = student.UniversityId,
+                    CollegeId = student.CollegeId,
+                    AcademicSpecializationId = student.AcademicSpecializationId,
+                    AcademicLevel = student.AcademicLevel,
+                    Courses = enrolledCourseIds.Count,
+                    Initials = Initials(student.Name),
+                    EnrolledCourseIds = enrolledCourseIds
+                };
+            }
+        }
+
         ViewBag.CanManage = CanManage;
         ViewBag.CanRegister = CanRegister;
         ViewBag.Currency = await _settings.GetCurrencySymbolAsync();
@@ -186,6 +252,11 @@ public class PosController : Controller
             TodayCount = todayCount,
             TodayCollected = todayCollected,
             CanRegister = CanRegister,
+            CanPay = CanManage,
+            RegisterMode = registerMode,
+            InitialStudent = initialStudent,
+            InitialCourseId = courseId,
+            InitialBatchId = batchId,
             CanResolveIdentity = CanResolveIdentity,
             CanManageStudents = CanManageStudents,
             RegistrationCourses = registrationCourses,
@@ -382,6 +453,65 @@ public class PosController : Controller
         };
 
         var processedBy = User.Identity?.Name ?? "System";
+
+        var knownStudentId = selectedStudent?.StudentId ?? await _db.Students.AsNoTracking()
+            .Where(s => s.Phone == profile.Phone && s.Status != StudentStatuses.Merged)
+            .Select(s => (int?)s.StudentId)
+            .FirstOrDefaultAsync();
+
+        if (knownStudentId is int sid)
+        {
+            var pendingApplication = await _db.Applications.AsNoTracking()
+                .Where(a => a.StudentId == sid && a.CourseId == batch.CourseId &&
+                            (a.Stage == ApplicationStages.UnderReview ||
+                             a.Stage == ApplicationStages.Waitlisted ||
+                             a.Stage == ApplicationStages.CorrectionRequested))
+                .OrderByDescending(a => a.SubmittedAt)
+                .Select(a => new { a.ApplicationId, a.ApplicationNumber })
+                .FirstOrDefaultAsync();
+            if (pendingApplication is not null)
+                return BadRequest(new
+                {
+                    error = $"لدى الطالب طلب قائم ({pendingApplication.ApplicationNumber}) لهذه الدورة — راجعه أو انقله من شاشة الطلبات.",
+                    detailsUrl = Url.Action("Details", "Applications", new { id = pendingApplication.ApplicationId })
+                });
+
+            var activeEnrollment = await _db.Registrations.AsNoTracking()
+                .Where(r => r.StudentId == sid && r.CourseId == batch.CourseId &&
+                            (r.Status == EnrollmentStatuses.PendingPayment ||
+                             r.Status == EnrollmentStatuses.Accepted ||
+                             r.Status == EnrollmentStatuses.Suspended))
+                .OrderByDescending(r => r.RegistrationDate)
+                .FirstOrDefaultAsync();
+
+            if (activeEnrollment is not null)
+            {
+                if (activeEnrollment.BatchId == batch.BatchId)
+                    return BadRequest(new { error = "الطالب مسجّل بالفعل في هذه الدفعة. اختر دفعة أخرى للنقل." });
+
+                try
+                {
+                    await _workflow.TransferAsync(activeEnrollment.RegistrationId, batch.BatchId, processedBy);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return BadRequest(new { error = ex.Message });
+                }
+
+                var movedInvoice = await _db.Invoices.AsNoTracking()
+                    .FirstOrDefaultAsync(i => i.RegistrationId == activeEnrollment.RegistrationId);
+                return Ok(new
+                {
+                    ok = true,
+                    transferred = true,
+                    invoiceId = movedInvoice?.InvoiceId,
+                    invoiceNumber = movedInvoice?.InvoiceNumber,
+                    waitlisted = false,
+                    message = $"الطالب مسجّل في هذه الدورة؛ نُقل إلى الدفعة {batch.BatchCode} بدلاً من إنشاء قيد جديد."
+                });
+            }
+        }
+
         Application application;
         try
         {
@@ -410,10 +540,13 @@ public class PosController : Controller
             return Ok(new
             {
                 ok = true,
+                review = true,
+                applicationId = application.ApplicationId,
                 applicationNumber = application.ApplicationNumber,
                 invoiceId = (int?)null,
                 invoiceNumber = (string?)null,
                 waitlisted = false,
+                detailsUrl = Url.Action("Details", "Applications", new { id = application.ApplicationId }),
                 message = $"أُنشئ الطلب {application.ApplicationNumber}، لكن تعذّر اعتماده: {ex.Message}"
             });
         }
@@ -426,10 +559,13 @@ public class PosController : Controller
         return Ok(new
         {
             ok = true,
+            review = false,
+            applicationId = application.ApplicationId,
             applicationNumber = application.ApplicationNumber,
             invoiceId = invoice?.InvoiceId,
             invoiceNumber = invoice?.InvoiceNumber,
             waitlisted,
+            detailsUrl = Url.Action("Details", "Applications", new { id = application.ApplicationId }),
             message = waitlisted
                 ? $"أُنشئ الطلب {application.ApplicationNumber} لكن الدفعة ممتلئة؛ بقي في قائمة الانتظار دون فاتورة."
                 : invoice is null

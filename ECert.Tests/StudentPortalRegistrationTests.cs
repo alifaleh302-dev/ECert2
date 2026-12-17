@@ -266,7 +266,6 @@ public class StudentPortalRegistrationTests
             ["Step"] = "Review",
             ["AcceptTerms"] = "true",
             ["WantsCertificate"] = "true",
-            ["HeardFrom"] = "منصة التواصل"
         };
 
         var reviewResponse = await client.PostFormAsync(
@@ -288,7 +287,6 @@ public class StudentPortalRegistrationTests
             ["Confirmed"] = "true",
             ["AcceptTerms"] = "true",
             ["WantsCertificate"] = "true",
-            ["HeardFrom"] = "منصة التواصل"
         };
         var successResponse = await client.PostFormAsync(
             $"/portal/registration/{course.CourseId}",

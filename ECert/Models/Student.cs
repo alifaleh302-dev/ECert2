@@ -55,10 +55,6 @@ public class Student
     /// alone is not enough: a verified account also needs <see cref="PasswordHash"/>.</summary>
     public DateTime? PhoneVerifiedAt { get; set; }
 
-    [StringLength(80)]
-    [Display(Name = "كيف سمعت عنا؟")]
-    public string? HeardFrom { get; set; }
-
     [Display(Name = "الجامعة")]
     public int? UniversityId { get; set; }
     public University? University { get; set; }

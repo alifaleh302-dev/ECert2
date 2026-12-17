@@ -55,7 +55,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `WhatsAppSettings` WHERE `WhatsAppSettingsId` = 
             column).SingleAsync();
 
         if (existing == 0)
-            await _db.Database.ExecuteSqlRawAsync(
+            await _db.Database.ExecuteDdlAsync(
                 $"ALTER TABLE `WhatsAppSettings` ADD COLUMN `{column}` {definition}");
     }
 }

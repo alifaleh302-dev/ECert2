@@ -46,11 +46,11 @@ public sealed class CourseSchemaMigrationService
         {
             // Column exists (possibly NOT NULL without a default). Re-define it with an explicit
             // default so inserts that omit it never fail; existing values are preserved.
-            await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `Courses` MODIFY COLUMN `{columnName}` {definitionSql};");
+            await _db.Database.ExecuteDdlAsync($"ALTER TABLE `Courses` MODIFY COLUMN `{columnName}` {definitionSql};");
             return;
         }
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `Courses` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `Courses` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task<bool> TableExistsAsync(string tableName)

@@ -134,7 +134,7 @@ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @tableName AND COLUMN_NAME = @c
                 await connection.CloseAsync();
         }
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     /// <summary>
@@ -164,6 +164,6 @@ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @tableName AND INDEX_NAME = @in
                 await connection.CloseAsync();
         }
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD INDEX `{indexName}` ({columnsSql});");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD INDEX `{indexName}` ({columnsSql});");
     }
 }

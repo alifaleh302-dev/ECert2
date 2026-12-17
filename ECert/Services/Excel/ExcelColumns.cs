@@ -31,7 +31,6 @@ public static class ExcelColumns
     public const string Phone = "phone";
     public const string Country = "country";
     public const string Email = "email";
-    public const string HeardFrom = "heardfrom";
     public const string University = "university";
     public const string College = "college";
     public const string Specialization = "specialization";
@@ -71,7 +70,6 @@ public static class ExcelColumns
             [Phone] = ["Phone", "الهاتف", "رقم الهاتف", "الجوال", "رقم الجوال"],
             [Country] = ["Country", "الدولة", "مفتاح الدولة", "الدوله"],
             [Email] = ["Email", "البريد الإلكتروني", "البريد الالكتروني", "الايميل"],
-            [HeardFrom] = ["HeardFrom", "كيف سمعت عنا"],
             [University] = ["University", "الجامعة", "الجامعه"],
             [College] = ["College", "الكلية", "الكليه"],
             [Specialization] = ["Specialization", "التخصص"],

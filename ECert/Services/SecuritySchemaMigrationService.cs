@@ -137,8 +137,8 @@ public class SecuritySchemaMigrationService
             // continues and the hash chain remains the detection mechanism.
             try
             {
-                await _db.Database.ExecuteSqlRawAsync($"DROP TRIGGER IF EXISTS `{trigger}`;");
-                await _db.Database.ExecuteSqlRawAsync($@"
+                await _db.Database.ExecuteDdlAsync($"DROP TRIGGER IF EXISTS `{trigger}`;");
+                await _db.Database.ExecuteDdlAsync($@"
                     CREATE TRIGGER `{trigger}` BEFORE {eventName} ON `{table}`
                     FOR EACH ROW
                     BEGIN
@@ -161,7 +161,7 @@ public class SecuritySchemaMigrationService
         {
             try
             {
-                await _db.Database.ExecuteSqlRawAsync($"DROP TRIGGER IF EXISTS `{trigger}`;");
+                await _db.Database.ExecuteDdlAsync($"DROP TRIGGER IF EXISTS `{trigger}`;");
             }
             catch (Exception ex)
             {
@@ -180,7 +180,7 @@ public class SecuritySchemaMigrationService
     {
         if (await ColumnExistsAsync(table, column))
             return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition};");
     }
 
     private async Task<bool> ColumnExistsAsync(string table, string column)

@@ -222,6 +222,7 @@ public static class AdminPermissions
             ["Finance"] = "لوحة المؤشرات المالية",
             ["Invoices"] = "الفواتير",
             ["Payments"] = "الدفعات",
+            ["Pos"] = "التحصيل السريع",
             ["Installments"] = "الأقساط والخطط",
             ["Custody"] = "عهدة الموظف والتوريد",
             ["Receivables"] = "المتأخرات",

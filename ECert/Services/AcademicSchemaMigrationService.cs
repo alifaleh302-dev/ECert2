@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS `AcademicLevelOptions` (
         if (!await TableExistsAsync(tableName) || await ColumnExistsAsync(tableName, columnName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task EnsureIndexAsync(string tableName, string indexName, string columnName)
@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS `AcademicLevelOptions` (
         if (!await TableExistsAsync(tableName) || await IndexExistsAsync(tableName, indexName))
             return;
 
-        await _db.Database.ExecuteSqlRawAsync($"CREATE INDEX `{indexName}` ON `{tableName}` (`{columnName}`);");
+        await _db.Database.ExecuteDdlAsync($"CREATE INDEX `{indexName}` ON `{tableName}` (`{columnName}`);");
     }
 
     private async Task<bool> TableExistsAsync(string tableName)

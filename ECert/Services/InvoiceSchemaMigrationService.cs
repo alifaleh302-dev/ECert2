@@ -35,7 +35,7 @@ WHERE `TraineeNameArabic` IS NULL
     private async Task EnsureColumnAsync(string columnName, string definitionSql)
     {
         if (await ColumnExistsAsync(columnName)) return;
-        await _db.Database.ExecuteSqlRawAsync($"ALTER TABLE `Invoices` ADD COLUMN `{columnName}` {definitionSql};");
+        await _db.Database.ExecuteDdlAsync($"ALTER TABLE `Invoices` ADD COLUMN `{columnName}` {definitionSql};");
     }
 
     private async Task<bool> ColumnExistsAsync(string columnName)

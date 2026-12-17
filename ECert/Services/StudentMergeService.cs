@@ -232,7 +232,6 @@ public class StudentMergeService
             keeper.PhoneVerifiedAt = duplicatePhoneVerifiedAt;
         }
 
-        keeper.HeardFrom ??= duplicate.HeardFrom;
         keeper.UniversityId ??= duplicate.UniversityId;
         keeper.CollegeId ??= duplicate.CollegeId;
         keeper.AcademicSpecializationId ??= duplicate.AcademicSpecializationId;

@@ -208,6 +208,17 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
 
+                    b.Property<string>("DeleteReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<int?>("EnrollmentId")
                         .HasColumnType("int");
 
@@ -304,6 +315,8 @@ namespace ECert.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("CourseId");
+
+                    b.HasIndex("DeletedAt");
 
                     b.HasIndex("EnrollmentId")
                         .IsUnique();
@@ -2729,9 +2742,6 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
-                    b.Property<string>("HeardFrom")
-                        .HasColumnType("longtext");
-
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -3161,10 +3171,6 @@ namespace ECert.Data.Migrations
                     b.Property<string>("Gender")
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
-
-                    b.Property<string>("HeardFrom")
-                        .HasMaxLength(80)
-                        .HasColumnType("varchar(80)");
 
                     b.Property<DateTime?>("MergedAt")
                         .HasColumnType("datetime(6)");

@@ -141,7 +141,7 @@ WHERE r.`ExemptionAmount` > 0
     private async Task EnsureColumnAsync(string tableName, string columnName, string definitionSql)
     {
         if (await ColumnExistsAsync(tableName, columnName)) return;
-        await _db.Database.ExecuteSqlRawAsync(
+        await _db.Database.ExecuteDdlAsync(
             $"ALTER TABLE `{tableName}` ADD COLUMN `{columnName}` {definitionSql};");
     }
 

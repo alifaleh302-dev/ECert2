@@ -11,9 +11,9 @@
     // One chronological ledger of every movement on this account.
     var movements = new List<(DateTime When, string Kind, string Ref, decimal Amount, string By)>();
     foreach (var p in payments)
-        movements.Add((p.PaymentDate, "قبض", p.ReferenceNumber ?? $"P-{p.PaymentId}", p.Amount, p.RecordedBy));
+        movements.Add((p.PaymentDate, "قبض", p.ReferenceNumber ?? $"P-{p.PaymentId}", p.Amount, p.RecordedBy ?? string.Empty));
     foreach (var r in refunds)
-        movements.Add((r.RefundDate, "استرداد", r.ReceiptNumber ?? $"R-{r.RefundId}", -r.Amount, r.RefundedBy));
+        movements.Add((r.RefundDate, "استرداد", r.ReceiptNumber ?? $"R-{r.RefundId}", -r.Amount, r.RefundedBy ?? string.Empty));
     movements = movements.OrderBy(m => m.When).ToList();
 }
 

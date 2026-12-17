@@ -1138,15 +1138,22 @@ static async Task BaselineMigrationsAsync(ECertDbContext db, ILogger logger)
     await db.Database.ExecuteSqlRawAsync(
         insert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
 
-    // The idempotent guest-application schema service already created this migration's shape on
-    // legacy databases. Record it so MigrateAsync does not try to add the columns a second time.
-    var guestMigration = db.Database.GetMigrations()
-        .FirstOrDefault(m => m.EndsWith("_GuestApplicationIdentity", StringComparison.Ordinal));
-    if (guestMigration is not null && await TableExistsAsync(db, "ApplicationPhoneVerifications"))
+    // The idempotent schema services already created these migrations' shape on legacy databases.
+    // Record them so MigrateAsync does not try to add the columns a second time.
+    var preShaped = new (string Suffix, bool Shaped)[]
     {
-        var guestInsert = history.GetInsertScript(new HistoryRow(guestMigration, ProductInfo.GetVersion()));
+        ("_GuestApplicationIdentity", await TableExistsAsync(db, "ApplicationPhoneVerifications")),
+        ("_AddApplicationSoftDelete", await ColumnExistsAsync(db, "Applications", "DeleteReason"))
+    };
+    foreach (var (suffix, shaped) in preShaped)
+    {
+        if (!shaped) continue;
+        var migration = db.Database.GetMigrations()
+            .FirstOrDefault(m => m.EndsWith(suffix, StringComparison.Ordinal));
+        if (migration is null) continue;
+        var shapedInsert = history.GetInsertScript(new HistoryRow(migration, ProductInfo.GetVersion()));
         await db.Database.ExecuteSqlRawAsync(
-            guestInsert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
+            shapedInsert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
     }
 
     logger.LogInformation("Baselined EF Core migrations at {Migration}.", initialMigration);
@@ -1172,6 +1179,40 @@ static async Task<bool> TableExistsAsync(ECertDbContext db, string tableName)
         parameter.ParameterName = "@tableName";
         parameter.Value = tableName;
         command.Parameters.Add(parameter);
+
+        return Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
+    }
+    finally
+    {
+        if (shouldClose && connection.State == System.Data.ConnectionState.Open)
+            await connection.CloseAsync();
+    }
+}
+
+static async Task<bool> ColumnExistsAsync(ECertDbContext db, string tableName, string columnName)
+{
+    var connection = db.Database.GetDbConnection();
+    var shouldClose = connection.State != System.Data.ConnectionState.Open;
+    try
+    {
+        if (shouldClose) await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*)
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = @tableName
+              AND COLUMN_NAME = @columnName;
+            """;
+        var tableParameter = command.CreateParameter();
+        tableParameter.ParameterName = "@tableName";
+        tableParameter.Value = tableName;
+        command.Parameters.Add(tableParameter);
+        var columnParameter = command.CreateParameter();
+        columnParameter.ParameterName = "@columnName";
+        columnParameter.Value = columnName;
+        command.Parameters.Add(columnParameter);
 
         return Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
     }

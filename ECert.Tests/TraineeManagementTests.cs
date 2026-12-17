@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using ECert.Data;
 using ECert.Models;
 using ECert.Services;
@@ -10,10 +11,11 @@ using Xunit;
 namespace ECert.Tests;
 
 /// <summary>
-/// Manual intake now lives under «طلبات الالتحاق». A user holding <c>manage-applications</c>
-/// creates a real student and an application through the workflow; immediate acceptance adds the
-/// enrollment and invoice. A read-only user, or a role limited to the legacy registration
-/// permissions, must not reach the intake forms.
+/// Staff intake lives in the POS till (<c>/Pos/CreateRegistration</c>): a user holding
+/// <c>manage-applications</c> registers a student, the request is approved at once and the
+/// enrollment plus invoice are created. Visitor submissions keep their review step, so a pending
+/// request is never silently approved from the till. Read-only users and registration-only roles
+/// must not reach the intake.
 /// </summary>
 [Collection(AppCollection.Name)]
 public class TraineeManagementTests
@@ -24,7 +26,7 @@ public class TraineeManagementTests
     public TraineeManagementTests(AppFixture fixture) => _fixture = fixture;
 
     [Fact]
-    public async Task Manager_adds_a_trainee_as_a_pending_application()
+    public async Task Manager_registers_a_new_trainee_from_the_till()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة إضافة {Guid.NewGuid():N}"[..24]);
         var batchId = await CreateOpenBatchAsync(courseId);
@@ -33,27 +35,26 @@ public class TraineeManagementTests
         var name = $"متدرب جديد {Guid.NewGuid():N}"[..24];
         var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
 
-        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration", new Dictionary<string, string>
         {
             ["FullNameArabic"] = name,
-            ["FullNameEnglish"] = "New Trainee",
             ["Phone"] = phone,
             ["Gender"] = "Male",
             ["Email"] = $"trainee-{Guid.NewGuid():N}@example.com",
-            ["HeardFrom"] = "اختبار",
-            ["CourseId"] = courseId.ToString(),
             ["BatchId"] = batchId.ToString(),
             ["UniversityId"] = chain.UniversityId.ToString(),
             ["CollegeId"] = chain.CollegeId.ToString(),
             ["AcademicSpecializationId"] = chain.SpecializationId.ToString(),
-            ["AcademicLevel"] = chain.Level
+            ["AcademicLevelOptionId"] = chain.LevelId.ToString()
         });
 
         response.EnsureSuccessStatusCode();
-        Assert.StartsWith("/Applications/Details/", response.RequestMessage!.RequestUri!.AbsolutePath);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.False(json.RootElement.GetProperty("review").GetBoolean());
 
         var application = await LoadApplicationAsync(name);
-        Assert.Equal(ApplicationStages.UnderReview, application.Stage);
+        Assert.Equal(ApplicationStages.Approved, application.Stage);
         Assert.Equal(courseId, application.CourseId);
         Assert.Equal(batchId, application.BatchId);
         Assert.Equal(phone, application.SubmittedPhone);
@@ -62,15 +63,19 @@ public class TraineeManagementTests
         Assert.Equal(chain.CollegeName, application.SubmittedCollegeName);
         Assert.Equal(chain.SpecializationName, application.SubmittedSpecializationName);
         Assert.Equal(chain.Level, application.SubmittedAcademicLevel);
-        Assert.Null(application.EnrollmentId);
+        Assert.NotNull(application.EnrollmentId);
 
         var student = await LoadStudentAsync(application.StudentId!.Value);
         Assert.Equal(name, student.FullNameArabic);
         Assert.Equal(chain.UniversityName, student.UniversityNameSnapshot);
+
+        var invoiceCount = await _fixture.Factory.WithDbAsync(db =>
+            db.Invoices.CountAsync(i => i.RegistrationId == application.EnrollmentId));
+        Assert.Equal(1, invoiceCount);
     }
 
     [Fact]
-    public async Task Manager_adds_a_trainee_and_accepts_immediately_with_an_invoice()
+    public async Task Till_registration_creates_an_enrollment_and_invoice()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة اعتماد {Guid.NewGuid():N}"[..24]);
         var batchId = await CreateOpenBatchAsync(courseId);
@@ -78,17 +83,13 @@ public class TraineeManagementTests
         var name = $"متدرب معتمد {Guid.NewGuid():N}"[..24];
         var phone = $"+9677{Random.Shared.Next(10000000, 99999999)}";
 
-        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration", new Dictionary<string, string>
         {
             ["FullNameArabic"] = name,
-            ["FullNameEnglish"] = "Accepted Trainee",
             ["Phone"] = phone,
             ["Gender"] = "Female",
-            ["CourseId"] = courseId.ToString(),
-            ["BatchId"] = batchId.ToString(),
-            ["AcceptImmediately"] = "true"
+            ["BatchId"] = batchId.ToString()
         });
-
         response.EnsureSuccessStatusCode();
 
         var application = await LoadApplicationAsync(name);
@@ -116,23 +117,21 @@ public class TraineeManagementTests
         var second = await CreateAcademicChainAsync();
         var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
 
-        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration", new Dictionary<string, string>
         {
             ["FullNameArabic"] = "سلسلة خاطئة",
-            ["FullNameEnglish"] = "Broken Chain",
             ["Phone"] = "0772222222",
             ["Gender"] = "Male",
-            ["CourseId"] = courseId.ToString(),
             ["BatchId"] = batchId.ToString(),
             ["UniversityId"] = first.UniversityId.ToString(),
             ["CollegeId"] = second.CollegeId.ToString(),
             ["AcademicSpecializationId"] = second.SpecializationId.ToString(),
-            ["AcademicLevel"] = second.Level
+            ["AcademicLevelOptionId"] = second.LevelId.ToString()
         });
 
-        response.EnsureSuccessStatusCode();
-        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.Contains("لا تنتمي إلى الجامعة", html);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Contains("لا تنتمي إلى الجامعة", json.RootElement.GetProperty("error").GetString());
 
         var created = await _fixture.Factory.WithDbAsync(db =>
             db.Applications.AnyAsync(a => a.SubmittedFullNameArabic == "سلسلة خاطئة"));
@@ -149,8 +148,8 @@ public class TraineeManagementTests
         Assert.True(await viewer.IsDeniedAsync("/Applications/Create"));
 
         var list = WebUtility.HtmlDecode(await viewer.GetStringAsync("/Applications"));
-        Assert.DoesNotContain("href=\"/Applications/Create", list);
-        Assert.DoesNotContain("متدرب جديد", list);
+        Assert.DoesNotContain("mode=register", list);
+        Assert.DoesNotContain("تسجيل طالب موجود", list);
     }
 
     [Fact]
@@ -161,8 +160,8 @@ public class TraineeManagementTests
         var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
 
         var list = WebUtility.HtmlDecode(await manager.GetStringAsync("/Applications"));
-        Assert.Contains("/Applications/Create", list);
-        Assert.Contains("متدرب جديد", list);
+        Assert.Contains("mode=register", list);
+        Assert.Contains("تسجيل طالب موجود", list);
     }
 
     [Fact]
@@ -174,7 +173,7 @@ public class TraineeManagementTests
 
         Assert.True(await manager.IsDeniedAsync("/Applications/Create"));
         var list = WebUtility.HtmlDecode(await manager.GetStringAsync("/Applications"));
-        Assert.DoesNotContain("href=\"/Applications/Create", list);
+        Assert.DoesNotContain("mode=register", list);
     }
 
     [Fact]
@@ -203,21 +202,18 @@ public class TraineeManagementTests
         });
 
         var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
-        var name = $"متدرب مرتبط {Guid.NewGuid():N}"[..24];
 
-        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create", new Dictionary<string, string>
+        var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration", new Dictionary<string, string>
         {
-            ["FullNameArabic"] = name,
-            ["FullNameEnglish"] = "Reused Student",
+            ["FullNameArabic"] = "طالب قائم",
             ["Phone"] = phone,
             ["Gender"] = "Male",
-            ["CourseId"] = courseId.ToString(),
             ["BatchId"] = batchId.ToString()
         });
-
         response.EnsureSuccessStatusCode();
 
-        var application = await LoadApplicationAsync(name);
+        var application = await _fixture.Factory.WithDbAsync(db => db.Applications.AsNoTracking()
+            .SingleAsync(a => a.CourseId == courseId));
         Assert.Equal(studentId, application.StudentId);
         Assert.Equal(1, await _fixture.Factory.WithDbAsync(db =>
             db.Students.CountAsync(s => s.Phone == phone)));
@@ -240,21 +236,16 @@ public class TraineeManagementTests
         });
 
         var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
-        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create",
+        var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration",
             new Dictionary<string, string>
             {
                 ["StudentId"] = seed.StudentId.ToString(),
-                ["Mode"] = "existing",
-                ["FullNameArabic"] = "اسم محدّث",
-                ["FullNameEnglish"] = "Updated Existing Student",
-                ["Phone"] = phone,
-                ["Gender"] = "Male",
-                ["CourseId"] = courseId.ToString(),
                 ["BatchId"] = secondBatchId.ToString()
             });
 
         response.EnsureSuccessStatusCode();
-        Assert.Equal("/Applications", response.RequestMessage?.RequestUri?.AbsolutePath);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("transferred").GetBoolean());
 
         var moved = await _fixture.Factory.WithDbAsync(db => db.Registrations.AsNoTracking()
             .SingleAsync(r => r.StudentId == seed.StudentId));
@@ -288,16 +279,10 @@ public class TraineeManagementTests
         });
 
         var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
-        var response = await manager.PostFormAsync("/Applications/Create", "/Applications/Create",
+        var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration",
             new Dictionary<string, string>
             {
                 ["StudentId"] = studentId.ToString(),
-                ["Mode"] = "existing",
-                ["FullNameArabic"] = "طالب موجود",
-                ["FullNameEnglish"] = "Existing Student",
-                ["Phone"] = phone,
-                ["Gender"] = "Male",
-                ["CourseId"] = courseId.ToString(),
                 ["BatchId"] = batchId.ToString()
             });
 
@@ -430,7 +415,7 @@ public class TraineeManagementTests
     }
 
     private sealed record AcademicChain(int UniversityId, string UniversityName, int CollegeId,
-        string CollegeName, int SpecializationId, string SpecializationName, string Level);
+        string CollegeName, int SpecializationId, string SpecializationName, int LevelId, string Level);
 
     private async Task<AcademicChain> CreateAcademicChainAsync()
     {
@@ -455,16 +440,18 @@ public class TraineeManagementTests
         await db.SaveChangesAsync();
 
         var level = $"مستوى {suffix}";
-        db.AcademicLevelOptions.Add(new AcademicLevelOption
+        var levelOption = new AcademicLevelOption
         {
             AcademicSpecializationId = specialization.AcademicSpecializationId,
             LevelName = level,
             SortOrder = 1
-        });
+        };
+        db.AcademicLevelOptions.Add(levelOption);
         await db.SaveChangesAsync();
 
         return new AcademicChain(university.UniversityId, university.UniversityName,
             college.CollegeId, college.CollegeName,
-            specialization.AcademicSpecializationId, specialization.SpecializationName, level);
+            specialization.AcademicSpecializationId, specialization.SpecializationName,
+            levelOption.AcademicLevelOptionId, level);
     }
 }

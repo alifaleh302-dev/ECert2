@@ -85,7 +85,9 @@ public class DatabaseBackupService
     /// </summary>
     private async Task<byte[]> DumpDatabaseAsync(CancellationToken cancellationToken)
     {
-        var builder = new MySqlConnectionStringBuilder(_db.Database.GetConnectionString());
+        var connectionString = _db.Database.GetConnectionString()
+            ?? throw new InvalidOperationException("The MySQL connection string is not configured.");
+        var builder = new MySqlConnectionStringBuilder(connectionString);
         var database = builder.Database;
 
         var startInfo = new ProcessStartInfo
