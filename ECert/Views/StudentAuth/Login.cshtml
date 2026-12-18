@@ -6,11 +6,11 @@
 }
 
 <h1>تسجيل الدخول</h1>
-<p class="pt-lead">أدخل رقم واتساب المسجّل لدينا أو بريدك الإلكتروني مع كلمة المرور.</p>
+<p class="pt-lead">أدخل رقم الواتساب المسجّل لدينا أو بريدك الإلكتروني، ثم كلمة المرور.</p>
 
 @if (!string.IsNullOrWhiteSpace(notice))
 {
-    <div class="pt-alert is-success"><i class="bi bi-info-circle"></i><span>@notice</span></div>
+    <div class="pt-alert is-success" role="status"><i class="bi bi-info-circle"></i><span>@notice</span></div>
 }
 
 <form asp-controller="StudentAuth" asp-action="Login" method="post" novalidate>
@@ -21,13 +21,23 @@
     <div class="pt-field">
         <label asp-for="Identifier">رقم الواتساب أو البريد الإلكتروني</label>
         <input asp-for="Identifier" class="pt-input is-ltr" inputmode="text" autocomplete="username"
-               placeholder="+967 7xx xxx xxx / name@example.com" autofocus />
+               placeholder="+967 7xx xxx xxx" aria-describedby="identifierHint" autofocus />
         <span asp-validation-for="Identifier" class="pt-hint text-danger d-block"></span>
+        <p class="pt-hint" id="identifierHint">نفس الرقم الذي سجّلت به في المركز أو قدّمت به طلبك.</p>
     </div>
 
     <div class="pt-field">
-        <label asp-for="Password">كلمة المرور</label>
-        <input asp-for="Password" type="password" class="pt-input is-ltr" autocomplete="current-password" />
+        <div class="pt-field__row">
+            <label asp-for="Password">كلمة المرور</label>
+            <a class="pt-field__link" asp-controller="StudentAuth" asp-action="ForgotPassword">نسيت كلمة المرور؟</a>
+        </div>
+        <div class="pt-input-group">
+            <input asp-for="Password" type="password" class="pt-input is-ltr" autocomplete="current-password" />
+            <button type="button" class="pt-input-toggle" data-toggle-password="Password"
+                    aria-label="إظهار كلمة المرور" aria-pressed="false">
+                <i class="bi bi-eye"></i>
+            </button>
+        </div>
         <span asp-validation-for="Password" class="pt-hint text-danger d-block"></span>
     </div>
 
@@ -36,17 +46,12 @@
     </button>
 </form>
 
-<nav class="pt-auth__links" aria-label="خيارات الدخول الأخرى">
-    <a asp-controller="StudentAuth" asp-action="ForgotPassword">
-        <i class="bi bi-key"></i>
-        <span>نسيت كلمة المرور؟</span>
-    </a>
-    <a asp-controller="StudentAuth" asp-action="Otp">
-        <i class="bi bi-person-check"></i>
-        <span>دخول لأول مرة؟ فعّل حسابك</span>
-    </a>
-</nav>
+<div class="pt-auth__divider">أو</div>
+
+<a class="pt-btn is-ghost is-block" asp-controller="StudentAuth" asp-action="Otp">
+    <i class="bi bi-whatsapp"></i> الدخول برمز واتساب أو تفعيل حساب
+</a>
 
 <p class="pt-auth__footer">
-    مسجّل لدينا حضورياً؟ <a asp-controller="StudentAuth" asp-action="Otp">فعّل حسابك برمز التحقق</a> — <a asp-controller="PublicCourses" asp-action="Index">تصفّح الدورات وسجّل الآن</a>
+    ليس لديك حساب؟ <a asp-controller="PublicCourses" asp-action="Index">تصفّح الدورات وسجّل الآن</a>
 </p>

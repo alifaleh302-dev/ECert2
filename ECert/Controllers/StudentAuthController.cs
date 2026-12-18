@@ -24,11 +24,13 @@ public class StudentAuthController : Controller
 
     private readonly StudentLoginService _login;
     private readonly StudentAuthService _auth;
+    private readonly OtpPolicyService _policy;
 
-    public StudentAuthController(StudentLoginService login, StudentAuthService auth)
+    public StudentAuthController(StudentLoginService login, StudentAuthService auth, OtpPolicyService policy)
     {
         _login = login;
         _auth = auth;
+        _policy = policy;
     }
 
     [HttpGet("login")]
@@ -93,7 +95,7 @@ public class StudentAuthController : Controller
     {
         if (!ModelState.IsValid) return View(model);
         return await StartOtpAsync(model.Identifier, model.ReturnUrl,
-            StudentOtpChallenge.PurposeLogin, ct);
+            StudentOtpChallenge.PurposeLogin, ct, nameof(Otp));
     }
 
     [HttpGet("forgot-password")]
@@ -110,7 +112,7 @@ public class StudentAuthController : Controller
     }
 
     [HttpGet("verify")]
-    public IActionResult Verify()
+    public async Task<IActionResult> Verify(CancellationToken ct)
     {
         var token = TempData[OtpTokenKey] as string;
         if (string.IsNullOrWhiteSpace(token))
@@ -122,14 +124,17 @@ public class StudentAuthController : Controller
         TempData.Keep(OtpChannelKey);
         TempData.Keep("portal_otp_return");
 
-        return View(new PortalVerifyViewModel
+        var model = new PortalVerifyViewModel
         {
             Token = token,
             MaskedDestination = TempData[OtpMaskKey] as string ?? string.Empty,
             ChannelLabel = TempData[OtpChannelKey] as string ?? string.Empty,
             Error = TempData["portal_otp_error"] as string,
             Notice = TempData["portal_otp_notice"] as string
-        });
+        };
+
+        await ApplyPolicyAsync(model, ct);
+        return View(model);
     }
 
     [HttpPost("verify")]
@@ -137,8 +142,15 @@ public class StudentAuthController : Controller
     [EnableRateLimiting("student-otp")]
     public async Task<IActionResult> Verify(PortalVerifyViewModel model, CancellationToken ct)
     {
+        var policy = await _policy.GetAsync(ct);
+        if (!string.IsNullOrWhiteSpace(model.Code) && model.Code.Trim().Length != policy.CodeLength)
+            ModelState.AddModelError(nameof(model.Code), $"الرمز مكوّن من {policy.CodeLength} أرقام.");
+
         if (!ModelState.IsValid)
+        {
+            await ApplyPolicyAsync(model, ct, policy);
             return View(model);
+        }
 
         var verification = await _login.VerifyAsync(model.Token, model.Code, ct);
         if (!verification.Ok || verification.Student is null)
@@ -148,12 +160,14 @@ public class StudentAuthController : Controller
             TempData[OtpTokenKey] = model.Token;
             TempData[OtpMaskKey] = model.MaskedDestination;
             TempData[OtpChannelKey] = model.ChannelLabel;
+            await ApplyPolicyAsync(model, ct, policy);
             return View(model);
         }
 
         if (!StudentAuthService.IsEligible(verification.Student))
         {
             model.Error = "الحساب غير متاح حاليًا. راجع الإدارة.";
+            await ApplyPolicyAsync(model, ct, policy);
             return View(model);
         }
 
@@ -288,10 +302,13 @@ public class StudentAuthController : Controller
 
         if (!request.Ok || request.Token is null)
         {
-            ModelState.AddModelError("Identifier", request.Error ?? "تعذر إرسال الرمز الآن.");
-            return errorView == nameof(ForgotPassword)
-                ? View(nameof(ForgotPassword), new PortalOtpRequestViewModel { Identifier = identifier ?? string.Empty })
-                : View(nameof(Login), new PortalLoginViewModel { Identifier = identifier ?? string.Empty, ReturnUrl = returnUrl });
+            var message = request.Error ?? "تعذر إرسال الرمز الآن.";
+            return errorView switch
+            {
+                nameof(Otp) => OtpErrorView(message, identifier, returnUrl),
+                nameof(ForgotPassword) => ForgotPasswordErrorView(message, identifier),
+                _ => LoginErrorView(message, identifier, returnUrl)
+            };
         }
 
         TempData[OtpTokenKey] = request.Token;
@@ -300,6 +317,36 @@ public class StudentAuthController : Controller
         TempData["portal_otp_return"] = returnUrl;
         TempData["portal_otp_purpose"] = request.Purpose;
         return RedirectToAction(nameof(Verify));
+    }
+
+    /// <summary>Copies the live policy onto the view model so the page renders its real limits.</summary>
+    private async Task ApplyPolicyAsync(PortalVerifyViewModel model, CancellationToken ct, OtpPolicy? policy = null)
+    {
+        policy ??= await _policy.GetAsync(ct);
+        model.CodeLength = policy.CodeLength;
+        model.TtlMinutes = policy.TtlMinutes;
+        model.ResendCooldownSeconds = policy.ResendCooldownSeconds;
+    }
+
+    private IActionResult LoginErrorView(string error, string? identifier, string? returnUrl)
+    {
+        ModelState.AddModelError("Identifier", error);
+        return View(nameof(Login),
+            new PortalLoginViewModel { Identifier = identifier ?? string.Empty, ReturnUrl = returnUrl });
+    }
+
+    private IActionResult OtpErrorView(string error, string? identifier, string? returnUrl)
+    {
+        ModelState.AddModelError("Identifier", error);
+        return View(nameof(Otp),
+            new PortalOtpRequestViewModel { Identifier = identifier ?? string.Empty, ReturnUrl = returnUrl });
+    }
+
+    private IActionResult ForgotPasswordErrorView(string error, string? identifier)
+    {
+        ModelState.AddModelError("Identifier", error);
+        return View(nameof(ForgotPassword),
+            new PortalOtpRequestViewModel { Identifier = identifier ?? string.Empty });
     }
 
     private async Task SignInStudentAsync(Student student)

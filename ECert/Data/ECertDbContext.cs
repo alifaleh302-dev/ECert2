@@ -85,6 +85,8 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<CertificateExportSettings> CertificateExportSettings => Set<CertificateExportSettings>();
     public DbSet<WhatsAppSettings> WhatsAppSettings => Set<WhatsAppSettings>();
 
+    public DbSet<OtpPolicy> OtpPolicy => Set<OtpPolicy>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

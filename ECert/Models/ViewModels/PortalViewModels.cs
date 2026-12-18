@@ -86,8 +86,12 @@ public class PortalVerifyViewModel
     public string? Notice { get; set; }
 
     [Required(ErrorMessage = "أدخل رمز التحقق")]
-    [StringLength(6, MinimumLength = 6, ErrorMessage = "الرمز مكوّن من 6 أرقام")]
     public string? Code { get; set; }
+
+    // Filled from OtpPolicy so the page shows the operator's real limits; never trusted on post.
+    public int CodeLength { get; set; } = 6;
+    public int TtlMinutes { get; set; } = 5;
+    public int ResendCooldownSeconds { get; set; } = 60;
 }
 
 public class PortalEmailViewModel

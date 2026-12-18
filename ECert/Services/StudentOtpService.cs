@@ -13,31 +13,31 @@ public sealed record OtpTicket(bool Sent, string Token, string Channel, string M
 public sealed record OtpVerification(bool Ok, Student? Student, string? Error, string Purpose = StudentOtpChallenge.PurposeLogin);
 
 /// <summary>
-/// Issues and verifies the portal's one-time codes. Codes are six digits, valid for five minutes,
-/// stored only as an HMAC, consumed on first use and capped by both per-challenge attempts and a
-/// per-address send window. Identifiers that do not match a student still receive a well-formed
-/// "ticket" so the response never reveals whether an account exists.
+/// Issues and verifies the portal's one-time codes. Codes are stored only as an HMAC, consumed on
+/// first use and capped by both per-challenge attempts and a per-student send window. Every limit
+/// comes from <see cref="Models.OtpPolicy"/> and applies to all delivery channels alike, so a code
+/// cannot escape the quota by switching from WhatsApp to email. Identifiers that do not match a
+/// student still receive a well-formed "ticket" so the response never reveals whether an account
+/// exists.
 /// </summary>
 public sealed class StudentOtpService
 {
-    public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
-    public const int MaxAttempts = 5;
-    public const int MaxSendsPerWindow = 5;
-    public static readonly TimeSpan SendWindow = TimeSpan.FromMinutes(15);
-
     private const string ProtectorPurpose = "ECert.StudentOtp";
+    private const string DecoyPrefix = "decoy";
 
     private readonly ECertDbContext _db;
     private readonly IDataProtector _protector;
     private readonly byte[] _key;
     private readonly NotificationService _notifications;
+    private readonly OtpPolicyService _policy;
 
     public StudentOtpService(ECertDbContext db, IDataProtectionProvider dataProtection, IConfiguration configuration,
-        NotificationService notifications)
+        NotificationService notifications, OtpPolicyService policy)
     {
         _db = db;
         _protector = dataProtection.CreateProtector(ProtectorPurpose);
         _notifications = notifications;
+        _policy = policy;
 
         var secret = configuration["CERT_HMAC_SECRET"];
         if (string.IsNullOrWhiteSpace(secret))
@@ -58,20 +58,25 @@ public sealed class StudentOtpService
         CancellationToken ct = default,
         string purpose = StudentOtpChallenge.PurposeLogin)
     {
-        var since = DateTime.Now - SendWindow;
-        var recent = await _db.StudentOtpChallenges.CountAsync(c =>
-            c.StudentId == student.StudentId && c.Channel == channel && c.CreatedAt >= since, ct);
+        var policy = await _policy.GetAsync(ct);
 
-        if (recent >= MaxSendsPerWindow)
+        // Counted per student rather than per channel: switching from WhatsApp to email must not
+        // hand the caller a fresh quota.
+        var since = DateTime.Now - TimeSpan.FromMinutes(policy.WindowMinutes);
+        var recent = await _db.StudentOtpChallenges.CountAsync(c =>
+            c.StudentId == student.StudentId && c.CreatedAt >= since, ct);
+
+        if (recent >= policy.MaxSendsPerWindow)
             return new OtpTicket(false, string.Empty, channel, Mask(destination, channel),
-                "تم إرسال عدة رموز مؤخرًا. أعد المحاولة بعد قليل.");
+                $"أُرسل عدد كبير من الرموز إلى هذا الحساب مؤخرًا. انتظر {policy.WindowMinutes} دقيقة ثم أعد المحاولة.");
 
         // Earlier codes for the same channel stop working the moment a new one is requested.
         await _db.StudentOtpChallenges
             .Where(c => c.StudentId == student.StudentId && c.Channel == channel && c.ConsumedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.ConsumedAt, DateTime.Now), ct);
 
-        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        var code = RandomNumberGenerator.GetInt32(0, (int)Math.Pow(10, policy.CodeLength))
+            .ToString($"D{policy.CodeLength}");
         var challenge = new StudentOtpChallenge
         {
             StudentId = student.StudentId,
@@ -79,7 +84,7 @@ public sealed class StudentOtpService
             Purpose = purpose,
             Destination = destination,
             CodeHash = Hash(code),
-            ExpiresAt = DateTime.Now.Add(Ttl),
+            ExpiresAt = DateTime.Now.AddMinutes(policy.TtlMinutes),
             CreatedAt = DateTime.Now,
             ClientAddress = clientAddress
         };
@@ -93,14 +98,28 @@ public sealed class StudentOtpService
 
     /// <summary>A ticket that always fails verification, used when the identifier is unknown.</summary>
     public OtpTicket IssueDecoy(string channel, string maskedDestination) =>
-        new(true, _protector.Protect("decoy:" + Guid.NewGuid().ToString("N")), channel, maskedDestination, null);
+        new(true, _protector.Protect($"{DecoyPrefix}|{channel}|{maskedDestination}|{Guid.NewGuid():N}"),
+            channel, maskedDestination, null);
+
+    /// <summary>
+    /// Rebuilds a decoy ticket from an earlier decoy so "resend" answers exactly like a live
+    /// challenge and never reveals whether the identifier belongs to a real account.
+    /// </summary>
+    public OtpTicket? RenewDecoy(string? token)
+    {
+        var payload = Unprotect(token);
+        if (payload is null || !payload.StartsWith(DecoyPrefix, StringComparison.Ordinal)) return null;
+
+        var parts = payload.Split('|');
+        return parts.Length == 4 ? IssueDecoy(parts[1], parts[2]) : null;
+    }
 
     /// <summary>Reads back who a live ticket belongs to, for "resend" and for the masked hint.</summary>
     public async Task<(Student Student, string Channel, string Destination, string Purpose)?> DescribeAsync(
         string? token, CancellationToken ct = default)
     {
         var payload = Unprotect(token);
-        if (payload is null || payload.StartsWith("decoy:", StringComparison.Ordinal)) return null;
+        if (payload is null || payload.StartsWith(DecoyPrefix, StringComparison.Ordinal)) return null;
 
         var parts = payload.Split(':');
         if (parts.Length != 2 || !int.TryParse(parts[0], out var challengeId)) return null;
@@ -120,39 +139,40 @@ public sealed class StudentOtpService
     public async Task<OtpVerification> VerifyAsync(string? token, string? code, CancellationToken ct = default)
     {
         var payload = Unprotect(token);
-        if (payload is null || payload.StartsWith("decoy:", StringComparison.Ordinal))
+        if (payload is null || payload.StartsWith(DecoyPrefix, StringComparison.Ordinal))
         {
             // Spend a comparable amount of work so a decoy is not obviously faster than a real code.
             Hash(code ?? string.Empty);
-            return new OtpVerification(false, null, "الرمز غير صحيح أو انتهت صلاحيته.");
+            return new OtpVerification(false, null, "الرمز غير صحيح. تأكد من الأرقام الستة في آخر رسالة، أو اطلب رمزًا جديدًا.");
         }
 
         var parts = payload.Split(':');
         if (parts.Length != 2 || !int.TryParse(parts[0], out var challengeId))
-            return new OtpVerification(false, null, "الرمز غير صحيح أو انتهت صلاحيته.");
+            return new OtpVerification(false, null, "الرمز غير صحيح. تأكد من الأرقام الستة في آخر رسالة، أو اطلب رمزًا جديدًا.");
 
         var challenge = await _db.StudentOtpChallenges
             .Include(c => c.Student)
             .FirstOrDefaultAsync(c => c.StudentOtpChallengeId == challengeId, ct);
 
         if (challenge is null || challenge.Student is null)
-            return new OtpVerification(false, null, "الرمز غير صحيح أو انتهت صلاحيته.");
+            return new OtpVerification(false, null, "الرمز غير صحيح. تأكد من الأرقام الستة في آخر رسالة، أو اطلب رمزًا جديدًا.");
 
         if (!StudentAuthService.IsEligible(challenge.Student))
             return new OtpVerification(false, null, "الحساب غير متاح حاليًا. راجع الإدارة.");
 
+        var policy = await _policy.GetAsync(ct);
         var now = DateTime.Now;
-        if (challenge.ConsumedAt is not null || challenge.ExpiresAt < now || challenge.Attempts >= MaxAttempts)
-            return new OtpVerification(false, null, "انتهت صلاحية الرمز. اطلب رمزًا جديدًا.");
+        if (challenge.ConsumedAt is not null || challenge.ExpiresAt < now || challenge.Attempts >= policy.MaxAttempts)
+            return new OtpVerification(false, null, "انتهت صلاحية هذا الرمز أو استُخدم من قبل. اطلب رمزًا جديدًا.");
 
         var suppliedHash = Hash((code ?? string.Empty).Trim());
         if (!CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(suppliedHash), Encoding.UTF8.GetBytes(challenge.CodeHash)))
         {
             challenge.Attempts++;
-            if (challenge.Attempts >= MaxAttempts) challenge.ConsumedAt = now;
+            if (challenge.Attempts >= policy.MaxAttempts) challenge.ConsumedAt = now;
             await _db.SaveChangesAsync(ct);
-            return new OtpVerification(false, null, "الرمز غير صحيح أو انتهت صلاحيته.");
+            return new OtpVerification(false, null, "الرمز غير صحيح. تأكد من الأرقام الستة في آخر رسالة، أو اطلب رمزًا جديدًا.");
         }
 
         challenge.ConsumedAt = now;

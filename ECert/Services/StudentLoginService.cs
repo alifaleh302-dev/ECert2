@@ -113,7 +113,13 @@ public class StudentLoginService
     {
         var known = await _otp.DescribeAsync(token, ct);
         if (known is null)
-            return new LoginCodeRequest(false, Error: "انتهت صلاحية الجلسة. ابدأ تسجيل الدخول من جديد.");
+        {
+            // A decoy ticket resends neutrally: the caller cannot tell it apart from a real account.
+            var decoy = _otp.RenewDecoy(token);
+            return decoy is null
+                ? new LoginCodeRequest(false, Error: "انتهت صلاحية الجلسة. ابدأ تسجيل الدخول من جديد.")
+                : new LoginCodeRequest(true, decoy.Token, decoy.MaskedDestination, decoy.Channel);
+        }
 
         return await SendToStudentAsync(
             known.Value.Student, known.Value.Channel, known.Value.Destination,

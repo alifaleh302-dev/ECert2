@@ -4,12 +4,12 @@
     ViewData["Title"] = "رمز التحقق";
 }
 
-<h1>تحقق من هويتك</h1>
+<h1>أدخل رمز التحقق</h1>
 <p class="pt-lead">
     @if (!string.IsNullOrWhiteSpace(Model.MaskedDestination))
     {
         <span>
-            أرسلنا رمزًا مكوّنًا من 6 أرقام إلى <strong dir="ltr">@Model.MaskedDestination</strong>@if (!string.IsNullOrWhiteSpace(Model.ChannelLabel))
+            أرسلنا رمزًا من @Model.CodeLength أرقام إلى <strong dir="ltr">@Model.MaskedDestination</strong>@if (!string.IsNullOrWhiteSpace(Model.ChannelLabel))
             {
                 <text> عبر @Model.ChannelLabel</text>
             }.
@@ -17,18 +17,18 @@
     }
     else
     {
-        <span>أرسلنا رمزًا مكوّنًا من 6 أرقام إلى وسيلة التواصل المسجّلة لديك.</span>
+        <span>أرسلنا رمزًا من @Model.CodeLength أرقام إلى وسيلة التواصل المسجّلة لديك.</span>
     }
-    <br />الرمز صالح لمدة 5 دقائق.
+    <br />الرمز صالح لمدة @Model.TtlMinutes دقائق ويُستخدم مرة واحدة.
 </p>
 
 @if (!string.IsNullOrWhiteSpace(Model.Notice))
 {
-    <div class="pt-alert is-success"><i class="bi bi-check-circle"></i><span>@Model.Notice</span></div>
+    <div class="pt-alert is-success" role="status"><i class="bi bi-check-circle"></i><span>@Model.Notice</span></div>
 }
 @if (!string.IsNullOrWhiteSpace(Model.Error))
 {
-    <div class="pt-alert is-error"><i class="bi bi-exclamation-circle"></i><span>@Model.Error</span></div>
+    <div class="pt-alert is-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>@Model.Error</span></div>
 }
 
 <form asp-controller="StudentAuth" asp-action="Verify" method="post" novalidate>
@@ -41,37 +41,37 @@
     <div class="pt-field">
         <label asp-for="Code">رمز التحقق</label>
         <input asp-for="Code" class="pt-input is-code" inputmode="numeric" autocomplete="one-time-code"
-               maxlength="6" placeholder="______" autofocus />
+               maxlength="@Model.CodeLength" placeholder="@(new string('_', Model.CodeLength))" autofocus />
         <span asp-validation-for="Code" class="pt-hint text-danger d-block"></span>
     </div>
 
     <button type="submit" class="pt-btn is-primary is-block">
-        <i class="bi bi-shield-check"></i> تأكيد الدخول
+        <i class="bi bi-shield-check"></i> تأكيد
     </button>
 </form>
 
-<form asp-controller="StudentAuth" asp-action="Resend" method="post" class="mt-2">
+<form asp-controller="StudentAuth" asp-action="Resend" method="post" class="pt-resend"
+      data-resend data-seconds="@Model.ResendCooldownSeconds" data-key="@Model.Token">
     <input type="hidden" name="token" value="@Model.Token" />
     <input type="hidden" name="mask" value="@Model.MaskedDestination" />
     <input type="hidden" name="channel" value="@Model.ChannelLabel" />
-    <button type="submit" class="pt-btn is-ghost is-block">
+    <button type="submit" class="pt-btn is-ghost is-block" data-resend-button>
         <i class="bi bi-arrow-repeat"></i> إعادة إرسال الرمز
     </button>
+    <p class="pt-resend__hint" data-resend-hint hidden>
+        يمكنك طلب رمز جديد بعد <bdi data-resend-count>@Model.ResendCooldownSeconds</bdi> ثانية.
+    </p>
 </form>
 
-<p class="pt-auth__alt">
-    <a asp-controller="StudentAuth" asp-action="Login">تغيير رقم الواتساب أو البريد الإلكتروني</a>
-</p>
+<details class="pt-help">
+    <summary><i class="bi bi-question-circle"></i> لم يصلك الرمز؟</summary>
+    <ul class="pt-help__list">
+        <li>تأكد أن الرقم أو البريد أعلى الصفحة هو <strong>نفسه الذي سجّلت به</strong>؛ إن كان مختلفًا فاضغط «ابدأ من جديد».</li>
+        <li>قد يصل الرمز من رقم غير محفوظ في جهات اتصالك — افتح واتساب وابحث عن رسالة من المركز.</li>
+        <li>الرمز صالح @Model.TtlMinutes دقائق فقط؛ إن انتهت المدة فاطلب رمزًا جديدًا من زر «إعادة إرسال الرمز».</li>
+        <li>تأكد أن الرقم يستقبل واتساب فعلًا؛ بعض الأرقام لا تدعمه.</li>
+        <li>إن لم يكن حسابك مفعّلًا بعد فاستخدم <a asp-controller="StudentAuth" asp-action="Otp">تفعيل الحساب</a>.</li>
+    </ul>
+</details>
 
-@section Scripts {
-    <script nonce="@Context.Items["CspNonce"]">
-        (() => {
-            const input = document.querySelector('.pt-input.is-code');
-            if (!input) return;
-            input.addEventListener('input', () => {
-                const digits = input.value.replace(/\D/g, '').slice(0, 6);
-                if (input.value !== digits) input.value = digits;
-            });
-        })();
-    </script>
-}
+<p class="pt-auth__alt">الرقم غير صحيح أو تريد استخدام رقم آخر؟ <a asp-controller="StudentAuth" asp-action="Otp">ابدأ من جديد</a></p>

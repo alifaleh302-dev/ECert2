@@ -217,6 +217,8 @@ builder.Services.AddHttpClient<TelegramBotService>();
 builder.Services.AddHostedService<EncryptedBackupService>();
 builder.Services.AddScoped<WhatsAppSettingsService>();
 builder.Services.AddScoped<WhatsAppSettingsSchemaMigrationService>();
+builder.Services.AddScoped<OtpPolicySchemaMigrationService>();
+builder.Services.AddScoped<OtpPolicyService>();
 builder.Services.AddHttpClient<IWahaService, WahaService>(client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<IWhatsAppQueue, WhatsAppQueue>();
 builder.Services.AddHostedService<WhatsAppBackgroundService>();
@@ -649,6 +651,11 @@ using (var scope = app.Services.CreateScope())
         // loads the entity, so the table must exist before the host starts serving.
         var whatsAppSettingsMigration = scope.ServiceProvider.GetRequiredService<WhatsAppSettingsSchemaMigrationService>();
         await whatsAppSettingsMigration.EnsureAsync();
+        // OTP policy: the portal sign-in path and its settings page both load this row, and the
+        // service caches it at startup so the first request already sees the operator's limits.
+        var otpPolicyMigration = scope.ServiceProvider.GetRequiredService<OtpPolicySchemaMigrationService>();
+        await otpPolicyMigration.EnsureAsync();
+        await scope.ServiceProvider.GetRequiredService<OtpPolicyService>().GetAsync();
         // Students, batches, applications and enrollment columns. Runs after the course and
         // registration migrations because it reads their tables to backfill. The guest identity
         // columns must exist first: that service loads Application rows, which now select them.

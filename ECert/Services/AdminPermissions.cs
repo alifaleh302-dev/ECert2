@@ -191,6 +191,7 @@ public static class AdminPermissions
             ["AcademicCatalog"] = new[] { ManageAcademicCatalog },
             ["PhoneCountries"] = new[] { ManagePhoneCountries },
             ["SecuritySettings"] = new[] { ManageSecuritySettings },
+            ["OtpSettings"] = new[] { ManageSecuritySettings },
             ["CertificateExportSettings"] = new[] { ManageCertificateExportSettings },
         };
 
@@ -244,6 +245,7 @@ public static class AdminPermissions
             ["Roles"] = "الأدوار والصلاحيات",
             ["AuditLog"] = "سجل العمليات",
             ["SecuritySettings"] = "الأمان والنسخ الاحتياطي",
+            ["OtpSettings"] = "رموز التحقق (OTP)",
             ["CertificateExportSettings"] = "إعدادات تصدير الشهادات",
             ["AcademicCatalog"] = "البيانات الجامعية",
             ["PhoneCountries"] = "مفاتيح الهواتف",

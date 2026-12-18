@@ -1,0 +1,112 @@
+@model ECert.Models.OtpPolicy
+@{
+    ViewData["Title"] = "رموز التحقق";
+    Layout = "_SettingsLayout";
+}
+
+<div class="a-note a-note--info mb-4">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <div>
+        سياسة واحدة تسري على <strong>الواتساب والبريد الإلكتروني</strong> معًا: تبديل القناة لا يمنح الطالب رصيدًا جديدًا.
+        القيم تُقرأ من قاعدة البيانات وتُطبَّق من الطلب التالي دون إعادة نشر.
+    </div>
+</div>
+
+<form asp-action="Save" method="post">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="a-card h-100">
+                <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-123" aria-hidden="true"></i> الرمز وصلاحيته</h2>
+                </div>
+                <div class="a-card__body a-form__grid">
+                    <div class="a-field">
+                        <label asp-for="CodeLength" class="a-field__label"></label>
+                        <input asp-for="CodeLength" type="number" min="4" max="8" class="form-control" />
+                        <span asp-validation-for="CodeLength" class="text-danger small"></span>
+                        <p class="a-hint">بين 4 و8 أرقام. الافتراضي 6.</p>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="TtlMinutes" class="a-field__label"></label>
+                        <input asp-for="TtlMinutes" type="number" min="1" max="60" class="form-control" />
+                        <span asp-validation-for="TtlMinutes" class="text-danger small"></span>
+                        <p class="a-hint">بعد انتهائها يجب طلب رمز جديد.</p>
+                    </div>
+                    <div class="a-field a-field--full">
+                        <p class="a-hint">
+                            <i class="bi bi-shield-check" aria-hidden="true"></i>
+                            يُخزَّن الرمز كبصمة HMAC فقط، ويُستهلك عند أول استخدام ناجح.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="a-card h-100">
+                <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-slash-circle" aria-hidden="true"></i> المحاولات وحد الإرسال</h2>
+                </div>
+                <div class="a-card__body a-form__grid">
+                    <div class="a-field a-field--full">
+                        <label asp-for="MaxAttempts" class="a-field__label"></label>
+                        <input asp-for="MaxAttempts" type="number" min="1" max="20" class="form-control" />
+                        <span asp-validation-for="MaxAttempts" class="text-danger small"></span>
+                        <p class="a-hint">بعد استنفادها يُحرق الرمز ويجب طلب غيره.</p>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="MaxSendsPerWindow" class="a-field__label"></label>
+                        <input asp-for="MaxSendsPerWindow" type="number" min="1" max="50" class="form-control" />
+                        <span asp-validation-for="MaxSendsPerWindow" class="text-danger small"></span>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="WindowMinutes" class="a-field__label"></label>
+                        <input asp-for="WindowMinutes" type="number" min="1" max="1440" class="form-control" />
+                        <span asp-validation-for="WindowMinutes" class="text-danger small"></span>
+                    </div>
+                    <div class="a-field a-field--full">
+                        <p class="a-hint">
+                            الحدّ يُحسب لكل طالب على حدة داخل النافذة، مهما كانت القناة أو الغرض (تفعيل، دخول، استعادة، تغيير).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="a-card">
+                <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> إعادة الإرسال</h2>
+                </div>
+                <div class="a-card__body a-form__grid">
+                    <div class="a-field">
+                        <label asp-for="ResendCooldownSeconds" class="a-field__label"></label>
+                        <input asp-for="ResendCooldownSeconds" type="number" min="15" max="600" class="form-control" />
+                        <span asp-validation-for="ResendCooldownSeconds" class="text-danger small"></span>
+                        <p class="a-hint">مدة تعطيل زر «إعادة إرسال الرمز» في صفحة التحقق، ويجب أن تكون أقل من صلاحية الرمز.</p>
+                    </div>
+                    <div class="a-field">
+                        <label class="a-field__label">الأثر الحالي</label>
+                        <p class="a-hint">
+                            رمز من <strong>@Model.CodeLength</strong> أرقام، صالح <strong>@Model.TtlMinutes</strong> دقائق،
+                            <strong>@Model.MaxAttempts</strong> محاولات، وبحد أقصى
+                            <strong>@Model.MaxSendsPerWindow</strong> إرسالات كل <strong>@Model.WindowMinutes</strong> دقيقة،
+                            مع انتظار <strong>@Model.ResendCooldownSeconds</strong> ثانية قبل إعادة الإرسال.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> حفظ سياسة الرموز</button>
+    </div>
+
+    <p class="a-hint mt-2">
+        آخر تحديث: @Model.UpdatedAt.ToString("yyyy-MM-dd HH:mm") بواسطة @(Model.UpdatedBy ?? "—").
+    </p>
+</form>

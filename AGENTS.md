@@ -814,10 +814,25 @@ ECert.Tests/                   # اختبارات تكامل حقيقية عبر
   - `/portal/forgot-password` لطلب إعادة التعيين.
   - `/portal/verify` للتحقق ثم التوجيه إلى تعيين/إعادة تعيين كلمة المرور.
 - خصائص OTP:
-  - 6 أرقام، صلاحية 5 دقائق، HMAC فقط، يُستهلك عند أول استخدام.
-  - حد أقصى 5 محاولات، و5 إرسالات لكل نافذة 15 دقيقة.
-  - رمز جديد يُبطل السابق، والمعرف غير الموجود يحصل على ticket وهمي.
+  - **السياسة كلها بيانات تشغيلية لا ثوابت**: صف واحد في جدول `OtpPolicy` (Id=1) يُحرَّر من
+    إعدادات النظام ← «رموز التحقق» (`/OtpSettings`)، ويقرأه `StudentOtpService` في كل طلب.
+  - الحقول: `CodeLength` (4–8، افتراضي 6)، `TtlMinutes` (1–60، افتراضي 5)، `MaxAttempts` (افتراضي 5)،
+    `MaxSendsPerWindow` (افتراضي 5)، `WindowMinutes` (افتراضي 15)، `ResendCooldownSeconds` (15–600، افتراضي 60).
+  - **سياسة واحدة للقناتين**: العدّاد يُحسب لكل طالب داخل النافذة مهما كانت القناة (واتساب/بريد) أو الغرض،
+    فتبديل القناة لا يمنح رصيداً جديداً.
+  - `ResendCooldownSeconds` يجب أن يبقى أقل من `TtlMinutes × 60` وإلا رُفض الحفظ.
+  - HMAC فقط، يُستهلك عند أول استخدام. رمز جديد يُبطل السابق، والمعرف غير الموجود يحصل على ticket وهمي.
   - `StudentOtpChallenge.Purpose` يحدد: `Login` أو `Setup` أو `Reset` أو `Change`.
+  - القيم تصل إلى الواجهة عبر `PortalVerifyViewModel` (طول الرمز، الصلاحية، عدّاد الإرسال)، وإلى
+    `expiresInSeconds` في API عبر `OtpPolicySnapshot` — لا تُثبَّت أي من هذه القيم في العرض.
+- واجهات الدخول (نظام تصميم في `portal.css` + `wwwroot/js/portal-auth.js`):
+  - الإجراء الثانوي داخل الحقل: `pt-field__row` + `pt-field__link` (مثل «نسيت كلمة المرور؟» أسفل حقل كلمة المرور، وليس زراً كبيراً).
+  - كشف كلمة المرور: `pt-input-group` + `pt-input-toggle` مع `data-toggle-password="<input id>"`.
+  - مساعدة ذاتية قابلة للطي: `details.pt-help` + `pt-help__list`.
+  - عدّاد إعادة الإرسال: نموذج عليه `data-resend` و`data-seconds` (من `OtpPolicy.ResendCooldownSeconds`) و`data-key`، والزر `data-resend-button`، والعدّاد `data-resend-count`. الحالة تُحفظ في `sessionStorage` بمفتاح التذكرة.
+  - لكل مسار هوية بصرية مختلفة: `pt-auth__badge` (واتساب للتفعيل، مفتاح ذهبي للاستعادة) + `pt-auth__eyebrow` + `pt-steps` في صفحة التفعيل، ورابط رجوع `pt-auth__back` في الاستعادة.
+- أخطاء طلب الرمز تُعرض في الصفحة التي أُرسل منها الطلب عبر `StartOtpAsync(..., errorView)` (لا تُعاد إلى صفحة الدخول).
+- التذكرة الوهمية تبقى محايدة أيضاً عند «إعادة الإرسال» عبر `StudentOtpService.RenewDecoy`، فلا يفرّق المهاجم بين حساب موجود وآخر غير موجود.
 - تغيير كلمة المرور من `/portal/profile` يتطلب كلمة المرور الحالية + OTP قبل الحفظ، ثم يعيد إصدار كوكي الجهاز الحالي ويبطل جلسات الأجهزة الأخرى عبر `PasswordUpdatedAt`.
 - `OnValidatePrincipal` يرفض أي كوكي بلا `PasswordStampClaim` مطابق أو لحساب بلا كلمة مرور/غير نشط/مدموج.
 - القنوات: `Email` أو `WhatsApp` عبر `IStudentMessageSender`. البريد مُفضل لتغيير كلمة المرور إن وُجد.
@@ -937,7 +952,9 @@ dotnet test ECert.Tests/ECert.Tests.csproj --filter "FullyQualifiedName~<TestCla
 | `ECert/Services/StudentDirectoryService.cs` | هوية الطالب الواحدة ومطابقة الهاتف |
 | `ECert/Services/StudentMergeService.cs` | الدمج وقيود التعارض |
 | `ECert/Data/Migrations/` | خط أساس EF Core وسجل المخطط |
-| `ECert/Services/StudentOtpService.cs` | إصدار/التحقق من OTP وأغراضه |
+| `ECert/Services/StudentOtpService.cs` | إصدار/التحقق من OTP وأغراضه (الحدود من `OtpPolicy`) |
+| `ECert/Services/OtpPolicyService.cs` | قراءة/حفظ سياسة OTP + تحديث `OtpPolicySnapshot` |
+| `ECert/Controllers/OtpSettingsController.cs` | صفحة سياسة الرموز في إعدادات النظام |
 | `ECert/Services/StudentAuthService.cs` | كلمة المرور، رموز الإعداد، refresh tokens |
 | `ECert/Services/StudentAuth.cs` | مخطط كوكي بوابة الطالب وبصمة كلمة المرور |
 | `ECert/Services/AdminPermissions.cs` | كتالوج الصلاحيات وخريطة الأقسام |

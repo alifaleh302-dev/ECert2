@@ -58,7 +58,7 @@ public class StudentPortalAuthApiController : ControllerBase
             maskedDestination = result.MaskedDestination,
             channel = result.Channel,
             purpose = result.Purpose,
-            expiresInSeconds = (int)StudentOtpService.Ttl.TotalSeconds
+            expiresInSeconds = (int)OtpPolicySnapshot.Ttl.TotalSeconds
         }, "أُرسل رمز التحقق."));
     }
 

@@ -4,6 +4,7 @@ using ECert.Models;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace ECert.Tests;
@@ -30,9 +31,8 @@ public class StudentPortalTests
         var html = await client.GetStringAsync("/portal/login");
 
         Assert.Contains("بوابة الطالب", html);
-        Assert.Contains("دخول لأول مرة", html);
+        Assert.Contains("/portal/otp", html);
         Assert.Contains("نسيت كلمة المرور", html);
-        Assert.Contains("فعّل حسابك برمز التحقق", html);
         Assert.Contains("/portal/forgot-password", html);
         Assert.Contains("name=\"Identifier\"", html);
         // Password login is the primary action; the code flow is only a link.
@@ -48,10 +48,26 @@ public class StudentPortalTests
 
         var html = await client.GetStringAsync("/portal/otp");
 
-        Assert.Contains("تفعيل حساب الطالب", html);
+        Assert.Contains("تفعيل الحساب", html);
         Assert.Contains("تعيين كلمة المرور", html);
-        Assert.Contains("للدخول البديل", html);
+        Assert.Contains("نفس رقم الواتساب الذي كتبته في طلب التسجيل", html);
         Assert.Contains("name=\"Identifier\"", html);
+    }
+
+    [Fact]
+    public async Task Resending_a_decoy_ticket_answers_like_a_live_challenge()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var otp = scope.ServiceProvider.GetRequiredService<StudentOtpService>();
+        var login = scope.ServiceProvider.GetRequiredService<StudentLoginService>();
+
+        var decoy = otp.IssueDecoy(StudentOtpChallenge.WhatsAppChannel, "+9677***99");
+        var resend = await login.ResendAsync(decoy.Token, "127.0.0.1");
+
+        Assert.True(resend.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(resend.Token));
+        Assert.Equal("+9677***99", resend.MaskedDestination);
+        Assert.Null(resend.Error);
     }
 
     [Fact]
@@ -77,7 +93,7 @@ public class StudentPortalTests
 
         Assert.Equal("/portal/verify", send.RequestMessage?.RequestUri?.AbsolutePath);
         var verifyHtml = await send.Content.ReadAsStringAsync();
-        Assert.Contains("تحقق من هويتك", verifyHtml);
+        Assert.Contains("رمز التحقق", verifyHtml);
 
         var hiddenToken = Regex.Match(verifyHtml, "name=\"Token\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.False(string.IsNullOrWhiteSpace(hiddenToken));
