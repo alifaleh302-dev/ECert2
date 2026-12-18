@@ -1232,3 +1232,24 @@ dotnet run --project ECert/ECert.csproj --no-build --no-launch-profile
 - **البيانات الجامعية**: شبكة 2×2 فوق 1440px، وعمود واحد بين 1280–1439px لأن عرض العمود
   لا يكفي لـ2×2. حقل «البيانات الجامعية» داخل بطاقة بحدود في سطح المكتب فقط.
 - **`.searchbox__hint` مخفي داخل الأعمدة** لأن «Enter اختيار» يزاحم حقل البحث في العرض الضيق.
+
+## ترحيلات EF على قاعدة مُهيّأة مسبقًا (2026-12-18)
+
+- **الأعراض**: الحاوية تنشر ثم تفشل بـ`Database initialization failed` و
+  `MySqlException: Duplicate column name 'DeleteReason'`، والموقع يعيد 502 رغم أن حالة النشر
+  `SUCCESS` (Railway يعلن النجاح لأن البناء تم؛ الخدمة نفسها لا تخدم).
+- **السبب**: `__EFMigrationsHistory` في القاعدة السحابية أُنشئ قبل إضافة
+  `20261217191842_AddApplicationSoftDelete`، بينما `GuestApplicationSchemaMigrationService`
+  كان قد أضاف الأعمدة الثلاثة (`DeletedAt`, `DeletedBy`, `DeleteReason`) في نشر أقدم.
+  فبقي الترحيل «معلّقًا» و`MigrateAsync` يحاول إضافته مرة أخرى.
+- **الحل المطبّق**: `RecordPreShapedMigrationsAsync` يُستدعى **قبل** `EnsureSchemaAsync`
+  (بعد تشغيل خدمة مخطط الطلبات) فيسجّل صفوف الترحيلات التي أنشأت خدمات المخطط كائناتها فعليًا،
+  و`BaselineMigrationsAsync` يستخدم نفس الدالة. الشرط: وجود جدول التاريخ مسبقًا فقط، فقواعد
+  البيانات الجديدة تبقى تُبنى بالترحيلات كاملة.
+- **عند إضافة ترحيل جديد**: إن كانت خدمة مخطط تُنشئ نفس الأعمدة/الجداول، أضف اسم الترحيل
+  (اللاحقة) إلى قائمة `preShaped` وإلا تعطّل النشر التالي بنفس الخطأ.
+- **اختبار الانحدار**: أنشئ قاعدة فارغة، شغّل التطبيق، ثم
+  `DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%<الترحيل>'` وأعد التشغيل؛
+  يجب أن يظهر `Ensured pre-shaped migration ... is recorded.` ويعمل `/health` بـ200.
+- **لا يوجد healthcheck مضبوط** على خدمة Railway؛ ضبطه على `/health` يجعل Railway يفشل النشر
+  بدل تقديم 502 صامت.
