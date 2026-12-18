@@ -47,6 +47,7 @@ that the default mode of operation.
 | الصحة | `GET /health` (فحص حيوي + قاعدة بيانات)، `GET /health/ready` |
 | الاختبارات | تكامل حقيقي عبر `WebApplicationFactory`؛ تتطلب MySQL؛ تُشغّل تسلسلياً |
 | نظام التصميم | `ECert/wwwroot/css/admin.css` (لوحة الإدارة)، `site.css` (العام)، `portal.css` (البوابة) |
+| مختبر التصميم | `/design-lab/pos-register.html` — مقارنة تصميمي شاشة تسجيل POS (أقسام قابلة للطي «ب» / عمودان «ج») ببيانات وهمية، بدون حفظ |
 
 **حقائق بيئة التشغيل (تحقّقت منها في 2026-12-07 — أعد التحقق منها قبل الاعتماد عليها):**
 Debian 13، معمارية x86_64، 4 vCPU، ذاكرة ~15 GiB، مساحة عمل ~25 GiB؛ Docker 29.10.1 و

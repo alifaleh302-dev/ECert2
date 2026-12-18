@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مختبر تصميم شاشة التسجيل — ب / ج</title>
+<link rel="stylesheet" href="/css/portal-fonts.css">
+<link rel="stylesheet" href="pos-register.css?v=3">
+</head>
+<body>
+
+<header class="lab">
+  <div class="lab__brand">
+    <span class="lab__dot"></span>
+    <div>
+      <h1>مختبر تصميم شاشة التسجيل</h1>
+      <p id="labNote">التصميم ب — أقسام قابلة للطي مع فتح تلقائي للخطوة التالية</p>
+    </div>
+  </div>
+  <div class="lab__controls">
+    <div class="seg" role="tablist" aria-label="اختيار التصميم">
+      <button type="button" data-design="b" class="is-active">التصميم ب — أقسام</button>
+      <button type="button" data-design="c">التصميم ج — عمودان</button>
+    </div>
+    <div class="seg seg--small" role="group" aria-label="عرض الجهاز">
+      <button type="button" data-viewport="desktop" class="is-active">سطح المكتب</button>
+      <button type="button" data-viewport="phone">جوال</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage" id="stage" data-viewport="desktop">
+  <div class="frame">
+    <div class="pos">
+      <div class="workspace">
+        <section class="panel" id="mainPanel" aria-live="polite"></section>
+        <aside class="panel" id="summaryPanel"></aside>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast-host" id="toastHost"></div>
+
+<script src="pos-register.js?v=7" defer></script>
+</body>
+</html>
