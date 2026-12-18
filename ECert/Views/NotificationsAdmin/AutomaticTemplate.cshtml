@@ -1,0 +1,66 @@
+@model AutomaticNotificationTemplateViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "قالب الإشعار";
+    ViewData["BreadcrumbParent"] = "الإشعارات";
+    ViewData["BreadcrumbParentController"] = "NotificationsAdmin";
+    var channel = NotificationRoutingService.Label(Model.Channel);
+}
+@section Styles { <link href="~/css/automatic-notifications.css" rel="stylesheet" asp-append-version="true" /> }
+@section Scripts { <script src="~/js/automatic-notifications.js" asp-append-version="true" defer></script> }
+
+<div class="an-workspace" data-auto-template>
+    <div class="an-heading">
+        <div>
+            <span class="an-kicker"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> @channel</span>
+            <h1>@Model.EventName</h1>
+            <p>@(Model.HasOverride ? "قالب مخصص" : "القالب الافتراضي") <span aria-hidden="true">·</span> @(Model.Enabled ? "القناة مفعّلة لهذا الحدث" : "القناة متوقفة لهذا الحدث")</p>
+        </div>
+        <a asp-action="Automatic" asp-fragment="event-@Model.EventKey" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> العودة للأحداث</a>
+    </div>
+    <div class="an-editor-grid">
+        <form asp-action="AutomaticTemplate" method="post" class="an-panel">
+            <input asp-for="EventKey" type="hidden" />
+            <input asp-for="Channel" type="hidden" />
+            <div asp-validation-summary="ModelOnly" class="a-error" aria-live="polite"></div>
+            <h2>نص الإشعار</h2>
+            @if (Model.Channel != NotificationChannels.WhatsApp)
+            {
+                <label asp-for="Subject" class="a-label">عنوان الإشعار</label>
+                <input asp-for="Subject" class="form-control" maxlength="200" placeholder="اتركه فارغاً لاستخدام العنوان الافتراضي" readonly="@(!Model.CanManage)" data-template-subject />
+                <span asp-validation-for="Subject" class="a-error"></span>
+            }
+            <label asp-for="Body" class="a-label">الرسالة</label>
+            <textarea asp-for="Body" class="form-control an-textarea" rows="8" maxlength="4000" required readonly="@(!Model.CanManage)" data-template-body></textarea>
+            <span asp-validation-for="Body" class="a-error"></span>
+            @if (Model.CanManage)
+            {
+                <div class="an-variables" aria-label="إضافة متغير للرسالة">
+                    <button type="button" data-token="{{studentName}}">اسم الطالب</button>
+                    <button type="button" data-token="{{message}}">النص الافتراضي</button>
+                    <button type="button" data-token="{{date}}">التاريخ</button>
+                    <button type="button" data-token="{{portalUrl}}">رابط البوابة</button>
+                </div>
+                <div class="an-editor-actions">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> حفظ القالب</button>
+                </div>
+            }
+        </form>
+        <aside class="an-panel an-preview">
+            <div class="an-preview__heading"><h2>معاينة الرسالة</h2><span>مثال فقط</span></div>
+            <div class="an-preview__message">
+                <strong data-preview-subject></strong>
+                <div data-preview-body>@Model.Body</div>
+            </div>
+            <p>المعاينة لا ترسل إشعاراً. المتغيرات تُستبدل بالبيانات عند حدوث الحدث الفعلي.</p>
+            @if (Model.HasOverride && Model.CanManage)
+            {
+                <form asp-action="ResetAutomaticTemplate" method="post" data-confirm="استعادة النص الافتراضي لهذه القناة؟">
+                    <input asp-for="EventKey" type="hidden" id="resetEventKey" />
+                    <input asp-for="Channel" type="hidden" id="resetChannel" />
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> استعادة الافتراضي</button>
+                </form>
+            }
+        </aside>
+    </div>
+</div>

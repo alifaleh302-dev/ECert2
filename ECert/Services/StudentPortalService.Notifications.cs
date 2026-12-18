@@ -44,7 +44,7 @@ public partial class StudentPortalService
         int studentId, CancellationToken ct)
     {
         var inAppRows = await _db.InAppNotifications.AsNoTracking()
-            .Where(n => n.StudentId == studentId)
+            .Where(n => n.StudentId == studentId && n.ShowInPortal)
             .OrderByDescending(n => n.CreatedAt)
             .ThenByDescending(n => n.Id)
             .Take(100)
@@ -146,7 +146,7 @@ public partial class StudentPortalService
         if (TryParseInAppKey(key, out var inAppId))
         {
             var inApp = await _db.InAppNotifications
-                .FirstOrDefaultAsync(n => n.Id == inAppId && n.StudentId == studentId, ct);
+                .FirstOrDefaultAsync(n => n.Id == inAppId && n.StudentId == studentId && n.ShowInPortal, ct);
             if (inApp is null) return false;
 
             if (inApp.ReadAt is null)
@@ -194,7 +194,7 @@ public partial class StudentPortalService
     {
         var now = DateTime.Now;
         var inAppCount = await _db.InAppNotifications
-            .Where(n => n.StudentId == studentId && n.ReadAt == null)
+            .Where(n => n.StudentId == studentId && n.ShowInPortal && n.ReadAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
 
         var rows = await LoadNotificationRowsAsync(studentId, ct);
@@ -330,7 +330,7 @@ public partial class StudentPortalService
         if (string.IsNullOrEmpty(phoneKey) && string.IsNullOrEmpty(emailKey))
             return new List<AppNotification>();
 
-        var query = _db.Notifications.AsNoTracking();
+        var query = _db.Notifications.AsNoTracking().Where(n => n.ShowInPortal);
         if (!string.IsNullOrEmpty(phoneKey) && !string.IsNullOrEmpty(emailKey))
         {
             var phone = phoneKey;

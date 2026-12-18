@@ -91,6 +91,7 @@
                             <input asp-for="NotifyCertificateIssued" class="form-check-input" type="checkbox" role="switch" />
                             <label asp-for="NotifyCertificateIssued" class="form-check-label"></label>
                         </div>
+                        <p class="small text-muted mb-0">هذه القيم تُستخدم ما لم تُضبط القناة للحدث من <a asp-controller="NotificationsAdmin" asp-action="Automatic">الإشعارات التلقائية</a>.</p>
                         <p class="a-hint">يُرسل سند القبض فور تسجيل أي دفعة، وإشعار الشهادة فور إصدارها، ويتضمن كل منهما رابط التحقق العام.</p>
                     </div>
 

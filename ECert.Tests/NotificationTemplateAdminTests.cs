@@ -87,6 +87,60 @@ public class NotificationTemplateAdminTests
     }
 
     [Fact]
+    public async Task Automatic_admin_updates_a_specific_channel_and_edits_an_arabic_default_without_sending()
+    {
+        var admin = await SignInAdminAsync();
+        const string key = NotificationRoutingService.GuestApplicationSubmitted;
+        const string screen = "/NotificationsAdmin/Automatic";
+        const string editor = "/NotificationsAdmin/AutomaticTemplate";
+        var html = Decode(await admin.GetStringAsync(screen));
+        Assert.Contains("استلام طلب زائر موثّق", html);
+        Assert.Contains("الأمان والتحقق", html);
+        var fields = new Dictionary<string, string>
+        {
+            ["eventKey"] = key, ["channel"] = NotificationChannels.WhatsApp, ["enabled"] = "false"
+        };
+        try
+        {
+            (await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", fields)).EnsureSuccessStatusCode();
+            Assert.False(await Factory.WithDbAsync(db => db.NotificationRoutingRules.Where(r => r.EventKey == key)
+                .Select(r => r.IsEnabled).SingleAsync()));
+            var invalid = new Dictionary<string, string>(fields) { ["channel"] = NotificationChannels.Email };
+            var bad = await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+            var security = new Dictionary<string, string>(fields) { ["eventKey"] = NotificationTypes.PasswordChanged };
+            var locked = await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", security);
+            Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
+
+            var form = $"{editor}?eventKey={key}&channel={NotificationChannels.WhatsApp}";
+            var edit = new Dictionary<string, string>(fields) { ["Body"] = "أهلاً {{studentName}}، استلمنا طلبك." };
+            (await admin.PostFormAsync(form, editor, edit)).EnsureSuccessStatusCode();
+            Assert.Contains("استلمنا طلبك", Decode(await admin.GetStringAsync(form)));
+            var template = await Factory.WithDbAsync(db => db.NotificationTemplates.AsNoTracking()
+                .SingleAsync(t => t.Key == key && t.Channel == NotificationChannels.WhatsApp));
+            Assert.True(template.IsActive);
+            Assert.Equal("ar", template.Language);
+            Assert.False(await Factory.WithDbAsync(db => db.Notifications.AnyAsync(n => n.NotificationType == key)));
+            (await admin.PostFormAsync(form, "/NotificationsAdmin/ResetAutomaticTemplate", fields)).EnsureSuccessStatusCode();
+            Assert.False(await Factory.WithDbAsync(db => db.NotificationTemplates.Where(t => t.Id == template.Id).Select(t => t.IsActive).SingleAsync()));
+
+            fields["enabled"] = "true";
+            (await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", fields)).EnsureSuccessStatusCode();
+            Assert.True(await Factory.WithDbAsync(db => db.NotificationRoutingRules.Where(r => r.EventKey == key)
+                .Select(r => r.IsEnabled).SingleAsync()));
+        }
+        finally
+        {
+            await Factory.WithDbAsync(async db =>
+            {
+                await db.NotificationRoutingRules.Where(r => r.EventKey == key).ExecuteDeleteAsync();
+                await db.NotificationTemplates.Where(t => t.Key == key).ExecuteDeleteAsync();
+                return true;
+            });
+        }
+    }
+
+    [Fact]
     public async Task Delivery_log_masks_pii_and_retries_failed_whatsapp_rows()
     {
         var marker = Guid.NewGuid().ToString("N")[..8];
@@ -140,6 +194,8 @@ public class NotificationTemplateAdminTests
 
         Assert.True(await client.CanOpenAsync("/NotificationsAdmin/Templates"));
         Assert.True(await client.IsDeniedAsync("/NotificationsAdmin/CreateTemplate"));
+        Assert.True(await client.CanOpenAsync("/NotificationsAdmin/Automatic"));
+        Assert.DoesNotContain("role=\"switch\"", await client.GetStringAsync("/NotificationsAdmin/Automatic"));
 
         var token = await client.FetchTokenAsync("/Users/Create");
         var response = await client.PostFormWithTokenAsync(token,
@@ -152,6 +208,10 @@ public class NotificationTemplateAdminTests
                 ["Body"] = "نص"
             });
         Assert.True(AppClient.IsDenied(response));
+        var routingDenied = await client.PostFormWithTokenAsync(token, "/NotificationsAdmin/SetAutomaticChannel",
+            new Dictionary<string, string> { ["eventKey"] = NotificationTypes.ApplicationSubmitted,
+                ["channel"] = NotificationChannels.InApp, ["enabled"] = "false" });
+        Assert.True(AppClient.IsDenied(routingDenied));
 
         var count = await Factory.WithDbAsync(db => db.NotificationTemplates
             .CountAsync(t => t.Key == "ForbiddenWrite"));

@@ -36,6 +36,9 @@ public class AppNotification
     public string Status { get; set; } = "Pending";
     // Pending, Queued, Sent, Failed, AwaitingVerification
 
+    /// <summary>Whether this delivery log may fill in a missing legacy portal inbox entry.</summary>
+    public bool ShowInPortal { get; set; } = true;
+
     [Display(Name = "وقت الإرسال")]
     public DateTime? SentAt { get; set; }
 

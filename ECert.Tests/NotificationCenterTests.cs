@@ -309,15 +309,140 @@ public class NotificationCenterTests
         Assert.NotNull(inbox.PushSentAt);
     }
 
+    [Fact]
+    public async Task Automatic_routing_preserves_independent_channels_and_does_not_leak_hidden_deliveries_into_portal()
+    {
+        var email = NewEmail();
+        var student = await Factory.SeedPortalStudentAsync(NewPhone(), email: email, fullName: "طالب توجيه");
+        const string type = NotificationTypes.EnrollmentTransferred;
+        var item = NotificationRoutingService.Find(type)!;
+        var firstId = Random.Shared.Next(1, int.MaxValue - 1);
+        var push = new CapturingPushSender();
+        using var scope = Factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<ECert.Data.ECertDbContext>();
+        var routes = sp.GetRequiredService<NotificationRoutingService>();
+        var inbox = sp.GetRequiredService<INotificationInboxService>();
+        var service = new NotificationService(db, sp.GetRequiredService<IWhatsAppQueue>(),
+            sp.GetRequiredService<WhatsAppSettingsService>(), sp.GetRequiredService<IConfiguration>(), inbox, push, routes);
+        var portal = sp.GetRequiredService<StudentPortalService>();
+        var pushTemplate = new NotificationTemplate
+        {
+            Key = type, Channel = NotificationChannels.Push, Language = "ar", IsActive = true,
+            Subject = "عنوان خاص", Body = "دفع التطبيق: {{message}}"
+        };
+        db.NotificationTemplates.Add(pushTemplate);
+        await db.SaveChangesAsync();
+        try
+        {
+            var ct = CancellationToken.None;
+            await routes.SetEnabledAsync(item, NotificationChannels.InApp, false, ct);
+            await service.SendAsync("طالب توجيه", "", email, type, "نص أساسي", NotificationChannels.WhatsApp,
+                entityType: "RoutingTest", entityId: firstId, studentId: student.StudentId);
+
+            Assert.Empty(await inbox.GetInboxAsync(student.StudentId));
+            Assert.DoesNotContain(await portal.GetNotificationsAsync(student.StudentId), n => n.Type == type);
+            Assert.Single(push.Calls);
+            Assert.Equal("دفع التطبيق: نص أساسي", Assert.Single(push.Bodies));
+            Assert.False(await db.Notifications.Where(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId)
+                .Select(n => n.ShowInPortal).SingleAsync());
+
+            await routes.SetEnabledAsync(item, NotificationChannels.InApp, true, ct);
+            await routes.SetEnabledAsync(item, NotificationChannels.WhatsApp, false, ct);
+            await routes.SetEnabledAsync(item, NotificationChannels.Push, false, ct);
+            await service.SendAsync("طالب توجيه", "", email, type, "رسالة البوابة", NotificationChannels.WhatsApp,
+                entityType: "RoutingTest", entityId: firstId + 1, studentId: student.StudentId);
+            var portalRow = Assert.Single(await inbox.GetInboxAsync(student.StudentId));
+            Assert.Equal("رسالة البوابة", portalRow.Body);
+            Assert.Single(push.Calls);
+            Assert.False(await db.Notifications.AnyAsync(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId + 1));
+        }
+        finally
+        {
+            await db.NotificationRoutingRules.Where(r => r.EventKey == type).ExecuteDeleteAsync();
+            await db.NotificationTemplates.Where(t => t.Id == pushTemplate.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Existing_receipt_event_setting_remains_the_default_until_a_channel_is_overridden()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ECert.Data.ECertDbContext>();
+        var wa = scope.ServiceProvider.GetRequiredService<WhatsAppSettingsService>();
+        var routing = scope.ServiceProvider.GetRequiredService<NotificationRoutingService>();
+        var settings = await wa.GetAsync();
+        var old = settings.NotifyPaymentReceipts;
+        var item = NotificationRoutingService.Find(NotificationTypes.PaymentReceipt)!;
+        try
+        {
+            settings.NotifyPaymentReceipts = false;
+            await db.SaveChangesAsync();
+            Assert.False(await routing.HasAnyEnabledChannelAsync(item.Key));
+            await routing.SetEnabledAsync(item, NotificationChannels.InApp, true, CancellationToken.None);
+            Assert.True(await routing.HasAnyEnabledChannelAsync(item.Key));
+            Assert.False(await routing.IsEnabledAsync(item.Key, NotificationChannels.WhatsApp));
+            Assert.False(await routing.IsEnabledAsync(item.Key, NotificationChannels.Push));
+        }
+        finally
+        {
+            settings.NotifyPaymentReceipts = old;
+            await db.SaveChangesAsync();
+            await db.NotificationRoutingRules.Where(r => r.EventKey == item.Key).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Unverified_push_can_be_released_when_inbox_and_whatsapp_are_off()
+    {
+        var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب تحقق");
+        var item = NotificationRoutingService.Find(NotificationTypes.ApplicationCancelled)!;
+        using var scope = Factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<ECert.Data.ECertDbContext>();
+        var routing = sp.GetRequiredService<NotificationRoutingService>();
+        var inbox = sp.GetRequiredService<INotificationInboxService>();
+        var push = new CapturingPushSender();
+        var service = new NotificationService(db, sp.GetRequiredService<IWhatsAppQueue>(),
+            sp.GetRequiredService<WhatsAppSettingsService>(), sp.GetRequiredService<IConfiguration>(), inbox, push, routing);
+        try
+        {
+            await routing.SetEnabledAsync(item, NotificationChannels.InApp, false, CancellationToken.None);
+            await routing.SetEnabledAsync(item, NotificationChannels.WhatsApp, false, CancellationToken.None);
+            var id = Random.Shared.Next(1, int.MaxValue);
+            await service.SendAsync("طالب تحقق", "", null, item.Key, "نص الإلغاء", NotificationChannels.WhatsApp,
+                entityType: "IndependentPushRelease", entityId: id, studentId: seed.StudentId);
+            Assert.Empty(push.Calls);
+            Assert.Empty(await inbox.GetInboxAsync(seed.StudentId));
+            var pending = await db.Notifications.SingleAsync(n => n.RelatedEntityType == "IndependentPushRelease" && n.RelatedEntityId == id);
+            Assert.Equal("AwaitingVerification", pending.Status);
+            Assert.Equal(NotificationChannels.Push, pending.Channel);
+
+            var student = await db.Students.SingleAsync(x => x.StudentId == seed.StudentId);
+            student.PhoneVerifiedAt = DateTime.Now;
+            await db.SaveChangesAsync();
+            Assert.Equal(1, await service.ReleaseAwaitingVerificationAsync(seed.StudentId));
+            Assert.Single(push.Calls);
+            Assert.Empty(await inbox.GetInboxAsync(seed.StudentId));
+            Assert.Equal(0, await service.ReleaseAwaitingVerificationAsync(seed.StudentId));
+        }
+        finally
+        {
+            await db.NotificationRoutingRules.Where(r => r.EventKey == item.Key).ExecuteDeleteAsync();
+        }
+    }
+
     private sealed class CapturingPushSender : IPushNotificationSender
     {
         public List<int> Calls { get; } = new();
+        public List<string> Bodies { get; } = new();
         public bool IsConfigured => true;
 
         public Task SendAsync(int studentId, string title, string body, string? url,
             string notificationType, string priority, CancellationToken ct = default)
         {
             Calls.Add(studentId);
+            Bodies.Add(body);
             return Task.CompletedTask;
         }
     }

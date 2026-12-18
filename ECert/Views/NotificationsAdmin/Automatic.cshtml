@@ -1,0 +1,81 @@
+@model AutomaticNotificationViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "الإشعارات التلقائية";
+    ViewData["BreadcrumbParent"] = "الإشعارات";
+    ViewData["BreadcrumbParentController"] = "NotificationsAdmin";
+}
+@section Styles { <link href="~/css/automatic-notifications.css" rel="stylesheet" asp-append-version="true" /> }
+@section Scripts { <script src="~/js/automatic-notifications.js" asp-append-version="true" defer></script> }
+
+<div class="an-workspace" data-auto-notifications>
+    <div class="an-heading">
+        <div>
+            <span class="an-kicker"><i class="bi bi-bell" aria-hidden="true"></i> مركز الإشعارات</span>
+            <h1>الإشعارات التلقائية</h1>
+            <p>حدّد قنوات كل حدث، وعدّل رسالة كل قناة من مكان واحد.</p>
+        </div>
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> الإشعارات</a>
+    </div>
+    <div class="an-toolbar">
+        <label class="an-search" for="autoNotificationSearch"><i class="bi bi-search" aria-hidden="true"></i>
+            <span class="visually-hidden">البحث عن حدث</span>
+            <input id="autoNotificationSearch" type="search" placeholder="ابحث عن حدث، مثل قبول الطلب" data-auto-search />
+        </label>
+        <span class="an-count" data-auto-count aria-live="polite">@Model.Events.Count أحداث</span>
+    </div>
+    @foreach (var group in Model.Events.GroupBy(row => row.Group))
+    {
+        <section class="an-group" data-auto-group aria-label="@group.Key">
+            <h2>@group.Key</h2>
+            @foreach (var item in group)
+            {
+                <article class="an-event" data-auto-event id="event-@item.Key">
+                    <h3>@item.Name</h3>
+                    <div class="an-channels">
+                        @foreach (var route in item.Channels)
+                        {
+                            var icon = route.Channel == NotificationChannels.WhatsApp ? "bi-whatsapp"
+                                : route.Channel == NotificationChannels.Push ? "bi-phone" : "bi-inbox";
+                            var label = NotificationRoutingService.Label(route.Channel);
+                            <div class="an-channel">
+                                <div class="an-channel__name"><i class="bi @icon" aria-hidden="true"></i><strong>@label</strong></div>
+                                @if (Model.CanManage)
+                                {
+                                    <form asp-action="SetAutomaticChannel" method="post" class="an-channel__switch">
+                                        <input type="hidden" name="eventKey" value="@item.Key" />
+                                        <input type="hidden" name="channel" value="@route.Channel" />
+                                        <input type="hidden" name="enabled" value="@(route.Enabled ? "false" : "true")" />
+                                        <button type="submit" class="an-switch" role="switch" aria-checked="@(route.Enabled ? "true" : "false")" aria-label="@item.Name، @label">
+                                            <span aria-hidden="true"></span>
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="an-channel__switch an-static-state">@(route.Enabled ? "مفعّل" : "متوقف")</span>
+                                }
+                                <div class="an-channel__status">@(!route.Enabled ? "متوقف" : !route.Configured ? "مفعّل · تنتظر إعداد القناة" : "مفعّل")</div>
+                                <a asp-action="AutomaticTemplate" asp-route-eventKey="@item.Key" asp-route-channel="@route.Channel" class="an-template" aria-label="@(Model.CanManage ? "تحرير قالب" : "عرض قالب") @item.Name، @label">
+                                    <i class="bi @(route.HasTemplate ? "bi-file-earmark-check" : "bi-file-earmark-text")" aria-hidden="true"></i>
+                                    @(route.HasTemplate ? "قالب مخصص" : "القالب الافتراضي")
+                                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        }
+                        @if (item.Channels.Count == 1)
+                        {
+                            <div class="an-channel an-channel--note">يُرسل فقط للزائر الذي تحقّق من رقمه.</div>
+                        }
+                    </div>
+                </article>
+            }
+        </section>
+    }
+    <p class="an-empty" data-auto-empty hidden>ما في أحداث تطابق البحث.</p>
+    <aside class="an-protected">
+        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+        <div><strong>الأمان والتحقق</strong><p>رموز التحقق وتنبيهات تغيير بيانات الدخول والتنبيهات الأمنية للطلبات تبقى محمية، ولا تتأثر بهذه الإعدادات. إرسال SMS والبريد غير متاح للأحداث المعروضة هنا.</p></div>
+    </aside>
+    <p class="an-footnote">التفعيل لا يتجاوز تفضيلات الطالب أو إعدادات القناة، ولا يرسل أي رسالة عند تغييره.</p>
+</div>

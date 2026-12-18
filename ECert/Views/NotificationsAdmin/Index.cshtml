@@ -7,9 +7,10 @@
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
+        <a asp-action="Automatic" class="btn btn-primary"><i class="bi bi-sliders" aria-hidden="true"></i> الإشعارات التلقائية</a>
         @if (canManage)
         {
-            <a asp-action="CreateTemplate" class="btn btn-primary"><i class="bi bi-plus-circle"></i> قالب جديد</a>
+            <a asp-action="CreateTemplate" class="btn btn-outline-secondary"><i class="bi bi-plus-circle"></i> قالب جديد</a>
         }
         <a asp-action="DeliveryLog" class="btn btn-outline-secondary"><i class="bi bi-send-check"></i> سجل الإرسال</a>
         <a asp-action="Analytics" class="btn btn-outline-secondary"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i> التحليلات</a>
@@ -72,8 +73,7 @@
                 <h2 class="a-card__title"><i class="bi bi-send-check" aria-hidden="true"></i> التسليم</h2>
             </div>
             <div class="a-card__body">
-                <p class="text-muted">صندوق الوارد في البوابة يُكتب دائماً قبل أي قناة خارجية. تفضيلات الطالب
-                    تحكم واتساب والبريد فقط، ولا يمكن تعطيل التنبيهات الأمنية.</p>
+                <p class="text-muted">تحكّم في قنوات الإشعارات التلقائية لكل حدث. تظل تفضيلات الطالب وإعدادات القنوات ومعايير الأمان نافذة.</p>
                 <a asp-action="DeliveryLog" class="btn btn-outline-primary"><i class="bi bi-journal-text"></i> فتح سجل الإرسال</a>
             </div>
         </div>
