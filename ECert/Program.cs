@@ -570,6 +570,15 @@ using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
         var bootstrapLogger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseBootstrap");
+        // A database whose history was baselined before a migration existed keeps that migration
+        // pending even though the idempotent schema services already created its objects. Shape
+        // those objects first, then record the migration, so MigrateAsync does not add them twice.
+        if (await TableExistsAsync(db, "__EFMigrationsHistory"))
+        {
+            await scope.ServiceProvider.GetRequiredService<GuestApplicationSchemaMigrationService>().EnsureAsync();
+            await RecordPreShapedMigrationsAsync(db, db.GetService<IHistoryRepository>(), bootstrapLogger);
+        }
+
         await EnsureSchemaAsync(db, bootstrapLogger);
         await db.Database.ExecuteSqlRawAsync(@"
             CREATE TABLE IF NOT EXISTS `DataProtectionKeys` (
@@ -1140,24 +1149,38 @@ static async Task BaselineMigrationsAsync(ECertDbContext db, ILogger logger)
 
     // The idempotent schema services already created these migrations' shape on legacy databases.
     // Record them so MigrateAsync does not try to add the columns a second time.
+    await RecordPreShapedMigrationsAsync(db, history, logger);
+
+    logger.LogInformation("Baselined EF Core migrations at {Migration}.", initialMigration);
+    await db.Database.MigrateAsync();
+}
+
+/// <summary>
+/// Records migrations whose objects the idempotent schema services already created. Without the
+/// history row MigrateAsync re-runs the migration and fails with "Duplicate column name".
+/// </summary>
+static async Task RecordPreShapedMigrationsAsync(ECertDbContext db, IHistoryRepository history, ILogger logger)
+{
     var preShaped = new (string Suffix, bool Shaped)[]
     {
         ("_GuestApplicationIdentity", await TableExistsAsync(db, "ApplicationPhoneVerifications")),
-        ("_AddApplicationSoftDelete", await ColumnExistsAsync(db, "Applications", "DeleteReason"))
+        ("_AddApplicationSoftDelete",
+            await ColumnExistsAsync(db, "Applications", "DeletedAt") &&
+            await ColumnExistsAsync(db, "Applications", "DeletedBy") &&
+            await ColumnExistsAsync(db, "Applications", "DeleteReason"))
     };
+
     foreach (var (suffix, shaped) in preShaped)
     {
         if (!shaped) continue;
         var migration = db.Database.GetMigrations()
             .FirstOrDefault(m => m.EndsWith(suffix, StringComparison.Ordinal));
         if (migration is null) continue;
-        var shapedInsert = history.GetInsertScript(new HistoryRow(migration, ProductInfo.GetVersion()));
+        var insert = history.GetInsertScript(new HistoryRow(migration, ProductInfo.GetVersion()));
         await db.Database.ExecuteSqlRawAsync(
-            shapedInsert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
+            insert.Replace("INSERT INTO", "INSERT IGNORE INTO", StringComparison.Ordinal));
+        logger.LogInformation("Ensured pre-shaped migration {Migration} is recorded.", migration);
     }
-
-    logger.LogInformation("Baselined EF Core migrations at {Migration}.", initialMigration);
-    await db.Database.MigrateAsync();
 }
 
 static async Task<bool> TableExistsAsync(ECertDbContext db, string tableName)
