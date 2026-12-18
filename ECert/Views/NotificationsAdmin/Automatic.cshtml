@@ -13,7 +13,7 @@
         <div>
             <span class="an-kicker"><i class="bi bi-bell" aria-hidden="true"></i> مركز الإشعارات</span>
             <h1>الإشعارات التلقائية</h1>
-            <p>حدّد قنوات كل حدث، وعدّل رسالة كل قناة من مكان واحد.</p>
+            <p>قالب واحد لكل حدث. اختَر القنوات التي ترسل هذا القالب.</p>
         </div>
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> الإشعارات</a>
     </div>
@@ -31,15 +31,21 @@
             @foreach (var item in group)
             {
                 <article class="an-event" data-auto-event id="event-@item.Key">
-                    <h3>@item.Name</h3>
-                    <div class="an-channels">
+                    <div class="an-event__heading">
+                        <h3>@item.Name</h3>
+                        <a asp-action="AutomaticTemplate" asp-route-eventKey="@item.Key" class="an-template" aria-label="@(Model.CanManage ? "تحرير قالب" : "عرض قالب") @item.Name">
+                            <i class="bi @(item.HasTemplate ? "bi-file-earmark-check" : "bi-file-earmark-text")" aria-hidden="true"></i>
+                            @(Model.CanManage ? "تحرير القالب" : "عرض القالب")
+                            <span class="an-template__state">@(item.HasTemplate ? "مخصص" : "افتراضي")</span>
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                    <div class="an-channels @(item.Channels.Count == 1 ? "an-channels--single" : "")">
                         @foreach (var route in item.Channels)
                         {
-                            var icon = route.Channel == NotificationChannels.WhatsApp ? "bi-whatsapp"
-                                : route.Channel == NotificationChannels.Push ? "bi-phone" : "bi-inbox";
-                            var label = NotificationRoutingService.Label(route.Channel);
+                            var label = route.Label;
                             <div class="an-channel">
-                                <div class="an-channel__name"><i class="bi @icon" aria-hidden="true"></i><strong>@label</strong></div>
+                                <div class="an-channel__name"><i class="bi @route.Icon" aria-hidden="true"></i><strong>@label</strong></div>
                                 @if (Model.CanManage)
                                 {
                                     <form asp-action="SetAutomaticChannel" method="post" class="an-channel__switch">
@@ -56,11 +62,6 @@
                                     <span class="an-channel__switch an-static-state">@(route.Enabled ? "مفعّل" : "متوقف")</span>
                                 }
                                 <div class="an-channel__status">@(!route.Enabled ? "متوقف" : !route.Configured ? "مفعّل · تنتظر إعداد القناة" : "مفعّل")</div>
-                                <a asp-action="AutomaticTemplate" asp-route-eventKey="@item.Key" asp-route-channel="@route.Channel" class="an-template" aria-label="@(Model.CanManage ? "تحرير قالب" : "عرض قالب") @item.Name، @label">
-                                    <i class="bi @(route.HasTemplate ? "bi-file-earmark-check" : "bi-file-earmark-text")" aria-hidden="true"></i>
-                                    @(route.HasTemplate ? "قالب مخصص" : "القالب الافتراضي")
-                                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
-                                </a>
                             </div>
                         }
                         @if (item.Channels.Count == 1)
@@ -77,5 +78,5 @@
         <i class="bi bi-shield-lock" aria-hidden="true"></i>
         <div><strong>الأمان والتحقق</strong><p>رموز التحقق وتنبيهات تغيير بيانات الدخول والتنبيهات الأمنية للطلبات تبقى محمية، ولا تتأثر بهذه الإعدادات. إرسال SMS والبريد غير متاح للأحداث المعروضة هنا.</p></div>
     </aside>
-    <p class="an-footnote">التفعيل لا يتجاوز تفضيلات الطالب أو إعدادات القناة، ولا يرسل أي رسالة عند تغييره.</p>
+    <p class="an-footnote">داخل حساب الطالب: يظهر في الموقع والتطبيق. تنبيه الهاتف: يظهر على جهاز الطالب إذا سمح به. تغيير المفتاح لا يرسل أي رسالة.</p>
 </div>

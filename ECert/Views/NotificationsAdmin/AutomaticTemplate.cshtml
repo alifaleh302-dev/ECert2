@@ -4,31 +4,40 @@
     ViewData["Title"] = "قالب الإشعار";
     ViewData["BreadcrumbParent"] = "الإشعارات";
     ViewData["BreadcrumbParentController"] = "NotificationsAdmin";
-    var channel = NotificationRoutingService.Label(Model.Channel);
 }
 @section Styles { <link href="~/css/automatic-notifications.css" rel="stylesheet" asp-append-version="true" /> }
 @section Scripts { <script src="~/js/automatic-notifications.js" asp-append-version="true" defer></script> }
 
-<div class="an-workspace" data-auto-template>
+<div class="an-workspace" data-auto-template data-default-subject="@Model.DefaultSubject">
     <div class="an-heading">
         <div>
-            <span class="an-kicker"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> @channel</span>
+            <span class="an-kicker"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> قالب الإشعار المشترك</span>
             <h1>@Model.EventName</h1>
-            <p>@(Model.HasOverride ? "قالب مخصص" : "القالب الافتراضي") <span aria-hidden="true">·</span> @(Model.Enabled ? "القناة مفعّلة لهذا الحدث" : "القناة متوقفة لهذا الحدث")</p>
+            <p>@(Model.HasOverride ? "قالب مخصص" : "القالب الافتراضي") <span aria-hidden="true">·</span> يُستخدم لكل القنوات المفعّلة لهذا الحدث.</p>
         </div>
         <a asp-action="Automatic" asp-fragment="event-@Model.EventKey" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> العودة للأحداث</a>
     </div>
+    <div class="an-template-scope" aria-label="قنوات القالب">
+        @foreach (var label in Model.Channels)
+        {
+            <span>@label</span>
+        }
+    </div>
+    @if (Model.FromLegacy)
+    {
+        <p class="an-legacy-note"><i class="bi bi-info-circle" aria-hidden="true"></i> استُخدم نص محفوظ سابقاً كنقطة بداية. حفظ القالب هنا يطبّق النص على كل القنوات.</p>
+    }
     <div class="an-editor-grid">
         <form asp-action="AutomaticTemplate" method="post" class="an-panel">
             <input asp-for="EventKey" type="hidden" />
-            <input asp-for="Channel" type="hidden" />
             <div asp-validation-summary="ModelOnly" class="a-error" aria-live="polite"></div>
             <h2>نص الإشعار</h2>
-            @if (Model.Channel != NotificationChannels.WhatsApp)
+            @if (Model.SupportsSubject)
             {
                 <label asp-for="Subject" class="a-label">عنوان الإشعار</label>
                 <input asp-for="Subject" class="form-control" maxlength="200" placeholder="اتركه فارغاً لاستخدام العنوان الافتراضي" readonly="@(!Model.CanManage)" data-template-subject />
                 <span asp-validation-for="Subject" class="a-error"></span>
+                <p class="an-inline-note">واتساب يستخدم نص الرسالة بدون عنوان منفصل.</p>
             }
             <label asp-for="Body" class="a-label">الرسالة</label>
             <textarea asp-for="Body" class="form-control an-textarea" rows="8" maxlength="4000" required readonly="@(!Model.CanManage)" data-template-body></textarea>
@@ -55,9 +64,8 @@
             <p>المعاينة لا ترسل إشعاراً. المتغيرات تُستبدل بالبيانات عند حدوث الحدث الفعلي.</p>
             @if (Model.HasOverride && Model.CanManage)
             {
-                <form asp-action="ResetAutomaticTemplate" method="post" data-confirm="استعادة النص الافتراضي لهذه القناة؟">
+                <form asp-action="ResetAutomaticTemplate" method="post" data-confirm="استعادة النص الافتراضي لكل قنوات هذا الحدث؟">
                     <input asp-for="EventKey" type="hidden" id="resetEventKey" />
-                    <input asp-for="Channel" type="hidden" id="resetChannel" />
                     <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> استعادة الافتراضي</button>
                 </form>
             }

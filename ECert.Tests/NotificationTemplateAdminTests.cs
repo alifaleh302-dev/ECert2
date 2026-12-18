@@ -96,6 +96,7 @@ public class NotificationTemplateAdminTests
         var html = Decode(await admin.GetStringAsync(screen));
         Assert.Contains("استلام طلب زائر موثّق", html);
         Assert.Contains("الأمان والتحقق", html);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "href=\"[^\"]*AutomaticTemplate\\?eventKey=GuestApplicationSubmitted\"").Cast<System.Text.RegularExpressions.Match>());
         var fields = new Dictionary<string, string>
         {
             ["eventKey"] = key, ["channel"] = NotificationChannels.WhatsApp, ["enabled"] = "false"
@@ -112,12 +113,12 @@ public class NotificationTemplateAdminTests
             var locked = await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", security);
             Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
 
-            var form = $"{editor}?eventKey={key}&channel={NotificationChannels.WhatsApp}";
+            var form = $"{editor}?eventKey={key}";
             var edit = new Dictionary<string, string>(fields) { ["Body"] = "أهلاً {{studentName}}، استلمنا طلبك." };
             (await admin.PostFormAsync(form, editor, edit)).EnsureSuccessStatusCode();
             Assert.Contains("استلمنا طلبك", Decode(await admin.GetStringAsync(form)));
             var template = await Factory.WithDbAsync(db => db.NotificationTemplates.AsNoTracking()
-                .SingleAsync(t => t.Key == key && t.Channel == NotificationChannels.WhatsApp));
+                .SingleAsync(t => t.Key == key && t.Channel == NotificationRoutingService.SharedTemplateChannel));
             Assert.True(template.IsActive);
             Assert.Equal("ar", template.Language);
             Assert.False(await Factory.WithDbAsync(db => db.Notifications.AnyAsync(n => n.NotificationType == key)));

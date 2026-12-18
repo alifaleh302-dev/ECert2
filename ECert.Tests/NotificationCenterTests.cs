@@ -328,8 +328,8 @@ public class NotificationCenterTests
         var portal = sp.GetRequiredService<StudentPortalService>();
         var pushTemplate = new NotificationTemplate
         {
-            Key = type, Channel = NotificationChannels.Push, Language = "ar", IsActive = true,
-            Subject = "عنوان خاص", Body = "دفع التطبيق: {{message}}"
+            Key = type, Channel = NotificationRoutingService.SharedTemplateChannel, Language = "ar", IsActive = true,
+            Subject = "عنوان خاص", Body = "إشعار القيد: {{message}}"
         };
         db.NotificationTemplates.Add(pushTemplate);
         await db.SaveChangesAsync();
@@ -343,7 +343,8 @@ public class NotificationCenterTests
             Assert.Empty(await inbox.GetInboxAsync(student.StudentId));
             Assert.DoesNotContain(await portal.GetNotificationsAsync(student.StudentId), n => n.Type == type);
             Assert.Single(push.Calls);
-            Assert.Equal("دفع التطبيق: نص أساسي", Assert.Single(push.Bodies));
+            Assert.Equal("إشعار القيد: نص أساسي", Assert.Single(push.Bodies));
+            Assert.Equal("إشعار القيد: نص أساسي", await db.Notifications.Where(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId).Select(n => n.Message).SingleAsync());
             Assert.False(await db.Notifications.Where(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId)
                 .Select(n => n.ShowInPortal).SingleAsync());
 
@@ -353,7 +354,7 @@ public class NotificationCenterTests
             await service.SendAsync("طالب توجيه", "", email, type, "رسالة البوابة", NotificationChannels.WhatsApp,
                 entityType: "RoutingTest", entityId: firstId + 1, studentId: student.StudentId);
             var portalRow = Assert.Single(await inbox.GetInboxAsync(student.StudentId));
-            Assert.Equal("رسالة البوابة", portalRow.Body);
+            Assert.Equal("إشعار القيد: رسالة البوابة", portalRow.Body);
             Assert.Single(push.Calls);
             Assert.False(await db.Notifications.AnyAsync(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId + 1));
         }
@@ -407,6 +408,7 @@ public class NotificationCenterTests
             sp.GetRequiredService<WhatsAppSettingsService>(), sp.GetRequiredService<IConfiguration>(), inbox, push, routing);
         try
         {
+            await routing.SaveSharedTemplateAsync(item.Key, "عنوان وقت الحدث", "وقت الحدث: {{message}}", true, CancellationToken.None);
             await routing.SetEnabledAsync(item, NotificationChannels.InApp, false, CancellationToken.None);
             await routing.SetEnabledAsync(item, NotificationChannels.WhatsApp, false, CancellationToken.None);
             var id = Random.Shared.Next(1, int.MaxValue);
@@ -418,17 +420,126 @@ public class NotificationCenterTests
             Assert.Equal("AwaitingVerification", pending.Status);
             Assert.Equal(NotificationChannels.Push, pending.Channel);
 
+            await routing.SaveSharedTemplateAsync(item.Key, "عنوان جديد", "نص جديد", true, CancellationToken.None);
             var student = await db.Students.SingleAsync(x => x.StudentId == seed.StudentId);
             student.PhoneVerifiedAt = DateTime.Now;
             await db.SaveChangesAsync();
             Assert.Equal(1, await service.ReleaseAwaitingVerificationAsync(seed.StudentId));
             Assert.Single(push.Calls);
+            Assert.Equal("وقت الحدث: نص الإلغاء", Assert.Single(push.Bodies));
             Assert.Empty(await inbox.GetInboxAsync(seed.StudentId));
             Assert.Equal(0, await service.ReleaseAwaitingVerificationAsync(seed.StudentId));
         }
         finally
         {
             await db.NotificationRoutingRules.Where(r => r.EventKey == item.Key).ExecuteDeleteAsync();
+            await db.NotificationTemplates.Where(t => t.Key == item.Key).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Shared_default_inherits_one_legacy_arabic_template_then_save_and_reset_leave_legacy_rows_intact()
+    {
+        const string key = NotificationTypes.ApplicationApproved;
+        using var scope = Factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<ECert.Data.ECertDbContext>();
+        var routing = sp.GetRequiredService<NotificationRoutingService>();
+        var sender = sp.GetRequiredService<NotificationService>();
+        var item = NotificationRoutingService.Find(key)!;
+        var legacy = new[]
+        {
+            new NotificationTemplate { Key = key, Channel = NotificationChannels.InApp, Language = "ar", Body = "نص البوابة القديم" },
+            new NotificationTemplate { Key = key, Channel = NotificationChannels.Push, Language = "ar", Body = "نص التطبيق القديم" },
+            new NotificationTemplate { Key = key, Channel = NotificationChannels.WhatsApp, Language = "ar", Body = "نص واتساب القديم" }
+        };
+        db.NotificationTemplates.AddRange(legacy);
+        await db.SaveChangesAsync();
+        var ct = CancellationToken.None;
+        try
+        {
+            Assert.Equal(NotificationChannels.WhatsApp, (await routing.GetSharedTemplateAsync(item, ct))!.Channel);
+            foreach (var channel in routing.Channels(item).Select(c => c.Key))
+                Assert.Equal("نص واتساب القديم", (await sender.RenderEventAsync("طالب", "الافتراضي", key, channel, "Application", 1, null, ct)).Body);
+
+            await routing.SaveSharedTemplateAsync(key, "عنوان واحد", "مشترك: {{message}} / {{channel}}", true, ct);
+            foreach (var channel in routing.Channels(item).Select(c => c.Key))
+            {
+                var rendered = await sender.RenderEventAsync("طالب", "الافتراضي", key, channel, "Application", 1, null, ct);
+                Assert.Equal("عنوان واحد", rendered.Subject);
+                Assert.Equal("مشترك: الافتراضي / إشعار تلقائي", rendered.Body);
+            }
+
+            await routing.SaveSharedTemplateAsync(key, null, "{{message}}", false, ct);
+            Assert.Null(await routing.GetSharedTemplateAsync(item, ct));
+            Assert.Equal("الافتراضي", (await sender.RenderEventAsync("طالب", "الافتراضي", key,
+                NotificationChannels.WhatsApp, "Application", 1, null, ct)).Body);
+            Assert.Equal(3, await db.NotificationTemplates.CountAsync(t => t.Key == key && t.IsActive));
+        }
+        finally
+        {
+            await db.NotificationTemplates.Where(t => t.Key == key).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Registered_channel_is_discovered_for_its_events_and_requires_independent_opt_in()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<ECert.Data.ECertDbContext>();
+        var wa = sp.GetRequiredService<WhatsAppSettingsService>();
+        var inbox = sp.GetRequiredService<INotificationInboxService>();
+        var push = sp.GetRequiredService<IPushNotificationSender>();
+        var plugin = new CapturingAdditionalSender();
+        var catalog = new AutomaticNotificationChannelCatalog(wa, push, [plugin]);
+        var routes = new NotificationRoutingService(db, wa, catalog);
+        var workflow = new NotificationService(db, sp.GetRequiredService<IWhatsAppQueue>(), wa,
+            sp.GetRequiredService<IConfiguration>(), inbox, push, routes, catalog);
+        const string type = NotificationTypes.ApplicationRejected;
+        var eventDefinition = NotificationRoutingService.Find(type)!;
+        var email = NewEmail();
+        var student = await Factory.SeedPortalStudentAsync(NewPhone(), email: email, fullName: "متدرّب تجربة");
+        var ct = CancellationToken.None;
+        try
+        {
+            Assert.Contains(catalog.ForEvent(eventDefinition), c => c.Key == NotificationChannels.Email && c.Icon == "bi-envelope");
+            Assert.DoesNotContain(catalog.ForEvent(NotificationRoutingService.Find(NotificationTypes.ApplicationApproved)!),
+                c => c.Key == NotificationChannels.Email);
+            Assert.False(await routes.IsEnabledAsync(type, NotificationChannels.Email, ct));
+            await routes.SetEnabledAsync(eventDefinition, NotificationChannels.WhatsApp, false, ct);
+            await routes.SaveSharedTemplateAsync(type, "عنوان مشترك", "رسالة: {{message}}", true, ct);
+            await workflow.SendAsync("متدرّب تجربة", "", email, type, "قبل التفعيل", NotificationChannels.WhatsApp,
+                entityType: "RegisteredChannel", entityId: 1320, studentId: student.StudentId);
+            Assert.Empty(plugin.Deliveries);
+
+            await routes.SetEnabledAsync(eventDefinition, NotificationChannels.Email, true, ct);
+            await workflow.SendAsync("متدرّب تجربة", "", email, type, "بعد التفعيل", NotificationChannels.WhatsApp,
+                entityType: "RegisteredChannel", entityId: 1321, studentId: student.StudentId);
+            var delivery = Assert.Single(plugin.Deliveries);
+            Assert.Equal("عنوان مشترك", delivery.Subject);
+            Assert.Equal("رسالة: بعد التفعيل", delivery.Body);
+            Assert.Equal(student.StudentId, delivery.Student.StudentId);
+            Assert.False(await routes.IsEnabledAsync(type, NotificationChannels.WhatsApp, ct));
+        }
+        finally
+        {
+            await db.NotificationRoutingRules.Where(r => r.EventKey == type).ExecuteDeleteAsync();
+            await db.NotificationTemplates.Where(t => t.Key == type).ExecuteDeleteAsync();
+        }
+    }
+
+    private sealed class CapturingAdditionalSender : IAutomaticNotificationSender
+    {
+        public List<AutomaticNotificationDelivery> Deliveries { get; } = [];
+        public AutomaticNotificationChannel Definition { get; } = new(NotificationChannels.Email, "بريد تجريبي", "bi-envelope");
+        public bool IsConfigured => true;
+        public bool SupportsEvent(string eventKey) => eventKey == NotificationTypes.ApplicationRejected;
+        public bool CanSendTo(Student student) => student.EmailVerifiedAt is not null && student.Email is { Length: > 0 };
+        public Task SendAsync(AutomaticNotificationDelivery delivery, CancellationToken ct)
+        {
+            Deliveries.Add(delivery);
+            return Task.CompletedTask;
         }
     }
 

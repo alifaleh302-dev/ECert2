@@ -69,10 +69,10 @@ public sealed class NotificationAdminIndexViewModel
     public int InAppNotificationCount { get; init; }
 }
 
-public sealed record AutomaticChannelRow(string Channel, bool Enabled, bool Configured, bool HasTemplate);
+public sealed record AutomaticChannelRow(string Channel, string Label, string Icon, bool Enabled, bool Configured);
 
 public sealed record AutomaticNotificationEventRow(
-    string Key, string Name, string Group, IReadOnlyList<AutomaticChannelRow> Channels);
+    string Key, string Name, string Group, bool HasTemplate, IReadOnlyList<AutomaticChannelRow> Channels);
 
 public sealed class AutomaticNotificationViewModel
 {
@@ -84,8 +84,10 @@ public sealed class AutomaticNotificationTemplateViewModel
 {
     public string EventKey { get; set; } = string.Empty;
     public string EventName { get; set; } = string.Empty;
-    public string Channel { get; set; } = string.Empty;
-    public bool Enabled { get; set; }
+    public IReadOnlyList<string> Channels { get; set; } = [];
+    public bool SupportsSubject { get; set; }
+    public string DefaultSubject { get; set; } = string.Empty;
+    public bool FromLegacy { get; set; }
     public bool CanManage { get; set; }
     public bool HasOverride { get; set; }
 

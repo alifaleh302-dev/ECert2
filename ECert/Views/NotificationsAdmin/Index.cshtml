@@ -55,10 +55,9 @@
                 <h2 class="a-card__title"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> القوالب</h2>
             </div>
             <div class="a-card__body">
-                <p class="text-muted">قوالب قابلة لإعادة الاستخدام لكل مفتاح وقناة ولغة. عند وجود قالب نشط
-                    يُستخدم نصه تلقائياً بدل الرسالة الافتراضية.</p>
+                <p class="text-muted">حرّر قالباً مشتركاً لكل حدث من الإشعارات التلقائية. القوالب الأخرى متاحة في المكتبة.</p>
                 <div class="d-flex flex-wrap gap-2">
-                    <a asp-action="Templates" class="btn btn-outline-primary"><i class="bi bi-list-check"></i> إدارة القوالب</a>
+                    <a asp-action="Templates" class="btn btn-outline-primary"><i class="bi bi-list-check"></i> القوالب الأخرى</a>
                     @if (canManage)
                     {
                         <a asp-action="CreateTemplate" class="btn btn-outline-secondary"><i class="bi bi-plus-lg"></i> إضافة قالب</a>

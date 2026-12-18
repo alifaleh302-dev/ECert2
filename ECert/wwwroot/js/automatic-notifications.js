@@ -29,7 +29,7 @@
     const subject = template.querySelector('[data-template-subject]');
     const previewBody = template.querySelector('[data-preview-body]');
     const previewSubject = template.querySelector('[data-preview-subject]');
-    const channel = template.querySelector('[name="Channel"]').value;
+    const channel = 'إشعار تلقائي';
     const title = template.querySelector('h1').textContent;
     const sample = new Map(Object.entries({ name: 'سارة أحمد', recipient: 'سارة أحمد', studentname: 'سارة أحمد',
         studentnumber: 'STU-00001', message: `مثال للنص الذي يولّده حدث «${title}».`,
@@ -38,7 +38,7 @@
     const render = text => text.replace(/\{\{\s*([\p{L}\p{N}_]+)\s*\}\}/gu, (placeholder, key) => sample.get(key.toLowerCase()) ?? placeholder);
     const sync = () => {
         previewBody.textContent = render(body.value);
-        previewSubject.textContent = subject ? render(subject.value.trim()) || title : '';
+        previewSubject.textContent = subject ? render(subject.value.trim()) || template.dataset.defaultSubject || title : '';
         previewSubject.hidden = !subject;
     };
     template.querySelectorAll('[data-token]').forEach(button => button.addEventListener('click', () => {

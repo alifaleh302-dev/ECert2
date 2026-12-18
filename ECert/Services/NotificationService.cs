@@ -74,10 +74,12 @@ public class NotificationService
     private readonly INotificationInboxService _inbox;
     private readonly IPushNotificationSender _push;
     private readonly NotificationRoutingService _routing;
+    private readonly AutomaticNotificationChannelCatalog _catalog;
 
     public NotificationService(ECertDbContext db, IWhatsAppQueue queue,
         WhatsAppSettingsService whatsAppSettings, IConfiguration configuration,
-        INotificationInboxService inbox, IPushNotificationSender push, NotificationRoutingService? routing = null)
+        INotificationInboxService inbox, IPushNotificationSender push, NotificationRoutingService? routing = null,
+        AutomaticNotificationChannelCatalog? catalog = null)
     {
         _db = db;
         _queue = queue;
@@ -85,7 +87,8 @@ public class NotificationService
         _configuration = configuration;
         _inbox = inbox;
         _push = push;
-        _routing = routing ?? new NotificationRoutingService(db, whatsAppSettings);
+        _catalog = catalog ?? new AutomaticNotificationChannelCatalog(whatsAppSettings, push, []);
+        _routing = routing ?? new NotificationRoutingService(db, whatsAppSettings, _catalog);
     }
 
     public Task<bool> HasAnyEnabledChannelAsync(string type, CancellationToken ct = default) =>
@@ -108,24 +111,30 @@ public class NotificationService
         var student = await ResolveStudentAsync(studentId, phone, email, ct);
         var isVerified = student is null || student.HasVerifiedContact() || bypassVerification;
 
+        var managedEvent = NotificationRoutingService.Find(type);
+        var managed = managedEvent is not null;
         var blocked = await _routing.DisabledChannelsAsync(type, ct);
         var showInPortal = !blocked.Contains(NotificationChannels.InApp);
         var allowExternal = !blocked.Contains(channel);
         var external = await RenderEventAsync(recipient, message, type, channel, entityType, entityId, student, ct);
         var allowPush = student is not null && !blocked.Contains(NotificationChannels.Push) && _push.IsConfigured &&
             await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct);
-        if (student is not null && (showInPortal || (allowPush && isVerified)))
+        if (student is not null && (showInPortal || (allowPush && (isVerified || managed))))
         {
-            var inApp = await RenderEventAsync(recipient, message, type, NotificationChannels.InApp,
+            var inApp = managed ? external : await RenderEventAsync(recipient, message, type, NotificationChannels.InApp,
                 entityType, entityId, student, ct, external.Subject, external.Body);
-            var inbox = await GetEventInboxAsync(student.StudentId, type, inApp, message, entityType, entityId, showInPortal, ct);
+            var inbox = await GetEventInboxAsync(student.StudentId, type, inApp, managed ? NotificationTemplateRenderer.StripPortalLinkLine(inApp.Body) : message, entityType, entityId, showInPortal, ct);
             if (allowPush && isVerified)
             {
-                var push = await RenderEventAsync(recipient, message, type, NotificationChannels.Push,
+                var push = managed ? external : await RenderEventAsync(recipient, message, type, NotificationChannels.Push,
                     entityType, entityId, student, ct, inApp.Subject, inApp.Body);
                 await TryPushAsync(inbox, push, ct);
             }
         }
+
+        if (managedEvent is { StudentEvent: true } && student is not null && isVerified)
+            await _catalog.SendAdditionalAsync(new AutomaticNotificationDelivery(student, type, external.Subject,
+                external.Body, entityType, entityId), blocked, _inbox, ct);
 
         if (student is not null)
             allowExternal = allowExternal && await _inbox.IsChannelEnabledAsync(student.StudentId, type, channel, ct);
@@ -136,7 +145,7 @@ public class NotificationService
             _db.Notifications.Add(new AppNotification
             {
                 Recipient = recipient, StudentId = student.StudentId, NotificationType = type,
-                Message = message, Channel = NotificationChannels.Push, Status = AwaitingVerificationStatus,
+                Message = managed ? external.Body : message, Channel = NotificationChannels.Push, Status = AwaitingVerificationStatus,
                 ShowInPortal = false, RelatedEntityType = entityType, RelatedEntityId = entityId
             });
             await _db.SaveChangesAsync(ct);
@@ -255,8 +264,11 @@ public class NotificationService
                 var dedupe = BuildDedupeKey(type, entityType, entityId, clean);
                 var inbox = await _db.InAppNotifications.FirstOrDefaultAsync(n => n.StudentId == studentId && n.DedupeKey == dedupe, ct);
                 var student = await ResolveStudentAsync(studentId, notification.PhoneNumber ?? "", notification.Email, ct);
-                var push = await RenderEventAsync(notification.Recipient, inbox?.Body ?? clean, type,
-                    NotificationChannels.Push, entityType, entityId, student, ct, inbox?.Title);
+                var managed = NotificationRoutingService.Find(type) is not null;
+                var push = managed && inbox is not null
+                    ? new RenderedEvent(inbox.Body, inbox.Title)
+                    : await RenderEventAsync(notification.Recipient, inbox?.Body ?? clean, type,
+                        NotificationChannels.Push, entityType, entityId, student, ct, inbox?.Title);
                 // Release must not create a new visible entry for a previously suppressed event.
                 inbox ??= await GetEventInboxAsync(studentId, type, push, clean, entityType, entityId, false, ct);
                 if (await TryPushAsync(inbox, push, ct)) notification.PushSentAt = DateTime.Now;
@@ -340,8 +352,12 @@ public class NotificationService
         string recipient, string message, string type, string channel, string? entityType,
         int? entityId, Student? student, CancellationToken ct, string? fallbackSubject = null, string? fallbackBody = null)
     {
-        var template = await FindTemplateAsync(type, channel, ct);
-        var variables = BuildVariables(recipient, message, type, channel, entityType, entityId, student);
+        var managed = NotificationRoutingService.Find(type);
+        var template = managed is null
+            ? await FindTemplateAsync(type, channel, ct)
+            : await _routing.GetSharedTemplateAsync(managed, ct);
+        var variables = BuildVariables(recipient, message, type, managed is null ? channel : "إشعار تلقائي",
+            entityType, entityId, student);
         var body = NotificationTemplateRenderer.Render(template?.Body, variables);
         var subject = NotificationTemplateRenderer.Render(template?.Subject, variables);
         if (string.IsNullOrWhiteSpace(body)) body = fallbackBody ?? message;
