@@ -3,16 +3,15 @@
     ViewData["Title"] = "تعديل المحتوى";
     ViewData["PageIcon"] = "bi-pencil-square";
     ViewData["PageDesc"] = "حدّث بيانات المحتوى وتصنيفه وجمهوره";
+    ViewData["BreadcrumbParent"] = "المحتوى";
+    ViewData["BreadcrumbParentController"] = "Content";
     Layout = "_AdminLayout";
 }
-<div class="page-header">
-    <partial name="_PageHeader" />
-    <div class="page-actions">
-        <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للتفاصيل</a>
-    </div>
-</div>
-<div class="a-card">
-    <div class="a-card__body">
-        <partial name="_ContentForm" model="Model" />
-    </div>
-</div>
+@section Styles {
+    <link href="~/css/media-composer.css" rel="stylesheet" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/media-composer.js" asp-append-version="true" defer></script>
+}
+<h1 class="visually-hidden">@ViewData["Title"]</h1>
+<partial name="_ContentForm" model="Model" />

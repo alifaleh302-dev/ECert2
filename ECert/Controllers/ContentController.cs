@@ -177,6 +177,23 @@ public class ContentController : Controller
     {
         if (!CanManage) return Forbid();
 
+        if (model.MediaComposer)
+        {
+            // New composer posts are public and need no editorial metadata from the browser.
+            model.Type = ContentTypes.Announcement;
+            model.AudienceType = ContentAudienceTypes.All;
+            model.Priority = ContentPriorities.Normal;
+            model.IsPinned = false;
+            model.Slug = null;
+            model.Summary = null;
+            model.CoverImageUrl = null;
+            model.CategoryId = null;
+            model.TagIds.Clear();
+            model.NewTags = null;
+            model.PublishAt = null;
+            model.ExpireAt = null;
+        }
+
         await ValidateFormAsync(model, ct);
         var coverError = ValidateCover(cover);
         if (coverError is not null) ModelState.AddModelError(nameof(model.CoverImageUrl), coverError);
@@ -192,6 +209,7 @@ public class ContentController : Controller
             Title = model.Title.Trim(),
             Summary = string.IsNullOrWhiteSpace(model.Summary) ? null : model.Summary.Trim(),
             Body = model.Body,
+            BodyMarkup = model.BodyMarkup,
             CoverImageUrl = string.IsNullOrWhiteSpace(model.CoverImageUrl) ? null : model.CoverImageUrl.Trim(),
             Status = ContentStatuses.Draft,
             Priority = model.Priority,
@@ -253,6 +271,12 @@ public class ContentController : Controller
         if (item is null) return NotFound();
 
         model.Id = id;
+        if (model.MediaComposer)
+        {
+            model.Status = item.Status;
+            model.AudienceType = item.AudienceType;
+            model.CoverImageUrl = model.RemoveCover ? null : item.CoverImageUrl;
+        }
         await ValidateFormAsync(model, ct);
         var coverError = ValidateCover(cover);
         if (coverError is not null) ModelState.AddModelError(nameof(model.CoverImageUrl), coverError);
@@ -262,26 +286,34 @@ public class ContentController : Controller
             return View(model);
         }
 
-        item.Type = model.Type;
         item.Title = model.Title.Trim();
-        item.Summary = string.IsNullOrWhiteSpace(model.Summary) ? null : model.Summary.Trim();
+        if (model.BodyMarkup is not null || !string.Equals(item.Body, model.Body, StringComparison.Ordinal))
+            item.BodyMarkup = model.BodyMarkup;
         item.Body = model.Body;
-        item.Priority = model.Priority;
-        item.IsPinned = model.IsPinned;
-        item.AudienceType = model.AudienceType;
-        item.AudienceId = ResolveAudienceId(model);
-        item.PublishAt = model.PublishAt;
-        item.ExpireAt = model.ExpireAt;
         item.UpdatedAt = DateTime.Now;
 
         if (cover is not null && cover.Length > 0)
             item.CoverImageUrl = await SaveCoverAsync(cover);
-        else
+        else if (model.MediaComposer && model.RemoveCover)
+            item.CoverImageUrl = null;
+        else if (!model.MediaComposer)
             item.CoverImageUrl = string.IsNullOrWhiteSpace(model.CoverImageUrl) ? null : model.CoverImageUrl.Trim();
 
-        item.Slug = await _taxonomy.EnsureUniqueContentSlugAsync(model.Slug, item.Title, item.Id, ct);
+        // The simplified editor cannot change legacy metadata, audience or public permalink.
+        if (!model.MediaComposer)
+        {
+            item.Type = model.Type;
+            item.Summary = string.IsNullOrWhiteSpace(model.Summary) ? null : model.Summary.Trim();
+            item.Priority = model.Priority;
+            item.IsPinned = model.IsPinned;
+            item.AudienceType = model.AudienceType;
+            item.AudienceId = ResolveAudienceId(model);
+            item.PublishAt = model.PublishAt;
+            item.ExpireAt = model.ExpireAt;
+            item.Slug = await _taxonomy.EnsureUniqueContentSlugAsync(model.Slug, item.Title, item.Id, ct);
+            await _taxonomy.ApplyTaxonomyAsync(item, model.CategoryId, model.TagIds, model.NewTags, ct);
+        }
 
-        await _taxonomy.ApplyTaxonomyAsync(item, model.CategoryId, model.TagIds, model.NewTags, ct);
         await _db.SaveChangesAsync();
         await _audit.LogAsync(UserName, "Update", "ContentItem", item.Id, null, item.Title);
 
@@ -469,6 +501,19 @@ public class ContentController : Controller
 
     private async Task ValidateFormAsync(ContentEditViewModel model, CancellationToken ct)
     {
+        if (!string.IsNullOrEmpty(model.BodyMarkup))
+        {
+            var formatted = ContentFormatting.Parse(model.BodyMarkup);
+            if (formatted is null)
+                ModelState.AddModelError(nameof(model.Body), "تعذّر حفظ تنسيق النص. راجع الروابط والتنسيق ثم أعد المحاولة.");
+            else
+            {
+                model.Body = formatted.Text;
+                model.BodyMarkup = formatted.Markup;
+            }
+        }
+        if (model.MediaComposer) return;
+
         if (!ContentTypes.Values.Contains(model.Type))
             ModelState.AddModelError(nameof(model.Type), "نوع المحتوى غير صالح.");
         if (!ContentPriorities.Values.Contains(model.Priority))
@@ -538,6 +583,7 @@ public class ContentController : Controller
             Slug = item.Slug,
             Summary = item.Summary,
             Body = item.Body,
+            BodyMarkup = item.BodyMarkup,
             CoverImageUrl = item.CoverImageUrl,
             CategoryId = ContentCategoryTags.CategoryId(categoryLink?.ContentTag?.Slug) ?? item.CategoryId,
             TagIds = item.Tags
