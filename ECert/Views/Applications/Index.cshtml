@@ -15,6 +15,9 @@
     var batches = ViewBag.Batches as List<CourseBatch> ?? new();
     var courses = ViewBag.Courses as List<Course> ?? new();
     var counts = ViewBag.Counts as Dictionary<string, int> ?? new();
+    var selectedCourse = courses.FirstOrDefault(c => c.CourseId == selectedCourseId);
+    var selectedBatch = batches.FirstOrDefault(b => b.BatchId == selectedBatchId);
+    var hasSecondaryFilters = selectedCourseId.HasValue || selectedBatchId.HasValue;
     var returnUrl = Url.Action("Index", new { stage = activeStage, search = activeSearch, batchId = selectedBatchId, courseId = selectedCourseId }) ?? "/Applications";
 
     var tabs = new (string Stage, string Label)[]
@@ -33,6 +36,11 @@
     bool IsDecidable(string? stage) => stage is ApplicationStages.UnderReview
         or ApplicationStages.Waitlisted;
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/applications.css" asp-append-version="true" />
+}
+
+<div class="applications-page">
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions d-flex flex-wrap gap-2">
@@ -69,9 +77,17 @@
     {
         <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
     }
+    <button type="button" class="applications-filter-toggle" id="applicationsFilterToggle"
+            aria-controls="applicationsFilterForm" aria-expanded="@(hasSecondaryFilters ? "true" : "false")">
+        <i class="bi bi-funnel" aria-hidden="true"></i> الفلاتر
+        @if (hasSecondaryFilters)
+        {
+            <span class="applications-filter-toggle__count">@((selectedCourseId.HasValue ? 1 : 0) + (selectedBatchId.HasValue ? 1 : 0))</span>
+        }
+    </button>
 </div>
 
-<form method="get" class="a-toolbar" role="search" aria-label="تصفية طلبات الالتحاق">
+<form method="get" class="a-toolbar @(hasSecondaryFilters ? "is-mobile-open" : "")" role="search" aria-label="تصفية طلبات الالتحاق" id="applicationsFilterForm">
     <input type="hidden" name="stage" value="@activeStage" />
     <div class="a-toolbar__field a-toolbar__field--grow">
         <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
@@ -120,6 +136,31 @@
     </div>
 </form>
 
+@if (selectedCourse != null || selectedBatch != null)
+{
+    <div class="a-filter-chips applications-filter-chips mb-3" aria-label="الفلاتر النشطة">
+        @if (selectedCourse != null)
+        {
+            <a class="a-filter-chip" asp-action="Index" asp-route-stage="@activeStage" asp-route-search="@activeSearch"
+               asp-route-batchId="@selectedBatchId">
+                <span class="text-truncate">@selectedCourse.CourseNameArabic</span>
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </a>
+        }
+        @if (selectedBatch != null)
+        {
+            <a class="a-filter-chip" asp-action="Index" asp-route-stage="@activeStage" asp-route-search="@activeSearch"
+               asp-route-courseId="@selectedCourseId">
+                <span class="text-truncate">@selectedBatch.BatchCode</span>
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </a>
+        }
+        <a asp-action="Index" asp-route-stage="@activeStage" class="a-filter-chip a-filter-chip--clear">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> مسح الكل
+        </a>
+    </div>
+}
+
 @if (canManage)
 {
     <form asp-action="BulkAction" method="post" id="bulkApplicationsForm" class="d-none">
@@ -127,9 +168,10 @@
         <input type="hidden" name="returnUrl" value="@returnUrl" />
         <input type="hidden" name="action" id="bulkAction" />
         <input type="hidden" name="note" id="bulkNote" />
+        <div data-bulk-ids></div>
     </form>
 
-    <div id="bulkActionBar" class="a-card mb-3 d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
+    <div id="bulkActionBar" class="a-card applications-bulkbar mb-3 d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
         <div class="a-card__body d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div>
                 <strong><span id="selectedApplicationsCount">0</span> طلب/طلبات محددة</strong>
@@ -144,7 +186,97 @@
     </div>
 }
 
-<div class="a-card">
+<div class="applications-mobile-list" aria-label="طلبات الالتحاق">
+    @if (canManage)
+    {
+        <div class="applications-mobile-list__toolbar">
+            <label class="applications-mobile-list__selectall">
+                <input type="checkbox" id="toggleAllApplicationsMobile" class="form-check-input"
+                       aria-label="تحديد كل الطلبات المؤهلة" />
+                <span>تحديد المؤهل</span>
+            </label>
+            <span>@Model.TotalCount طلب</span>
+        </div>
+    }
+    @foreach (var application in Model.Items)
+    {
+        var holdExpired = application.SeatHeldUntil.HasValue && application.SeatHeldUntil < DateTime.Now;
+        var stageTone = application.Stage switch
+        {
+            ApplicationStages.Enrolled => "success",
+            ApplicationStages.Approved => "warning",
+            ApplicationStages.Waitlisted => "warning",
+            ApplicationStages.CorrectionRequested => "warning",
+            ApplicationStages.UnderReview => "info",
+            ApplicationStages.Rejected => "danger",
+            ApplicationStages.Cancelled => "danger",
+            ApplicationStages.Expired => "neutral",
+            ApplicationStages.Withdrawn => "neutral",
+            _ => "neutral"
+        };
+        var invoice = application.Enrollment?.Invoice;
+        <article class="application-mobile-card application-mobile-card--@stageTone">
+            <div class="application-mobile-card__top">
+                <div class="application-mobile-card__lead">
+                    @if (canManage)
+                    {
+                        if (IsDecidable(application.Stage))
+                        {
+                            <input type="checkbox" value="@application.ApplicationId"
+                                   class="form-check-input application-checkbox application-mobile-card__select"
+                                   aria-label="تحديد الطلب @application.ApplicationNumber" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-lock-fill application-mobile-card__lock" aria-hidden="true" title="طلب معالج"></i>
+                        }
+                    }
+                    <div class="application-mobile-card__identity">
+                        <a asp-action="Details" asp-route-id="@application.ApplicationId"
+                           class="application-mobile-card__number">@application.ApplicationNumber</a>
+                        <div class="application-mobile-card__student">@application.Student?.FullName</div>
+                        <div class="application-mobile-card__phone" dir="ltr">@application.Student?.Phone</div>
+                    </div>
+                </div>
+                <span class="a-badge a-badge--@stageTone">@ApplicationStages.Label(application.Stage)</span>
+            </div>
+            <div class="application-mobile-card__meta">
+                <span><i class="bi bi-mortarboard" aria-hidden="true"></i>@application.Course?.CourseNameArabic</span>
+                <span><i class="bi bi-calendar3" aria-hidden="true"></i>@application.Batch?.BatchCode</span>
+                <span class="application-mobile-card__meta-wide"><i class="bi bi-clock" aria-hidden="true"></i><bdi dir="ltr">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></span>
+                @if (application.SeatHeldUntil.HasValue)
+                {
+                    <span class="application-mobile-card__seat @(holdExpired ? "is-expired" : "")">
+                        <i class="bi bi-hourglass-split" aria-hidden="true"></i>مهلة المقعد <bdi dir="ltr">@application.SeatHeldUntil.Value.ToString("yyyy-MM-dd HH:mm")</bdi>
+                    </span>
+                }
+            </div>
+            <div class="application-mobile-card__actions">
+                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-primary">مراجعة</a>
+                @if (invoice != null)
+                {
+                    <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId"
+                       class="btn btn-sm btn-outline-primary">الفاتورة</a>
+                }
+                @if (canManage && IsDecidable(application.Stage))
+                {
+                    <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="btn btn-sm btn-success">قبول</button>
+                    </form>
+                }
+            </div>
+        </article>
+    }
+    @if (!Model.Items.Any())
+    {
+        <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-inbox", Title = "لا توجد طلبات", Text = "لم يصل أي طلب مطابق للفلاتر الحالية." })" />
+    }
+</div>
+
+
+<div class="a-card applications-table-card">
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
             <table class="table a-table table-hover align-middle">
@@ -192,7 +324,7 @@
                                     <td>
                                         @if (IsDecidable(application.Stage))
                                         {
-                                            <input form="bulkApplicationsForm" type="checkbox" name="ids" value="@application.ApplicationId"
+                                            <input type="checkbox" value="@application.ApplicationId"
                                                    class="form-check-input application-checkbox" aria-label="تحديد الطلب @application.ApplicationNumber" />
                                         }
                                         else
@@ -216,11 +348,11 @@
                                 <td>
                                     <span class="a-badge a-badge--@stageTone">@ApplicationStages.Label(application.Stage)</span>
                                 </td>
-                                <td class="small d-none d-md-table-cell">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                <td class="small d-none d-md-table-cell"><bdi dir="ltr">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></td>
                                 <td class="small d-none d-lg-table-cell">
                                     @if (application.SeatHeldUntil.HasValue)
                                     {
-                                        <span class="@(holdExpired ? "text-danger fw-semibold" : "")">@application.SeatHeldUntil.Value.ToString("yyyy-MM-dd HH:mm")</span>
+                                        <span class="@(holdExpired ? "text-danger fw-semibold" : "")"><bdi dir="ltr">@application.SeatHeldUntil.Value.ToString("yyyy-MM-dd HH:mm")</bdi></span>
                                     }
                                     else
                                     {
@@ -287,17 +419,25 @@
     </div>
 }
 
+</div>
+
 @section Scripts {
     <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const checkboxes = Array.from(document.querySelectorAll('.application-checkbox'));
             const toggleAll = document.getElementById('toggleAllApplications');
+            const toggleAllMobile = document.getElementById('toggleAllApplicationsMobile');
             const clearSelection = document.getElementById('clearApplicationSelection');
             const bar = document.getElementById('bulkActionBar');
             const count = document.getElementById('selectedApplicationsCount');
             const form = document.getElementById('bulkApplicationsForm');
             const actionInput = document.getElementById('bulkAction');
             const noteInput = document.getElementById('bulkNote');
+            const formIds = form?.querySelector('[data-bulk-ids]');
+            const filterToggle = document.getElementById('applicationsFilterToggle');
+            const filterForm = document.getElementById('applicationsFilterForm');
+            document.querySelector('.applications-page .a-segmented__item.is-active')
+                ?.scrollIntoView({ block: 'nearest', inline: 'center' });
             const approveButton = document.getElementById('bulkApproveBtn');
             const rejectButton = document.getElementById('bulkRejectBtn');
             const modalElement = document.getElementById('bulkDecisionModal');
@@ -307,21 +447,47 @@
             const confirmButton = document.getElementById('confirmBulkDecision');
             let pendingAction = null;
 
-            const selectedCount = () => checkboxes.filter(c => c.checked).length;
+            const eligibleIds = () => [...new Set(checkboxes.map(c => c.value))];
+            const selectedIds = () => [...new Set(checkboxes.filter(c => c.checked).map(c => c.value))];
+            const selectedCount = () => selectedIds().length;
             const update = () => {
                 const total = selectedCount();
+                const eligible = eligibleIds().length;
                 if (count) count.textContent = total;
                 bar?.classList.toggle('d-none', total === 0);
-                if (toggleAll) {
-                    toggleAll.checked = checkboxes.length > 0 && total === checkboxes.length;
-                    toggleAll.indeterminate = total > 0 && total < checkboxes.length;
-                }
+                document.body.classList.toggle('has-app-selection', total > 0);
+                [toggleAll, toggleAllMobile].forEach(toggle => {
+                    if (!toggle) return;
+                    toggle.checked = eligible > 0 && total === eligible;
+                    toggle.indeterminate = total > 0 && total < eligible;
+                });
             };
             const setAll = value => { checkboxes.forEach(c => c.checked = value); update(); };
+            const setFormIds = ids => {
+                if (!formIds) return;
+                formIds.innerHTML = '';
+                ids.forEach(id => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'ids';
+                    input.value = id;
+                    formIds.appendChild(input);
+                });
+            };
 
             toggleAll?.addEventListener('change', () => setAll(toggleAll.checked));
+            toggleAllMobile?.addEventListener('change', () => setAll(toggleAllMobile.checked));
             clearSelection?.addEventListener('click', () => setAll(false));
-            checkboxes.forEach(c => c.addEventListener('change', update));
+            checkboxes.forEach(c => c.addEventListener('change', () => {
+                checkboxes.filter(other => other.value === c.value).forEach(other => other.checked = c.checked);
+                update();
+            }));
+
+            filterToggle?.addEventListener('click', () => {
+                if (!filterForm) return;
+                const open = filterForm.classList.toggle('is-mobile-open');
+                filterToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
 
             const show = action => {
                 if (!selectedCount() || !modalElement || !window.bootstrap) return;
@@ -343,6 +509,7 @@
                 if (!pendingAction || !form) return;
                 actionInput.value = pendingAction;
                 noteInput.value = pendingAction === 'reject' ? rejectReason.value.trim() : '';
+                setFormIds(selectedIds());
                 bootstrap.Modal.getOrCreateInstance(modalElement).hide();
                 form.requestSubmit();
             });
