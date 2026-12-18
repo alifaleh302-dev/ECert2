@@ -1115,6 +1115,9 @@ namespace ECert.Data.Migrations
                     b.Property<string>("Body")
                         .HasColumnType("longtext");
 
+                    b.Property<string>("BodyMarkup")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("CoverImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");

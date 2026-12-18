@@ -39,7 +39,7 @@
                     <p class="lead text-muted">@Model.Summary</p>
                 }
                 <hr />
-                <div class="mt-4" style="line-height: 2; font-size: 1.05rem; white-space: pre-line;">@Model.Body</div>
+                <div class="mt-4" style="line-height: 2; font-size: 1.05rem; white-space: pre-line;">@ContentFormatting.Render(Model.BodyMarkup, Model.Body)</div>
             </div>
         </article>
         <a asp-action="Index" class="btn btn-outline-primary rounded-pill mt-3 px-4"><i class="bi bi-arrow-right"></i> العودة للأخبار</a>

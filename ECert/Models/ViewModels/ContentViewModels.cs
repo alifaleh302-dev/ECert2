@@ -48,6 +48,11 @@ public class ContentEditViewModel
     [Display(Name = "النص")]
     public string? Body { get; set; }
 
+    public string? BodyMarkup { get; set; }
+
+    public bool MediaComposer { get; set; }
+    public bool RemoveCover { get; set; }
+
     [StringLength(500)]
     [Display(Name = "صورة الغلاف")]
     public string? CoverImageUrl { get; set; }

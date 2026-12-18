@@ -73,6 +73,98 @@ public class ContentAdminTests
     }
 
     [Fact]
+    public async Task Composer_persists_formatting_and_keeps_public_view_hidden_until_approval()
+    {
+        var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
+        var anonymous = AppClient.Create(_fixture.Factory);
+        var title = ContentTestSupport.Unique("محرر المنشور");
+        var createHtml = await admin.GetStringAsync("/Content/Create");
+        Assert.DoesNotContain("name=\"Type\"", createHtml);
+        Assert.DoesNotContain("name=\"AudienceType\"", createHtml);
+        Assert.DoesNotContain("name=\"CategoryId\"", createHtml);
+        Assert.DoesNotContain("name=\"NewTags\"", createHtml);
+        Assert.DoesNotContain("name=\"TagIds\"", createHtml);
+        var fields = new Dictionary<string, string>
+        {
+            ["MediaComposer"] = "true",
+            ["Title"] = title,
+            ["Body"] = "النص للمراجعة",
+            ["BodyMarkup"] = "<body-v1><p>النص <strong>للمراجعة</strong></p></body-v1>",
+            ["submitAction"] = "review"
+        };
+
+        var response = await admin.PostFormAsync("/Content/Create", "/Content/Create", fields);
+        response.EnsureSuccessStatusCode();
+        var item = await _fixture.Factory.WithDbAsync(db => db.ContentItems.SingleAsync(c => c.Title == title));
+        Assert.Equal("النص للمراجعة", item.Body);
+        Assert.Equal(ContentTypes.Announcement, item.Type);
+        Assert.Equal(ContentAudienceTypes.All, item.AudienceType);
+        Assert.Null(item.AudienceId);
+        Assert.Equal(ContentStatuses.InReview, item.Status);
+        Assert.Contains("<strong>", item.BodyMarkup);
+        Assert.Contains("<strong>", await admin.GetStringAsync($"/Content/Details/{item.Id}"));
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/Posts/Details/{item.Slug}")).StatusCode);
+
+        await ContentTestSupport.PostActionAsync(admin, "Approve", item.Id);
+        var html = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/Posts/Details/{item.Slug}"));
+        Assert.Contains("<strong>للمراجعة</strong>", html);
+    }
+
+    [Fact]
+    public async Task Simplified_edit_preserves_legacy_metadata_permalink_and_cover_until_explicitly_removed()
+    {
+        var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
+        var title = ContentTestSupport.Unique("خبر سابق");
+        var category = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory,
+            ContentTestSupport.Unique("تصنيف سابق"), $"category-{Guid.NewGuid():N}");
+        var slug = $"old-{Guid.NewGuid():N}";
+        var id = await ContentTestSupport.CreateContentViaHttpAsync(admin, _fixture.Factory, title,
+            slug: slug, type: ContentTypes.News, audienceType: ContentAudienceTypes.Category,
+            categoryId: category, audienceCategoryId: category, priority: ContentPriorities.Urgent,
+            isPinned: true, publishAt: DateTime.Now.AddDays(2), expireAt: DateTime.Now.AddDays(3),
+            newTags: ContentTestSupport.Unique("وسم سابق"));
+        var old = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var item = await db.ContentItems.Include(c => c.Tags).SingleAsync(c => c.Id == id);
+            item.CoverImageUrl = "/uploads/content/existing-cover.png";
+            item.Summary = "ملخص سابق";
+            await db.SaveChangesAsync();
+            return item;
+        });
+        var post = new Dictionary<string, string>
+        {
+            ["MediaComposer"] = "true",
+            ["Title"] = title + " بعد التعديل",
+            ["Body"] = "النص بعد التعديل",
+            ["submitAction"] = "save"
+        };
+        var path = $"/Content/Edit/{id}";
+        var response = await admin.PostFormAsync(path, path, post);
+        response.EnsureSuccessStatusCode();
+        var edited = await _fixture.Factory.WithDbAsync(db => db.ContentItems.Include(c => c.Tags).SingleAsync(c => c.Id == id));
+        Assert.Equal(post["Title"], edited.Title);
+        Assert.Equal(post["Body"], edited.Body);
+        Assert.Equal(old.Type, edited.Type);
+        Assert.Equal(old.Summary, edited.Summary);
+        Assert.Equal(old.Slug, edited.Slug);
+        Assert.Equal(old.AudienceType, edited.AudienceType);
+        Assert.Equal(old.AudienceId, edited.AudienceId);
+        Assert.Equal(old.CoverImageUrl, edited.CoverImageUrl);
+        Assert.Equal(old.Priority, edited.Priority);
+        Assert.Equal(old.IsPinned, edited.IsPinned);
+        Assert.Equal(old.PublishAt, edited.PublishAt);
+        Assert.Equal(old.ExpireAt, edited.ExpireAt);
+        Assert.NotEmpty(old.Tags);
+        Assert.Equal(old.Tags.Select(t => t.ContentTagId).Order(), edited.Tags.Select(t => t.ContentTagId).Order());
+
+        post["RemoveCover"] = "true";
+        response = await admin.PostFormAsync(path, path, post);
+        response.EnsureSuccessStatusCode();
+        Assert.Null(await _fixture.Factory.WithDbAsync(db => db.ContentItems.Where(c => c.Id == id)
+            .Select(c => c.CoverImageUrl).SingleAsync()));
+    }
+
+    [Fact]
     public async Task Scheduled_content_is_hidden_before_publish_and_visible_after()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
