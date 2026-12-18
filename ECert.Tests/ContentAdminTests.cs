@@ -108,6 +108,7 @@ public class ContentAdminTests
         await ContentTestSupport.PostActionAsync(admin, "Approve", item.Id);
         var html = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/Posts/Details/{item.Slug}"));
         Assert.Contains("<strong>للمراجعة</strong>", html);
+        Assert.DoesNotContain(">إعلان</span>", html);
     }
 
     [Fact]
