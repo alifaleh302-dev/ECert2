@@ -748,5 +748,15 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<NumberSequence>()
             .ToTable("NumberSequences");
 
+        // Database defaults mirror OtpPolicySchemaMigrationService so a row inserted outside EF
+        // (or a table created by the migration instead of the service) carries usable values.
+        var otpPolicy = modelBuilder.Entity<OtpPolicy>();
+        otpPolicy.Property(p => p.OtpPolicyId).ValueGeneratedNever();
+        otpPolicy.Property(p => p.CodeLength).HasDefaultValue(6);
+        otpPolicy.Property(p => p.TtlMinutes).HasDefaultValue(5);
+        otpPolicy.Property(p => p.MaxAttempts).HasDefaultValue(5);
+        otpPolicy.Property(p => p.MaxSendsPerWindow).HasDefaultValue(5);
+        otpPolicy.Property(p => p.WindowMinutes).HasDefaultValue(15);
+        otpPolicy.Property(p => p.ResendCooldownSeconds).HasDefaultValue(60);
     }
 }

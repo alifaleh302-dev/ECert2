@@ -1174,7 +1174,8 @@ static async Task RecordPreShapedMigrationsAsync(ECertDbContext db, IHistoryRepo
         ("_AddApplicationSoftDelete",
             await ColumnExistsAsync(db, "Applications", "DeletedAt") &&
             await ColumnExistsAsync(db, "Applications", "DeletedBy") &&
-            await ColumnExistsAsync(db, "Applications", "DeleteReason"))
+            await ColumnExistsAsync(db, "Applications", "DeleteReason")),
+        ("_AddOtpPolicy", await TableExistsAsync(db, "OtpPolicy"))
     };
 
     foreach (var (suffix, shaped) in preShaped)
