@@ -1622,3 +1622,54 @@ body.identity-drawer-open { overflow: hidden; }
   .identity-drawer__head { padding: 12px 14px 8px; }
   .identity-drawer__body { padding: 10px 12px 14px; }
 }
+
+/* ---------- Register panel: two columns (desktop) ---------- */
+@media (min-width: 1280px) {
+  #registerView.is-active { grid-template-columns: minmax(0, 1.14fr) minmax(0, .86fr); }
+  #registerView .panel--search {
+    display: grid;
+    grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr);
+    align-content: start;
+    column-gap: 22px;
+  }
+  #registerView .panel--search > .panel__head,
+  #registerView .panel--search > .mobile-stepper,
+  #registerView .panel--search > .mobile-actions { grid-column: 1 / -1; }
+
+  #registerView .reg-cols { display: contents; }
+  #registerView .reg-col--student { grid-column: 1; grid-row: 2; padding-inline-start: 24px; }
+  #registerView .reg-col--course {
+    grid-column: 2; grid-row: 2;
+    padding-inline-end: 24px;
+    border-inline-start: 1px solid var(--line);
+  }
+
+  #registerView .reg-col .student-switch,
+  #registerView .reg-col .quick-form,
+  #registerView .reg-col .student-results,
+  #registerView .reg-col .course-picker,
+  #registerView .reg-col .batch-strip,
+  #registerView .reg-col .academic-grid { padding-inline: 0; }
+  #registerView .reg-col .section-label { padding-inline: 0; }
+  #registerView .reg-col .student-switch,
+  #registerView .reg-col .quick-form { grid-template-columns: 1fr; }
+  #registerView .reg-col .searchbox__hint { display: none; }
+  #registerView .reg-col .student-results { max-height: 220px; }
+  #registerView .reg-col .academic-note,
+  #registerView .reg-col .form-note { margin-inline: 0; }
+
+  #registerView #academicPanel {
+    margin-top: 4px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .55);
+    padding-bottom: 12px;
+  }
+  #registerView #academicPanel .section-label { padding: 12px 14px 8px; }
+  #registerView #academicPanel .academic-grid { padding: 0 14px; }
+}
+
+/* Below 1440 the course column is too narrow for a 2x2 academic grid. */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  #registerView #academicPanel .academic-grid { grid-template-columns: 1fr; }
+}
