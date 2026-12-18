@@ -1,220 +1,106 @@
 @model ECert.Models.ViewModels.ContentEditViewModel
-@using ECert.Models
 @{
     var isEdit = Model.Id > 0;
     var formAction = isEdit ? "Edit" : "Create";
     var isDraft = string.IsNullOrWhiteSpace(Model.Status) || Model.Status == ContentStatuses.Draft;
+    var siteChannel = Model.AudienceType == ContentAudienceTypes.All;
+    var coverExists = !string.IsNullOrWhiteSpace(Model.CoverImageUrl);
 }
 
-<form asp-action="@formAction" asp-route-id="@(isEdit ? Model.Id : (int?)null)" method="post" enctype="multipart/form-data">
+<form asp-action="@formAction" asp-route-id="@(isEdit ? Model.Id : (int?)null)" method="post" enctype="multipart/form-data" data-media-composer class="mc" dir="rtl">
     @Html.AntiForgeryToken()
-    <div role="alert" aria-live="polite">
-                <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
+    <input type="hidden" name="MediaComposer" value="true" />
+    <input type="hidden" name="RemoveCover" data-cover-remove-value value="false" />
+    <div class="mc-top">
+        <a asp-action="Index" class="mc-back"><i class="bi bi-arrow-right" aria-hidden="true"></i> العودة للمحتوى</a>
+        <details class="mc-channels" data-channels>
+            <summary>
+                <i class="bi bi-layers" aria-hidden="true"></i>
+                <span>النشر في: <span data-channel-name>@(siteChannel ? "الموقع" : "بوابة الطلاب")</span></span>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="mc-channels__panel">
+                <div class="mc-channels__label">قنوات النشر</div>
+                <div class="mc-channels__row"><i class="bi bi-globe2" aria-hidden="true"></i><span data-channel-name>@(siteChannel ? "الموقع" : "بوابة الطلاب")</span><span class="mc-channel-status">القناة الحالية</span></div>
+                <div class="mc-channels__row"><i class="bi bi-telegram" aria-hidden="true"></i><span>تيليجرام</span><span class="mc-channel-status">غير متصل</span></div>
+                <div class="mc-channels__row"><i class="bi bi-facebook" aria-hidden="true"></i><span>فيسبوك</span><span class="mc-channel-status">غير متصل</span></div>
+                <button type="button" class="btn btn-primary btn-sm" data-channel-close hidden>تم</button>
             </div>
-
-    <section class="a-form__section">
-        <h3 class="a-form__section-title"><i class="bi bi-info-circle"></i> البيانات الأساسية</h3>
-        <p class="a-form__section-desc">حدّد نوع المحتوى وعنوانه ونصه. يظهر الملخص في القوائم والبطاقات.</p>
-        <div class="a-form__grid a-form__grid--2">
-            <div class="a-field">
-                <label asp-for="Type" class="a-label a-label--required"></label>
-                <select asp-for="Type" class="form-select">
-                    @foreach (var type in ContentTypes.Values)
-                    {
-                        <option value="@type">@ContentTypes.Label(type)</option>
-                    }
-                </select>
-                <span asp-validation-for="Type" class="a-error"></span>
+        </details>
+    </div>
+    <div class="mc-card">
+        <div class="mc-fields">
+            <div asp-validation-summary="ModelOnly" class="a-error" aria-live="polite"></div>
+            <div class="mc-heading">
+                <label for="Title" class="mc-label">عنوان المنشور</label>
+                <input asp-for="Title" class="mc-title" required placeholder="اكتب عنوان المنشور" aria-describedby="mc-title-error" />
+                <span asp-validation-for="Title" id="mc-title-error" class="a-error"></span>
             </div>
-            <div class="a-field">
-                <label asp-for="Slug" class="a-label"></label>
-                <input asp-for="Slug" class="form-control" dir="ltr" placeholder="news-example" />
-                <span class="a-hint">رابط لاتيني مختصر للتفاصيل العامة. يُولَّد تلقائياً عند تركه فارغاً.</span>
-                <span asp-validation-for="Slug" class="a-error"></span>
-            </div>
-            <div class="a-field a-field--full">
-                <label asp-for="Title" class="a-label a-label--required"></label>
-                <input asp-for="Title" class="form-control" />
-                <span asp-validation-for="Title" class="a-error"></span>
-            </div>
-            <div class="a-field a-field--full">
-                <label asp-for="Summary" class="a-label"></label>
-                <textarea asp-for="Summary" class="form-control" rows="2" placeholder="ملخص قصير يظهر في القوائم والبوابة"></textarea>
-                <span asp-validation-for="Summary" class="a-error"></span>
-            </div>
-            <div class="a-field a-field--full">
-                <label asp-for="Body" class="a-label a-label--required"></label>
-                <textarea asp-for="Body" class="form-control" rows="10"></textarea>
-                <span asp-validation-for="Body" class="a-error"></span>
-            </div>
-        </div>
-    </section>
-
-    <section class="a-form__section">
-        <h3 class="a-form__section-title"><i class="bi bi-image"></i> صورة الغلاف</h3>
-        <p class="a-form__section-desc">صورة اختيارية بصيغة JPG أو PNG أو WEBP أو GIF بحد أقصى 5 ميجابايت.</p>
-        <div class="a-form__grid a-form__grid--2">
-            <div class="a-field">
-                <label asp-for="CoverImageUrl" class="a-label"></label>
-                <input asp-for="CoverImageUrl" class="form-control" dir="ltr" placeholder="/uploads/content/..." />
-                <span asp-validation-for="CoverImageUrl" class="a-error"></span>
-            </div>
-            <div class="a-field">
-                <label class="a-label" for="coverFile">رفع صورة</label>
-                <input id="coverFile" type="file" name="cover" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif" />
-                @if (!string.IsNullOrWhiteSpace(Model.CoverImageUrl))
-                {
-                    <img src="@Model.CoverImageUrl" alt="صورة الغلاف الحالية" class="img-thumbnail mt-2" style="max-height:120px;" />
-                }
-            </div>
-        </div>
-    </section>
-
-    <section class="a-form__section">
-        <h3 class="a-form__section-title"><i class="bi bi-tags"></i> التصنيف والوسوم</h3>
-        <p class="a-form__section-desc">الفئة تجميع إداري، والوسوم كلمات مفتاحية حرة.</p>
-        <div class="a-form__grid a-form__grid--2">
-            <div class="a-field">
-                <label asp-for="CategoryId" class="a-label"></label>
-                <select asp-for="CategoryId" class="form-select">
-                    <option value="">بدون فئة</option>
-                    @foreach (var category in Model.CategoryOptions)
-                    {
-                        <option value="@category.Id">@category.Label</option>
-                    }
-                </select>
-                <span asp-validation-for="CategoryId" class="a-error"></span>
-            </div>
-            <div class="a-field">
-                <label asp-for="NewTags" class="a-label"></label>
-                <input asp-for="NewTags" class="form-control" placeholder="وسم جديد، وسم آخر" />
-                <span class="a-hint">افصل بين الوسوم بفاصلة. تُنشأ الوسوم غير الموجودة تلقائياً.</span>
-                <span asp-validation-for="NewTags" class="a-error"></span>
-            </div>
-            @if (Model.TagOptions.Count > 0)
-            {
-                <div class="a-field a-field--full">
-                    <label class="a-label">وسوم موجودة</label>
-                    <div class="d-flex flex-wrap gap-3">
-                        @foreach (var tag in Model.TagOptions)
-                        {
-                            <label class="form-check d-flex align-items-center gap-2">
-                                <input type="checkbox" name="TagIds" value="@tag.Id" class="form-check-input" checked="@Model.TagIds.Contains(tag.Id)" />
-                                <span>@tag.Label</span>
-                            </label>
-                        }
-                    </div>
+            <div class="mc-body" data-editor-area>
+                <div class="mc-body__heading">
+                    <label for="Body" id="mc-body-label" class="mc-label">نص المنشور</label>
+                    <button type="button" class="mc-format-toggle" data-format-toggle aria-expanded="false" aria-controls="mc-format" hidden><i class="bi bi-type" aria-hidden="true"></i> تنسيق النص</button>
                 </div>
+                <textarea asp-for="Body" class="mc-plain" rows="8" placeholder="اكتب نص المنشور" aria-describedby="mc-body-error"></textarea>
+                <input type="hidden" name="BodyMarkup" data-markup />
+                <div class="mc-editor" data-editor contenteditable="true" role="textbox" aria-multiline="true" aria-required="true" aria-labelledby="mc-body-label" aria-describedby="mc-body-error" spellcheck="true" hidden>@ContentFormatting.Render(Model.BodyMarkup, Model.Body)</div>
+                <div class="mc-format" id="mc-format" data-format role="group" aria-label="تنسيق النص المحدد" hidden>
+                    <button type="button" data-command="bold" aria-label="عريض" aria-pressed="false" title="عريض"><i class="bi bi-type-bold" aria-hidden="true"></i></button>
+                    <button type="button" data-command="italic" aria-label="مائل" aria-pressed="false" title="مائل"><i class="bi bi-type-italic" aria-hidden="true"></i></button>
+                    <button type="button" data-command="insertUnorderedList" aria-label="قائمة نقطية" aria-pressed="false" title="قائمة نقطية"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+                    <button type="button" data-command="createLink" aria-label="إضافة رابط" title="إضافة رابط"><i class="bi bi-link-45deg" aria-hidden="true"></i></button>
+                </div>
+                <span asp-validation-for="Body" id="mc-body-error" class="a-error"></span>
+            </div>
+            <section class="mc-attachments" aria-labelledby="mc-attachment-title">
+                <h2 class="mc-label" id="mc-attachment-title">المرفقات <span class="mc-count" data-cover-count>@(coverExists ? "1" : "0")</span></h2>
+                <div class="mc-attachments__items">
+                    <div class="mc-cover" data-cover-card hidden="@(!coverExists)">
+                        <img class="mc-cover__image" src="@Model.CoverImageUrl" alt="" data-cover-image />
+                        <div class="mc-cover__copy"><strong data-cover-name>صورة الغلاف</strong><small>صورة مرفقة</small></div>
+                        <button type="button" class="mc-cover__remove" data-cover-remove aria-label="إزالة صورة الغلاف" title="إزالة صورة الغلاف" hidden><i class="bi bi-trash" aria-hidden="true"></i></button>
+                    </div>
+                    <label for="coverFile" class="mc-add"><i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-cover-add>@(coverExists ? "استبدال الصورة" : "إضافة مرفق")</span></label>
+                    <input id="coverFile" type="file" name="cover" class="mc-file" accept="image/jpeg,image/png,image/webp,image/gif" aria-describedby="mc-cover-hint mc-cover-error" />
+                </div>
+                <div id="mc-cover-hint" class="a-hint">صورة غلاف واحدة، حتى 5 ميجابايت.</div>
+                <div id="mc-cover-error" class="a-error" data-cover-error role="status"></div>
+                <span asp-validation-for="CoverImageUrl" class="a-error"></span>
+            </section>
+        </div>
+        <div class="mc-actions">
+            @if (isDraft)
+            {
+                <button type="submit" name="submitAction" value="draft" class="btn btn-outline-secondary mc-save"><i class="bi bi-save" aria-hidden="true"></i> حفظ مسودة</button>
+                <button type="submit" name="submitAction" value="review" class="btn btn-primary mc-review" data-review-trigger>مراجعة النشر <i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+            }
+            else
+            {
+                <button type="submit" name="submitAction" value="save" class="btn btn-primary"><i class="bi bi-save" aria-hidden="true"></i> حفظ التغييرات</button>
             }
         </div>
-    </section>
-
-    <section class="a-form__section">
-        <h3 class="a-form__section-title"><i class="bi bi-people"></i> الجمهور</h3>
-        <p class="a-form__section-desc">المحتوى العام يظهر للزوار، والمستهدف يصل فقط لفئة أو دورة أو دفعة محددة.</p>
-        <div class="a-form__grid a-form__grid--2">
-            <div class="a-field">
-                <label asp-for="AudienceType" class="a-label a-label--required"></label>
-                <select asp-for="AudienceType" id="audienceType" class="form-select">
-                    @foreach (var audience in ContentAudienceTypes.Values)
-                    {
-                        <option value="@audience">@ContentAudienceTypes.Label(audience)</option>
-                    }
-                </select>
-                <span asp-validation-for="AudienceType" class="a-error"></span>
-            </div>
-            <div class="a-field" data-audience-group="Category">
-                <label asp-for="AudienceCategoryId" class="a-label"></label>
-                <select asp-for="AudienceCategoryId" class="form-select">
-                    <option value="">-- اختر الفئة --</option>
-                    @foreach (var category in Model.CategoryOptions)
-                    {
-                        <option value="@category.Id">@category.Label</option>
-                    }
-                </select>
-            </div>
-            <div class="a-field" data-audience-group="Course">
-                <label asp-for="AudienceCourseId" class="a-label"></label>
-                <select asp-for="AudienceCourseId" class="form-select">
-                    <option value="">-- اختر الدورة --</option>
-                    @foreach (var course in Model.CourseOptions)
-                    {
-                        <option value="@course.Id">@course.Label</option>
-                    }
-                </select>
-            </div>
-            <div class="a-field" data-audience-group="Batch">
-                <label asp-for="AudienceBatchId" class="a-label"></label>
-                <select asp-for="AudienceBatchId" class="form-select">
-                    <option value="">-- اختر الدفعة --</option>
-                    @foreach (var batch in Model.BatchOptions)
-                    {
-                        <option value="@batch.Id">@batch.Label</option>
-                    }
-                </select>
-            </div>
-        </div>
-    </section>
-
-    <section class="a-form__section">
-        <h3 class="a-form__section-title"><i class="bi bi-calendar-event"></i> النشر والأولوية</h3>
-        <p class="a-form__section-desc">يمكن حفظ المسودة أولاً، ثم إرسالها للمراجعة أو جدولتها أو نشرها من صفحة التفاصيل.</p>
-        <div class="a-form__grid a-form__grid--2">
-            <div class="a-field">
-                <label asp-for="Priority" class="a-label"></label>
-                <select asp-for="Priority" class="form-select">
-                    @foreach (var priority in ContentPriorities.Values)
-                    {
-                        <option value="@priority">@ContentPriorities.Label(priority)</option>
-                    }
-                </select>
-                <span asp-validation-for="Priority" class="a-error"></span>
-            </div>
-            <div class="a-field">
-                <label class="a-label d-block">التثبيت</label>
-                <div class="form-check form-switch">
-                    <input asp-for="IsPinned" class="form-check-input" role="switch" />
-                    <label asp-for="IsPinned" class="form-check-label">تثبيت المحتوى في أعلى القوائم</label>
-                </div>
-            </div>
-            <div class="a-field">
-                <label asp-for="PublishAt" class="a-label"></label>
-                <input asp-for="PublishAt" type="datetime-local" class="form-control" asp-format="{0:yyyy-MM-ddTHH:mm}" />
-                <span asp-validation-for="PublishAt" class="a-error"></span>
-            </div>
-            <div class="a-field">
-                <label asp-for="ExpireAt" class="a-label"></label>
-                <input asp-for="ExpireAt" type="datetime-local" class="form-control" asp-format="{0:yyyy-MM-ddTHH:mm}" />
-                <span asp-validation-for="ExpireAt" class="a-error"></span>
-            </div>
-        </div>
-    </section>
-
-    <div class="d-flex flex-wrap gap-2 justify-content-end">
-        <a asp-action="@(isEdit ? "Details" : "Index")" asp-route-id="@(isEdit ? Model.Id : (int?)null)" class="btn btn-outline-secondary">إلغاء</a>
-        @if (isDraft)
-        {
-            <button type="submit" name="submitAction" value="draft" class="btn btn-primary"><i class="bi bi-save"></i> حفظ كمسودة</button>
-            <button type="submit" name="submitAction" value="review" class="btn btn-outline-primary"><i class="bi bi-send"></i> حفظ وإرسال للمراجعة</button>
-        }
-        else
-        {
-            <button type="submit" name="submitAction" value="save" class="btn btn-primary"><i class="bi bi-save"></i> حفظ التغييرات</button>
-        }
     </div>
+    <dialog class="mc-dialog" data-link-dialog aria-labelledby="mc-link-title">
+        <h2 id="mc-link-title">إضافة رابط</h2>
+        <label class="mc-label" for="mc-link">رابط النص المحدد</label>
+        <input id="mc-link" class="form-control" data-link-input disabled type="url" inputmode="url" dir="ltr" placeholder="https://" />
+        <p class="a-error" data-link-error role="status" hidden>أدخل رابط ويب يبدأ بـ HTTPS أو HTTP.</p>
+        <div class="mc-dialog__actions">
+            <button type="button" class="btn btn-outline-secondary" data-link-close>إلغاء</button>
+            <button type="button" class="btn btn-primary" data-link-accept>إضافة الرابط</button>
+        </div>
+    </dialog>
+    @if (isDraft)
+    {
+        <dialog class="mc-dialog" data-review-dialog aria-labelledby="mc-review-title">
+            <h2 id="mc-review-title">مراجعة النشر</h2>
+            <p class="mc-review__title" data-review-title></p>
+            <p>القناة: <strong data-channel-name>@(siteChannel ? "الموقع" : "بوابة الطلاب")</strong></p>
+            <p class="mc-review__explain">سيُحفظ المنشور ويُرسل للمراجعة. لن يُنشر الآن أو يُرسل لأي منصة خارجية.</p>
+            <div class="mc-dialog__actions">
+                <button type="button" class="btn btn-outline-secondary" data-review-close>العودة للتحرير</button>
+                <button type="submit" name="submitAction" value="review" class="btn btn-primary">حفظ وإرسال للمراجعة</button>
+            </div>
+        </dialog>
+    }
 </form>
-
-<script nonce="@Context.Items["CspNonce"]">
-    (function () {
-        var type = document.getElementById('audienceType');
-        if (!type) return;
-        var groups = document.querySelectorAll('[data-audience-group]');
-        function sync() {
-            groups.forEach(function (group) {
-                group.hidden = group.getAttribute('data-audience-group') !== type.value;
-            });
-        }
-        type.addEventListener('change', sync);
-        sync();
-    })();
-</script>

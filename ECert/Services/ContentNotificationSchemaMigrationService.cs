@@ -1,6 +1,7 @@
 using System.Data;
 using ECert.Data;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace ECert.Services;
 
@@ -53,6 +54,7 @@ CREATE TABLE IF NOT EXISTS `ContentItems` (
     `Slug` VARCHAR(200) NULL,
     `Summary` VARCHAR(1000) NULL,
     `Body` LONGTEXT NULL,
+    `BodyMarkup` LONGTEXT NULL,
     `CoverImageUrl` VARCHAR(500) NULL,
     `Status` VARCHAR(40) NOT NULL,
     `PublishAt` DATETIME(6) NULL,
@@ -73,6 +75,18 @@ CREATE TABLE IF NOT EXISTS `ContentItems` (
     KEY `IX_ContentItems_Status_PublishAt` (`Status`, `PublishAt`),
     KEY `IX_ContentItems_AudienceType_AudienceId` (`AudienceType`, `AudienceId`)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
+
+        if (!await BodyMarkupColumnExistsAsync())
+        {
+            try
+            {
+                await _db.Database.ExecuteSqlRawAsync("ALTER TABLE `ContentItems` ADD COLUMN `BodyMarkup` LONGTEXT NULL;");
+            }
+            catch (MySqlException ex) when (ex.Number == 1060)
+            {
+                // Another app instance can add the same column during startup.
+            }
+        }
 
         await _db.Database.ExecuteSqlRawAsync(@"
 CREATE TABLE IF NOT EXISTS `ContentItemTags` (
@@ -192,6 +206,26 @@ FROM `Posts` p
 WHERE NOT EXISTS (
     SELECT 1 FROM `ContentItems` c WHERE c.`LegacyPostId` = p.`PostId`
 );");
+    }
+
+    private async Task<bool> BodyMarkupColumnExistsAsync()
+    {
+        var connection = _db.Database.GetDbConnection();
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose) await connection.OpenAsync();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ContentItems' AND COLUMN_NAME = 'BodyMarkup';
+                """;
+            return Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
+        }
+        finally
+        {
+            if (shouldClose) await connection.CloseAsync();
+        }
     }
 
     private async Task<bool> TableExistsAsync(string table)

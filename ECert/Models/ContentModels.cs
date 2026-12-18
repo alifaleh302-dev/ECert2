@@ -28,6 +28,9 @@ public class ContentItem
 
     public string? Body { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? BodyMarkup { get; set; }
+
     [StringLength(500)]
     public string? CoverImageUrl { get; set; }
 

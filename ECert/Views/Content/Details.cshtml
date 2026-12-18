@@ -50,7 +50,7 @@
         {
             <img src="@Model.CoverImageUrl" alt="@Model.Title" class="img-fluid rounded-3 mb-3" style="max-height:320px; object-fit:cover;" />
         }
-        <div class="pt-3" style="white-space: pre-line; line-height: 2;">@Model.Body</div>
+        <div class="pt-3" style="white-space: pre-line; line-height: 2;">@ContentFormatting.Render(Model.BodyMarkup, Model.Body)</div>
 
         <hr />
         <div class="row g-3 small text-muted">
