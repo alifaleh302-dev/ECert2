@@ -1,202 +1,123 @@
-@model ECert.Models.ViewModels.ContentAnalyticsSnapshot
+@model ECert.Models.ViewModels.ContentOverviewViewModel
+@using System.Globalization
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "تحليلات المحتوى";
-    ViewData["PageIcon"] = "bi-bar-chart-line";
-    ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً وتوزّع الجمهور";
-
-    string ProgressClass(int percent) => percent >= 50 ? "bg-success" : percent > 0 ? "bg-warning" : "bg-secondary";
+    ViewData["Title"] = "نظرة عامة على المحتوى";
+    var overview = Model.Snapshot;
+    var culture = CultureInfo.GetCultureInfo("ar-YE");
+    const string ArabicDigits = "٠١٢٣٤٥٦٧٨٩";
+    string LocalDigits(string value) => string.Concat(value.Select(c => c is >= '0' and <= '9' ? ArabicDigits[c - '0'] : c));
+    string ReadCount(int value) => LocalDigits(value.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '٬'));
+    string DisplayDate(DateTime date) => LocalDigits(date.ToString(date.Year == DateTime.Now.Year ? "d MMMM" : "d MMMM yyyy", culture));
+    string IsoDate(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
 
-<div class="page-header">
-    <partial name="_PageHeader" />
-    <div class="page-actions">
-        <a asp-action="Index" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-right" aria-hidden="true"></i> العودة إلى المحتوى
-        </a>
-    </div>
-</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/content-overview.css" asp-append-version="true" />
+}
 
-<p class="visually-hidden" role="status" aria-live="polite">
-    تم تحميل تحليلات المحتوى: @Model.TotalPublished عنصر منشور ومعدل قراءة @Model.ReadPercent بالمئة.
-</p>
-
-<div class="row g-3 mb-3">
-    <div class="col-6 col-lg-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <p class="text-muted mb-1">المحتوى المنشور</p>
-            <p class="fs-3 fw-bold mb-1">@Model.TotalPublished</p>
-            <p class="small text-muted mb-0">عناصر ظاهرة حالياً</p>
-        </div></div>
-    </div>
-    <div class="col-6 col-lg-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <p class="text-muted mb-1">إجمالي القراءات</p>
-            <p class="fs-3 fw-bold mb-1">@Model.TotalReads</p>
-            <p class="small text-muted mb-0">قراءة طالب لعنصر</p>
-        </div></div>
-    </div>
-    <div class="col-6 col-lg-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <p class="text-muted mb-1">عناصر قُرئت</p>
-            <p class="fs-3 fw-bold mb-1">@Model.ItemsRead</p>
-            <p class="small text-muted mb-0">@Model.UnreadCount بدون قراءة</p>
-        </div></div>
-    </div>
-    <div class="col-6 col-lg-3">
-        <div class="a-card h-100"><div class="a-card__body">
-            <p class="text-muted mb-1">معدل القراءة</p>
-            <p class="fs-3 fw-bold mb-1">@Model.ReadPercent%</p>
-            <div class="progress" role="progressbar" aria-valuenow="@Model.ReadPercent"
-                 aria-valuemin="0" aria-valuemax="100" aria-label="معدل القراءة @Model.ReadPercent بالمئة">
-                <div class="progress-bar @ProgressClass(Model.ReadPercent)" style="width:@(Model.ReadPercent)%"></div>
-            </div>
-        </div></div>
-    </div>
-</div>
-
-<div class="row g-3">
-    <div class="col-lg-7">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-trophy" aria-hidden="true"></i> أكثر المحتوى قراءة</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                @if (Model.TopContent.Count == 0)
-                {
-                    <p class="text-muted p-3 mb-0">لا توجد قراءات مسجّلة بعد.</p>
-                }
-                else
-                {
-                    <div class="a-table-wrap">
-                        <table class="table a-table align-middle mb-0">
-                            <caption class="visually-hidden">أكثر عشرة عناصر محتوى قراءة</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">المحتوى</th>
-                                    <th scope="col">النوع</th>
-                                    <th scope="col">القراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var row in Model.TopContent)
-                                {
-                                    <tr>
-                                        <th scope="row" class="fw-semibold">
-                                            <a asp-action="Details" asp-route-id="@row.ContentItemId">@row.Title</a>
-                                        </th>
-                                        <td>@row.TypeLabel</td>
-                                        <td><span class="badge bg-light text-dark border">@row.ReadCount قراءة</span></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
+<div class="co">
+    <header class="co-hero">
+        <div>
+            <p class="co-kicker"><i class="bi bi-collection" aria-hidden="true"></i> المحتوى الإعلامي</p>
+            <h1>نظرة عامة على المحتوى</h1>
+            <p class="co-subtitle">@(Model.CanManage ? "ابدأ منشورًا جديدًا أو أكمل آخر مسودة." : "تابع آخر المنشورات والمحتوى الذي قرأه الطلاب.")</p>
         </div>
-    </div>
-    <div class="col-lg-5">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-diagram-3" aria-hidden="true"></i> حسب النوع</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                <div class="a-table-wrap">
-                    <table class="table a-table align-middle mb-0">
-                        <caption class="visually-hidden">توزّع المحتوى المنشور والقراءات حسب النوع</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">النوع</th>
-                                <th scope="col">منشور</th>
-                                <th scope="col">قراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in Model.ByType)
-                            {
-                                <tr>
-                                    <th scope="row" class="fw-normal">@row.Label</th>
-                                    <td>@row.Count</td>
-                                    <td>@row.Reads</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+        @if (Model.CanManage)
+        {
+            <a class="btn btn-primary co-new" asp-action="Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> منشور جديد</a>
+        }
+    </header>
+
+    <div class="co-columns">
+        <section aria-labelledby="co-recent-title">
+            <header class="co-section-head">
+                <div>
+                    <h2 id="co-recent-title">آخر المنشورات</h2>
+                    <p>آخر مسودة وآخر ما نُشر</p>
                 </div>
-            </div>
-        </div>
-    </div>
-</div>
+                <a class="co-link" asp-action="Index">كل المنشورات <i class="bi bi-arrow-left" aria-hidden="true"></i></a>
+            </header>
 
-<div class="row g-3 mt-0">
-    <div class="col-lg-6">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-people" aria-hidden="true"></i> حسب الجمهور</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                <div class="a-table-wrap">
-                    <table class="table a-table align-middle mb-0">
-                        <caption class="visually-hidden">توزّع المحتوى المنشور والقراءات حسب الجمهور</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">الجمهور</th>
-                                <th scope="col">منشور</th>
-                                <th scope="col">قراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in Model.ByAudience)
-                            {
-                                <tr>
-                                    <th scope="row" class="fw-normal">@row.Label</th>
-                                    <td>@row.Count</td>
-                                    <td>@row.Reads</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-tags" aria-hidden="true"></i> حسب الفئة</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                @if (Model.ByCategory.Count == 0)
-                {
-                    <p class="text-muted p-3 mb-0">لا توجد فئات مرتبطة بالمحتوى بعد.</p>
-                }
-                else
-                {
-                    <div class="a-table-wrap">
-                        <table class="table a-table align-middle mb-0">
-                            <caption class="visually-hidden">توزّع المحتوى المنشور والقراءات حسب الفئة</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">الفئة</th>
-                                    <th scope="col">منشور</th>
-                                    <th scope="col">قراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var row in Model.ByCategory)
-                                {
-                                    <tr>
-                                        <th scope="row" class="fw-normal">@row.Label</th>
-                                        <td>@row.Count</td>
-                                        <td>@row.Reads</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+            @if (overview.LatestDraft is { } draft)
+            {
+                <div class="co-resume" data-content-id="@draft.Id">
+                    <div class="co-card-top">
+                        <span class="co-mark"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
+                        <span class="co-badge co-draft">مسودة</span>
                     </div>
-                }
-            </div>
-        </div>
+                    <h3>@draft.Title</h3>
+                    <div class="co-resume-footer">
+                        <span>آخر تحديث: <time datetime="@IsoDate(draft.UpdatedAt)">@DisplayDate(draft.UpdatedAt)</time></span>
+                        <a class="co-link" asp-action="@(Model.CanManage ? "Edit" : "Details")" asp-route-id="@draft.Id">@(Model.CanManage ? "أكمل التحرير" : "عرض المسودة") <i class="bi bi-arrow-left" aria-hidden="true"></i></a>
+                    </div>
+                </div>
+            }
+
+            @if (overview.LatestPublished.Count > 0)
+            {
+                <div class="co-posts">
+                    @foreach (var post in overview.LatestPublished)
+                    {
+                        <a class="co-post" asp-action="Details" asp-route-id="@post.Id">
+                            <div class="co-card-top">
+                                <span class="co-mark"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                                <span class="co-badge co-live">منشور</span>
+                            </div>
+                            <h3>@post.Title</h3>
+                            <p>آخر تحديث: <time datetime="@IsoDate(post.UpdatedAt)">@DisplayDate(post.UpdatedAt)</time></p>
+                        </a>
+                    }
+                </div>
+            }
+            else if (overview.LatestDraft is null)
+            {
+                <p class="co-empty">لا توجد مسودات أو منشورات بعد.</p>
+            }
+        </section>
+
+        <section class="co-rank" aria-labelledby="co-rank-title">
+            <header class="co-rank-head">
+                <span class="co-mark"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+                <div>
+                    <h2 id="co-rank-title">الأكثر قراءة</h2>
+                    <p>قراءات الطلاب في البوابة خلال آخر ٧ أيام</p>
+                </div>
+            </header>
+            @if (overview.MostRead.Count == 0)
+            {
+                <p class="co-empty">لا توجد قراءات مسجّلة للطلاب خلال هذه الفترة.</p>
+            }
+            else
+            {
+                <ol class="co-ranked-posts">
+                    @for (var i = 0; i < overview.MostRead.Count; i++)
+                    {
+                        var post = overview.MostRead[i];
+                        <li>
+                            @if (i == 0)
+                            {
+                                <a class="co-feature" asp-action="Details" asp-route-id="@post.Id">
+                                    <div class="co-feature-art" aria-hidden="true"><span><i class="bi bi-journal-text"></i></span></div>
+                                    <div class="co-feature-body">
+                                        <p class="co-feature-label">الأول في الترتيب</p>
+                                        <h3>@post.Title</h3>
+                                        <p class="co-feature-reads"><i class="bi bi-eye" aria-hidden="true"></i> عدد القراءات: @ReadCount(post.ReadCount)</p>
+                                    </div>
+                                </a>
+                            }
+                            else
+                            {
+                                <a class="co-rank-row" asp-action="Details" asp-route-id="@post.Id">
+                                    <span class="co-rank-number" aria-hidden="true">@LocalDigits((i + 1).ToString())</span>
+                                    <span class="co-rank-name">@post.Title</span>
+                                    <span class="co-count" aria-label="عدد القراءات: @ReadCount(post.ReadCount)">@ReadCount(post.ReadCount)</span>
+                                </a>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
     </div>
 </div>
