@@ -7,13 +7,14 @@
     Layout = "_AdminLayout";
 }
 
+@section Styles { <link href="~/css/content-index.css" rel="stylesheet" asp-append-version="true" /> }
+
 @Html.AntiForgeryToken()
 
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
         <a asp-action="Analytics" class="btn btn-outline-secondary"><i class="bi bi-grid-1x2" aria-hidden="true"></i> نظرة عامة</a>
-        <a asp-action="Categories" class="btn btn-outline-secondary"><i class="bi bi-tags"></i> الفئات</a>
         @if (Model.CanManage)
         {
             <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-circle"></i> محتوى جديد</a>
@@ -21,7 +22,7 @@
     </div>
 </div>
 
-<form method="get" class="a-toolbar" role="search">
+<form method="get" class="a-toolbar content-list-toolbar" role="search">
     <div class="a-toolbar__field a-toolbar__field--grow">
         <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
         <div class="a-search">
@@ -30,42 +31,12 @@
         </div>
     </div>
     <div class="a-toolbar__field">
-        <label class="a-field__label visually-hidden" for="type">النوع</label>
-        <select id="type" name="type" class="form-select">
-            <option value="">كل الأنواع</option>
-            @foreach (var type in ContentTypes.Values)
-            {
-                <option value="@type" selected="@(Model.Type == type)">@ContentTypes.Label(type)</option>
-            }
-        </select>
-    </div>
-    <div class="a-toolbar__field">
-        <label class="a-field__label visually-hidden" for="status">الحالة</label>
+        <label class="a-field__label" for="status">الحالة</label>
         <select id="status" name="status" class="form-select">
             <option value="">كل الحالات</option>
             @foreach (var status in ContentStatuses.Values)
             {
                 <option value="@status" selected="@(Model.Status == status)">@ContentStatuses.Label(status)</option>
-            }
-        </select>
-    </div>
-    <div class="a-toolbar__field">
-        <label class="a-field__label visually-hidden" for="categoryId">الفئة</label>
-        <select id="categoryId" name="categoryId" class="form-select">
-            <option value="">كل الفئات</option>
-            @foreach (var category in Model.Categories)
-            {
-                <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option>
-            }
-        </select>
-    </div>
-    <div class="a-toolbar__field">
-        <label class="a-field__label visually-hidden" for="audienceType">الجمهور</label>
-        <select id="audienceType" name="audienceType" class="form-select">
-            <option value="">كل الجماهير</option>
-            @foreach (var audience in ContentAudienceTypes.Values)
-            {
-                <option value="@audience" selected="@(Model.AudienceType == audience)">@ContentAudienceTypes.Label(audience)</option>
             }
         </select>
     </div>
@@ -94,17 +65,13 @@
 <div class="a-card">
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
-            <table class="table a-table table-hover align-middle">
+            <table class="table a-table table-hover align-middle content-list-table" aria-label="قائمة المحتوى">
                 <thead>
                     <tr>
                         <th>المحتوى</th>
-                        <th>النوع</th>
-                        <th>الفئة</th>
-                        <th>الجمهور</th>
-                        <th>الأولوية</th>
                         <th>الحالة</th>
                         <th>النشر</th>
-                        <th></th>
+                        <th><span class="visually-hidden">الإجراءات</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -112,8 +79,8 @@
                     {
                         @foreach (var item in Model.Items)
                         {
-                            <tr>
-                                <td>
+                            <tr class="content-list-item">
+                                <td class="content-list-title">
                                     <a asp-action="Details" asp-route-id="@item.Id" class="fw-semibold">@item.Title</a>
                                     <div class="text-muted small d-flex flex-wrap gap-2">
                                         @if (item.IsPinned)
@@ -126,13 +93,9 @@
                                         }
                                     </div>
                                 </td>
-                                <td><span class="badge bg-light text-muted border"><i class="bi @ContentTypes.Icon(item.Type)"></i> @ContentTypes.Label(item.Type)</span></td>
-                                <td>@(string.IsNullOrWhiteSpace(item.CategoryName) ? "—" : item.CategoryName)</td>
-                                <td>@(string.IsNullOrWhiteSpace(item.AudienceLabel) ? ContentAudienceTypes.Label(item.AudienceType) : item.AudienceLabel)</td>
-                                <td><span class="badge @ContentPriorities.BadgeClass(item.Priority)">@ContentPriorities.Label(item.Priority)</span></td>
-                                <td><span class="badge @ContentStatuses.BadgeClass(item.Status)">@ContentStatuses.Label(item.Status)</span></td>
-                                <td class="small">@((ContentStatuses.IsVisible(item.Status) ? item.PublishAt ?? item.CreatedAt : item.CreatedAt).ToString("yyyy-MM-dd HH:mm"))</td>
-                                <td class="text-end text-nowrap">
+                                <td class="content-list-state"><span class="badge @ContentStatuses.BadgeClass(item.Status)">@ContentStatuses.Label(item.Status)</span></td>
+                                <td class="small content-list-date"><bdi>@((item.PublishAt ?? item.CreatedAt).ToString("yyyy-MM-dd HH:mm"))</bdi></td>
+                                <td class="text-end text-nowrap content-list-actions">
                                     <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary">عرض</a>
                                     @if (Model.CanManage)
                                     {
@@ -145,7 +108,7 @@
                     else
                     {
                         <tr>
-                            <td colspan="8" class="p-0">
+                            <td colspan="4" class="p-0">
                                 <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState
                                 {
                                     Icon = "bi-collection",

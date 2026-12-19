@@ -33,7 +33,6 @@ public class PerformanceIndexSchemaMigrationTests
         ("Expenses", "IX_Expenses_Status_ExpenseDate"),
         ("Expenses", "IX_Expenses_ExpenseCategoryId_ExpenseDate"),
         ("ContentItems", "IX_ContentItems_Status_UpdatedAt"),
-        ("ContentItems", "IX_ContentItems_Type_Status"),
         ("FinancialAuditEntries", "IX_FinancialAuditEntries_ActionType_Timestamp"),
         ("FinancialAuditEntries", "IX_FinancialAuditEntries_UserName_Timestamp"),
         ("InstallmentPlans", "IX_InstallmentPlans_CreatedAt")
@@ -63,7 +62,6 @@ public class PerformanceIndexSchemaMigrationTests
                      ("Students", "Status"),
                      ("CourseBatches", "Status"),
                      ("ContentItems", "Status"),
-                     ("ContentItems", "Type"),
                      ("Expenses", "Status"),
                      ("Refunds", "Status"),
                      ("FinancialAuditEntries", "ActionType"),
@@ -90,10 +88,11 @@ public class PerformanceIndexSchemaMigrationTests
         _ = factory.Services; // boots the host: schema plus every startup migration
 
         await factory.ExecuteRawAsync(@"
-ALTER TABLE `ContentItems` DROP INDEX `IX_ContentItems_Type_Status`;
-ALTER TABLE `ContentItems` MODIFY `Type` LONGTEXT NOT NULL;");
+ALTER TABLE `ContentItems` DROP INDEX `IX_ContentItems_Status_UpdatedAt`;
+ALTER TABLE `ContentItems` DROP INDEX `IX_ContentItems_Status_PublishAt`;
+ALTER TABLE `ContentItems` MODIFY `Status` LONGTEXT NOT NULL;");
 
-        Assert.False(await factory.IndexExistsAsync("ContentItems", "IX_ContentItems_Type_Status"));
+        Assert.False(await factory.IndexExistsAsync("ContentItems", "IX_ContentItems_Status_UpdatedAt"));
 
         using (var scope = factory.Services.CreateScope())
         {
@@ -103,7 +102,7 @@ ALTER TABLE `ContentItems` MODIFY `Type` LONGTEXT NOT NULL;");
 
         Assert.Equal("varchar", await factory.ScalarAsync(
             "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
-            "AND TABLE_NAME = 'ContentItems' AND COLUMN_NAME = 'Type'"));
-        Assert.True(await factory.IndexExistsAsync("ContentItems", "IX_ContentItems_Type_Status"));
+            "AND TABLE_NAME = 'ContentItems' AND COLUMN_NAME = 'Status'"));
+        Assert.True(await factory.IndexExistsAsync("ContentItems", "IX_ContentItems_Status_UpdatedAt"));
     }
 }

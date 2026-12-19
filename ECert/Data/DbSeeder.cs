@@ -191,15 +191,6 @@ public static class DbSeeder
         }
         db.SaveChanges();
 
-        // Seed Posts
-        var posts = new List<Post>
-        {
-            new() { Title = "افتتاح فرع جديد في جدة", Content = "يسرنا الإعلان عن افتتاح فرعنا الجديد في مدينة جدة بحي الروضة. الفرع مجهز بأحدث القاعات التدريبية والتقنيات التعليمية.", Author = "إدارة المركز", Status = "Published", PublishedAt = DateTime.Now.AddDays(-3) },
-            new() { Title = "خصم 20% على دورات الصيف", Content = "بمناسبة فصل الصيف، نقدم خصم 20% على جميع الدورات المسجلة قبل نهاية الشهر. سارعوا بالتسجيل!", Author = "إدارة المركز", Status = "Published", PublishedAt = DateTime.Now.AddDays(-1) }
-        };
-        db.Posts.AddRange(posts);
-        db.SaveChanges();
-
         // Seed Phone Countries
         db.PhoneCountries.AddRange(
             new PhoneCountry { CountryName = "اليمن", CountryCode = "+967", MinPhoneLength = 9, MaxPhoneLength = 9, Prefixes = "70,71,73,74,75,77,78,62", IsActive = true },

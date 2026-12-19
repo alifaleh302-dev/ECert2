@@ -74,13 +74,10 @@ public class ContentPublicPortalTests
 
             db.ContentItems.Add(new ContentItem
             {
-                Type = ContentTypes.News,
                 Title = mirroredContentTitle,
                 Slug = $"mirrored-{marker}",
                 Body = "نص المحتوى المُرحّل.",
                 Status = ContentStatuses.Published,
-                AudienceType = ContentAudienceTypes.All,
-                Priority = ContentPriorities.Normal,
                 PublishAt = DateTime.Now.AddMinutes(-1),
                 CreatedAt = DateTime.Now.AddMinutes(-1),
                 LegacyPostId = post.PostId
@@ -97,42 +94,18 @@ public class ContentPublicPortalTests
     }
 
     [Fact]
-    public async Task Public_index_filters_by_type_and_search()
+    public async Task Public_index_uses_search_and_ignores_retired_type_queries()
     {
         var marker = Guid.NewGuid().ToString("N")[..8];
         var newsTitle = ContentTestSupport.Unique($"خبر فريد {marker}");
-        var announcementTitle = ContentTestSupport.Unique($"إعلان فريد {marker}");
-
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, newsTitle, item =>
-        {
-            item.Type = ContentTypes.News;
-            item.Status = ContentStatuses.Published;
-            item.PublishAt = DateTime.Now.AddMinutes(-2);
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, announcementTitle, item =>
-        {
-            item.Type = ContentTypes.Announcement;
-            item.Status = ContentStatuses.Published;
-            item.PublishAt = DateTime.Now.AddMinutes(-2);
-        });
-
+        var otherTitle = ContentTestSupport.Unique($"نص مستقل");
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, newsTitle);
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, otherTitle);
         var anonymous = AppClient.Create(_fixture.Factory);
-        var newsHtml = System.Net.WebUtility.HtmlDecode(
-            await anonymous.GetStringAsync($"/Posts?type=News&search={marker}"));
-        Assert.Contains(newsTitle, newsHtml);
-        Assert.DoesNotContain(announcementTitle, newsHtml);
-
-        var announcementHtml = System.Net.WebUtility.HtmlDecode(
-            await anonymous.GetStringAsync($"/Posts?type=Announcement&search={marker}"));
-        Assert.Contains(announcementTitle, announcementHtml);
-        Assert.DoesNotContain(newsTitle, announcementHtml);
-
-        var allHtml = System.Net.WebUtility.HtmlDecode(
-            await anonymous.GetStringAsync($"/Posts?search={marker}"));
-        Assert.Contains(newsTitle, allHtml);
-        Assert.Contains(announcementTitle, allHtml);
-        Assert.DoesNotContain(">إعلان</span>", allHtml);
-        Assert.DoesNotContain(">خبر</span>", allHtml);
+        var html = System.Net.WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/Posts?type=Announcement&search={marker}"));
+        Assert.Contains(newsTitle, html);
+        Assert.DoesNotContain(otherTitle, html);
+        Assert.DoesNotContain("name=\"type\"", html);
     }
 
     [Fact]
@@ -182,81 +155,22 @@ public class ContentPublicPortalTests
     }
 
     [Fact]
-    public async Task Portal_events_page_renders_type_priority_and_audience_labels()
+    public async Task Portal_events_show_live_public_posts_without_editorial_metadata_controls()
     {
-        var marker = Guid.NewGuid().ToString("N")[..8];
-        var categoryId = await _fixture.Factory.CreateCategoryAsync($"فئة أحداث {marker}");
-        var courseId = await _fixture.Factory.CreateCourseInCategoryAsync($"دورة أحداث {marker}", categoryId);
         var phone = ContentTestSupport.NewPhone();
-        var seed = await _fixture.Factory.SeedPortalStudentAsync(phone, fullName: "طالب الأحداث المحتوى", courseId: courseId);
-
-        var urgentTitle = ContentTestSupport.Unique("تنبيه عاجل");
-        var eventTitle = ContentTestSupport.Unique("فعالية قادمة");
-        var targetedTitle = ContentTestSupport.Unique("إعلان للدورة");
-
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, urgentTitle, item =>
-        {
-            item.Type = ContentTypes.Alert;
-            item.Priority = ContentPriorities.Urgent;
-            item.PublishAt = DateTime.Now.AddMinutes(-3);
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, eventTitle, item =>
-        {
-            item.Type = ContentTypes.Event;
-            item.Priority = ContentPriorities.High;
-            item.PublishAt = DateTime.Now.AddMinutes(-2);
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, targetedTitle, item =>
-        {
-            item.Type = ContentTypes.Announcement;
-            item.AudienceType = ContentAudienceTypes.Course;
-            item.AudienceId = courseId;
-            item.PublishAt = DateTime.Now.AddMinutes(-1);
-        });
-
+        await _fixture.Factory.SeedPortalStudentAsync(phone, fullName: "طالب الأحداث المحتوى");
+        var live = ContentTestSupport.Unique("منشور عام");
+        var draft = ContentTestSupport.Unique("مسودة خاصة");
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, live);
+        var draftId = await ContentTestSupport.InsertContentAsync(_fixture.Factory, draft, item => item.Status = ContentStatuses.Draft);
         var client = await SignInPortalAsync(phone);
         var html = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/portal/events"));
-
         Assert.Contains("الأخبار والإعلانات", html);
-        Assert.Contains(urgentTitle, html);
-        Assert.Contains(eventTitle, html);
-        Assert.Contains(targetedTitle, html);
-        Assert.Contains(ContentTypes.Label(ContentTypes.Alert), html);
-        Assert.Contains(ContentTypes.Label(ContentTypes.Event), html);
-        Assert.Contains("عاجل", html);
-        Assert.Contains("مرتفع", html);
-        Assert.Contains("دورة:", html);
-        Assert.Contains($"دورة أحداث {marker}", html);
-    }
-
-    [Fact]
-    public async Task Portal_feed_excludes_targeted_content_for_another_course()
-    {
-        var marker = Guid.NewGuid().ToString("N")[..8];
-        var categoryId = await _fixture.Factory.CreateCategoryAsync($"فئة عزل {marker}");
-        var ownCourseId = await _fixture.Factory.CreateCourseInCategoryAsync($"دورة الطالب {marker}", categoryId);
-        var otherCourseId = await _fixture.Factory.CreateCourseInCategoryAsync($"دورة أخرى {marker}", categoryId);
-        var phone = ContentTestSupport.NewPhone();
-        var seed = await _fixture.Factory.SeedPortalStudentAsync(phone, fullName: "طالب العزل", courseId: ownCourseId);
-
-        var ownTitle = ContentTestSupport.Unique("محتوى دورتي");
-        var otherTitle = ContentTestSupport.Unique("محتوى دورة أخرى");
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, ownTitle, item =>
-        {
-            item.AudienceType = ContentAudienceTypes.Course;
-            item.AudienceId = ownCourseId;
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, otherTitle, item =>
-        {
-            item.AudienceType = ContentAudienceTypes.Course;
-            item.AudienceId = otherCourseId;
-        });
-
-        using var scope = _fixture.Factory.Services.CreateScope();
-        var portal = scope.ServiceProvider.GetRequiredService<StudentPortalService>();
-        var news = await portal.GetNewsAsync(seed.StudentId, take: 100);
-        Assert.Contains(news, n => n.Title == ownTitle);
-        Assert.DoesNotContain(news, n => n.Title == otherTitle);
+        Assert.Contains(live, html);
+        Assert.DoesNotContain(draft, html);
+        Assert.DoesNotContain("تصفية حسب نوع الخبر", html);
+        Assert.DoesNotContain("data-priority=", html);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/portal/content/{draftId}")).StatusCode);
     }
 
     private async Task<AppClient> SignInPortalAsync(string phone)

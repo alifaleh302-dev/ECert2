@@ -1,7 +1,6 @@
 using ECert.Models;
 using ECert.Models.ViewModels;
 using ECert.Services;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 
@@ -21,14 +20,13 @@ public class PostsController : Controller
         PolicyName = "public-page",
         Duration = 300,
         Tags = new[] { "public-posts" },
-        VaryByQueryKeys = new[] { "type", "search" })]
-    public async Task<IActionResult> Index(string? type, string? search, CancellationToken ct = default)
+        VaryByQueryKeys = new[] { "search" })]
+    public async Task<IActionResult> Index(string? search, CancellationToken ct = default)
     {
-        var items = await _content.GetPublicAsync(type, search, take: 100, ct: ct);
+        var items = await _content.GetPublicAsync(search, take: 100, ct: ct);
         return View(new PublicContentListViewModel
         {
             Items = items,
-            Type = type,
             Search = search
         });
     }
@@ -54,19 +52,6 @@ public class PostsController : Controller
         if (item is null) return NotFound();
 
         if (!ContentStatuses.IsLive(item.Status, item.PublishAt, item.ExpireAt, DateTime.Now))
-            return NotFound();
-
-        if (item.AudienceType == ContentAudienceTypes.All)
-            return View(item);
-
-        var authentication = await HttpContext.AuthenticateAsync(StudentAuth.Scheme);
-        var studentId = authentication.Succeeded ? authentication.Principal?.StudentId() : null;
-        if (studentId is null) return NotFound();
-
-        if (item.AudienceType == ContentAudienceTypes.Students)
-            return View(item);
-
-        if (!await _content.IsVisibleToStudentAsync(studentId.Value, item, ct))
             return NotFound();
 
         return View(item);

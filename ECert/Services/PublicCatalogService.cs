@@ -84,8 +84,8 @@ public class PublicCatalogService
         var courses = await HomeCoursesQuery().ToListAsync(ct);
         await _capacity.LoadCountersAsync(courses.SelectMany(c => c.Batches).ToList(), ct);
 
-        var news = await _db.Posts.AsNoTracking()
-            .Where(p => p.Status == "Published" && p.PostType == "News")
+        var news = await _db.PublicLegacyPosts(DateTime.Now)
+            .Where(p => p.PostType == "News")
             .OrderByDescending(p => p.PublishedAt)
             .ThenByDescending(p => p.PostId)
             .Take(HomeNewsCount)
@@ -300,13 +300,12 @@ public class PublicCatalogService
         string? type, string? search, int page, int pageSize, CancellationToken ct = default)
     {
         var now = DateTime.Now;
-        var query = _db.Posts.AsNoTracking()
-            .Where(p => p.Status == "Published" && (p.PublishedAt == null || p.PublishedAt <= now));
+        var query = _db.PublicLegacyPosts(now);
 
         var normalizedType = type?.Trim();
         if (!string.IsNullOrWhiteSpace(normalizedType))
         {
-            query = string.Equals(normalizedType, ContentTypes.News, StringComparison.OrdinalIgnoreCase)
+            query = string.Equals(normalizedType, "News", StringComparison.OrdinalIgnoreCase)
                 ? query.Where(p => p.PostType == "News")
                 : query.Where(p => p.PostType != "News");
         }
@@ -338,10 +337,7 @@ public class PublicCatalogService
         if (postId is null) return null;
 
         var now = DateTime.Now;
-        var post = await _db.Posts.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.PostId == postId.Value &&
-                                      p.Status == "Published" &&
-                                      (p.PublishedAt == null || p.PublishedAt <= now), ct);
+        var post = await _db.PublicLegacyPosts(now).FirstOrDefaultAsync(p => p.PostId == postId.Value, ct);
         if (post is null) return null;
 
         var card = MapPostCard(post);

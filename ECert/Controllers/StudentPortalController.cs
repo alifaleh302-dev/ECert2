@@ -130,11 +130,11 @@ public class StudentPortalController : Controller
 
         var item = await _content.GetByIdAsync(id, ct);
         if (item is null) return NotFound();
-        if (!await _content.IsVisibleToStudentAsync(studentId.Value, item, ct)) return NotFound();
+        if (!ContentStatuses.IsLive(item.Status, item.PublishAt, item.ExpireAt, DateTime.Now)) return NotFound();
 
         await _content.MarkReadAsync(studentId.Value, id, ct);
 
-        var target = !string.IsNullOrWhiteSpace(item.Slug) ? item.Slug : id.ToString();
+        var target = item.LegacyPostId?.ToString() ?? (!string.IsNullOrWhiteSpace(item.Slug) ? item.Slug : id.ToString());
         return Redirect($"/Posts/Details/{target}");
     }
 

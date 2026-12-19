@@ -130,7 +130,6 @@ public sealed class PublicCacheInvalidationInterceptor : SaveChangesInterceptor
                     break;
                 case Post:
                 case ContentItem:
-                case ContentCategory:
                 case ContentTag:
                 case ContentItemTag:
                     tags.UnionWith(ContentTags);

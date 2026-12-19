@@ -44,7 +44,6 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<CertificateDesignElement> CertificateDesignElements => Set<CertificateDesignElement>();
     public DbSet<Post> Posts => Set<Post>();
     public DbSet<ContentItem> ContentItems => Set<ContentItem>();
-    public DbSet<ContentCategory> ContentCategories => Set<ContentCategory>();
     public DbSet<ContentTag> ContentTags => Set<ContentTag>();
     public DbSet<ContentItemTag> ContentItemTags => Set<ContentItemTag>();
     public DbSet<ContentRead> ContentReads => Set<ContentRead>();
@@ -658,13 +657,6 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         modelBuilder.Entity<ContentItem>()
             .HasIndex(c => new { c.Status, c.PublishAt });
-
-        modelBuilder.Entity<ContentItem>()
-            .HasIndex(c => new { c.AudienceType, c.AudienceId });
-
-        modelBuilder.Entity<ContentCategory>()
-            .HasIndex(c => c.Slug)
-            .IsUnique();
 
         modelBuilder.Entity<ContentTag>()
             .HasIndex(c => c.Slug)

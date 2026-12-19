@@ -1,19 +1,9 @@
 namespace ECert.Models.ViewModels;
 
-/// <summary>One row in a content analytics breakdown (by type, category or audience).</summary>
-public sealed record ContentAnalyticsBreakdown(
-    string Key,
-    string Label,
-    int Count,
-    int Reads,
-    int ReadItems);
-
 /// <summary>One entry in the top-read content list, capped by the service.</summary>
 public sealed record ContentAnalyticsTopItem(
     int ContentItemId,
     string Title,
-    string Type,
-    string TypeLabel,
     int ReadCount);
 
 /// <summary>Aggregated content engagement for the admin analytics tab. No new tables are needed.</summary>
@@ -23,10 +13,7 @@ public sealed record ContentAnalyticsSnapshot(
     int ItemsRead,
     int UnreadCount,
     decimal ReadRate,
-    IReadOnlyList<ContentAnalyticsTopItem> TopContent,
-    IReadOnlyList<ContentAnalyticsBreakdown> ByType,
-    IReadOnlyList<ContentAnalyticsBreakdown> ByCategory,
-    IReadOnlyList<ContentAnalyticsBreakdown> ByAudience)
+    IReadOnlyList<ContentAnalyticsTopItem> TopContent)
 {
     public int ReadPercent => TotalPublished <= 0
         ? 0

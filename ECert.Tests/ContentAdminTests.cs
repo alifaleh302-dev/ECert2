@@ -30,8 +30,13 @@ public class ContentAdminTests
         var manageUser = await ContentTestSupport.CreateUserWithRoleAsync(_fixture, AdminPermissions.ManageContent);
         var manageClient = await ContentTestSupport.SignInAsync(_fixture, manageUser.Username, manageUser.Password);
         Assert.True(await manageClient.CanOpenAsync("/Content/Create"));
-        Assert.True(await manageClient.CanOpenAsync("/Content/Categories"));
-        Assert.True(await manageClient.CanOpenAsync("/Content/Categories/Create"));
+        Assert.Equal(HttpStatusCode.NotFound, (await manageClient.GetAsync("/Content/Categories")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manageClient.GetAsync("/Content/Categories/Create")).StatusCode);
+        var list = await manageClient.GetStringAsync("/Content");
+        Assert.DoesNotContain("/Content/Categories", list);
+        Assert.DoesNotContain("name=\"type\"", list);
+        Assert.DoesNotContain("name=\"audienceType\"", list);
+        Assert.DoesNotContain("name=\"categoryId\"", list);
 
         var title = ContentTestSupport.Unique("محتوى بصلاحية");
         var id = await ContentTestSupport.CreateContentViaHttpAsync(manageClient, _fixture.Factory, title);
@@ -98,9 +103,6 @@ public class ContentAdminTests
         response.EnsureSuccessStatusCode();
         var item = await _fixture.Factory.WithDbAsync(db => db.ContentItems.SingleAsync(c => c.Title == title));
         Assert.Equal("النص للنشر", item.Body);
-        Assert.Equal(ContentTypes.Announcement, item.Type);
-        Assert.Equal(ContentAudienceTypes.All, item.AudienceType);
-        Assert.Null(item.AudienceId);
         Assert.Equal(ContentStatuses.Draft, item.Status);
         Assert.Contains("<strong>", item.BodyMarkup);
         Assert.Contains("<strong>", await admin.GetStringAsync($"/Content/Details/{item.Id}"));
@@ -116,17 +118,14 @@ public class ContentAdminTests
     }
 
     [Fact]
-    public async Task Simplified_edit_preserves_legacy_metadata_permalink_and_cover_until_explicitly_removed()
+    public async Task Simplified_edit_preserves_remaining_tags_summary_permalink_and_cover_until_explicitly_removed()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
         var title = ContentTestSupport.Unique("خبر سابق");
-        var category = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory,
-            ContentTestSupport.Unique("تصنيف سابق"), $"category-{Guid.NewGuid():N}");
         var slug = $"old-{Guid.NewGuid():N}";
         var id = await ContentTestSupport.CreateContentViaHttpAsync(admin, _fixture.Factory, title,
-            slug: slug, type: ContentTypes.News, audienceType: ContentAudienceTypes.Category,
-            categoryId: category, audienceCategoryId: category, priority: ContentPriorities.Urgent,
-            isPinned: true, expireAt: DateTime.Now.AddDays(3),
+            slug: slug,
+            isPinned: true, publishAt: DateTime.Now.AddDays(2), expireAt: DateTime.Now.AddDays(3),
             newTags: ContentTestSupport.Unique("وسم سابق"));
         var old = await _fixture.Factory.WithDbAsync(async db =>
         {
@@ -150,13 +149,9 @@ public class ContentAdminTests
         var edited = await _fixture.Factory.WithDbAsync(db => db.ContentItems.Include(c => c.Tags).SingleAsync(c => c.Id == id));
         Assert.Equal(post["Title"], edited.Title);
         Assert.Equal(post["Body"], edited.Body);
-        Assert.Equal(old.Type, edited.Type);
         Assert.Equal(old.Summary, edited.Summary);
         Assert.Equal(old.Slug, edited.Slug);
-        Assert.Equal(old.AudienceType, edited.AudienceType);
-        Assert.Equal(old.AudienceId, edited.AudienceId);
         Assert.Equal(old.CoverImageUrl, edited.CoverImageUrl);
-        Assert.Equal(old.Priority, edited.Priority);
         Assert.Equal(old.IsPinned, edited.IsPinned);
         Assert.Equal(old.PublishAt, edited.PublishAt);
         Assert.Equal(old.ExpireAt, edited.ExpireAt);
@@ -237,144 +232,28 @@ public class ContentAdminTests
     }
 
     [Fact]
-    public async Task Audience_targeting_reaches_only_the_right_student()
+    public async Task Portal_and_public_lists_order_pinned_then_most_recent()
     {
+        var seed = await _fixture.Factory.SeedPortalStudentAsync(ContentTestSupport.NewPhone());
         var marker = Guid.NewGuid().ToString("N")[..8];
-        var categoryA = await _fixture.Factory.CreateCategoryAsync($"فئة أ {marker}");
-        var categoryB = await _fixture.Factory.CreateCategoryAsync($"فئة ب {marker}");
-        var courseA = await _fixture.Factory.CreateCourseInCategoryAsync($"دورة أ {marker}", categoryA);
-        var courseB = await _fixture.Factory.CreateCourseInCategoryAsync($"دورة ب {marker}", categoryB);
-
-        var phone = ContentTestSupport.NewPhone();
-        var seed = await _fixture.Factory.SeedPortalStudentAsync(phone, fullName: "طالب الاستهداف", courseId: courseA);
-
-        var batchId = await _fixture.Factory.WithDbAsync(async db =>
-        {
-            var batch = new CourseBatch
-            {
-                CourseId = courseA,
-                BatchCode = $"B-{marker}",
-                StartDate = DateTime.Now.AddDays(7),
-                Status = BatchStatuses.Published,
-                DeliveryMode = DeliveryModes.InPerson,
-                Capacity = 20
-            };
-            db.CourseBatches.Add(batch);
-            await db.SaveChangesAsync();
-
-            var registration = await db.Registrations.FirstAsync(r => r.StudentId == seed.StudentId);
-            registration.BatchId = batch.BatchId;
-            await db.SaveChangesAsync();
-            return batch.BatchId;
-        });
-
-        var generalTitle = ContentTestSupport.Unique("عام");
-        var courseATitle = ContentTestSupport.Unique("دورة أ");
-        var categoryATitle = ContentTestSupport.Unique("فئة أ");
-        var batchATitle = ContentTestSupport.Unique("دفعة أ");
-        var courseBTitle = ContentTestSupport.Unique("دورة ب");
-
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, generalTitle);
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, courseATitle, item =>
-        {
-            item.AudienceType = ContentAudienceTypes.Course;
-            item.AudienceId = courseA;
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, categoryATitle, item =>
-        {
-            item.AudienceType = ContentAudienceTypes.Category;
-            item.AudienceId = categoryA;
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, batchATitle, item =>
-        {
-            item.AudienceType = ContentAudienceTypes.Batch;
-            item.AudienceId = batchId;
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, courseBTitle, item =>
-        {
-            item.AudienceType = ContentAudienceTypes.Course;
-            item.AudienceId = courseB;
-        });
-
-        using (var scope = _fixture.Factory.Services.CreateScope())
-        {
-            var content = scope.ServiceProvider.GetRequiredService<IContentQueryService>();
-            var feed = await content.GetPortalFeedAsync(seed.StudentId, take: 100);
-            var titles = feed.Select(c => c.Title).ToHashSet();
-            Assert.Contains(generalTitle, titles);
-            Assert.Contains(courseATitle, titles);
-            Assert.Contains(categoryATitle, titles);
-            Assert.Contains(batchATitle, titles);
-            Assert.DoesNotContain(courseBTitle, titles);
-
-            var publicItems = await content.GetPublicAsync(take: 100);
-            Assert.Contains(publicItems, c => c.Title == generalTitle);
-            Assert.DoesNotContain(publicItems, c => c.Title == courseATitle);
-            Assert.DoesNotContain(publicItems, c => c.Title == courseBTitle);
-        }
-
-        using (var scope = _fixture.Factory.Services.CreateScope())
-        {
-            var portal = scope.ServiceProvider.GetRequiredService<StudentPortalService>();
-            var news = await portal.GetNewsAsync(seed.StudentId, take: 100);
-            Assert.Contains(news, n => n.Title == courseATitle);
-            Assert.Contains(news, n => n.Title == categoryATitle);
-            Assert.Contains(news, n => n.Title == batchATitle);
-            Assert.DoesNotContain(news, n => n.Title == courseBTitle);
-        }
-    }
-
-    [Fact]
-    public async Task Portal_feed_orders_pinned_then_urgent_then_normal()
-    {
-        var phone = ContentTestSupport.NewPhone();
-        var seed = await _fixture.Factory.SeedPortalStudentAsync(phone, fullName: "طالب الترتيب");
-
-        var pinnedTitle = ContentTestSupport.Unique("مثبت");
-        var urgentTitle = ContentTestSupport.Unique("عاجل");
-        var normalTitle = ContentTestSupport.Unique("عادي");
-
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, pinnedTitle, item =>
+        var pinned = $"مثبت {marker}";
+        var older = $"أقدم {marker}";
+        var newest = $"أحدث {marker}";
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, pinned, item =>
         {
             item.IsPinned = true;
-            item.Priority = ContentPriorities.Normal;
             item.PublishAt = DateTime.Now.AddMinutes(-20);
         });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, urgentTitle, item =>
-        {
-            item.Priority = ContentPriorities.Urgent;
-            item.PublishAt = DateTime.Now.AddMinutes(-10);
-        });
-        await ContentTestSupport.InsertContentAsync(_fixture.Factory, normalTitle, item =>
-        {
-            item.Priority = ContentPriorities.Normal;
-            item.PublishAt = DateTime.Now.AddMinutes(-1);
-        });
-
-        using (var scope = _fixture.Factory.Services.CreateScope())
-        {
-            var content = scope.ServiceProvider.GetRequiredService<IContentQueryService>();
-            var feed = await content.GetPortalFeedAsync(seed.StudentId, take: 100);
-            var order = feed.Select(c => c.Title).ToList();
-            var pinnedIndex = order.IndexOf(pinnedTitle);
-            var urgentIndex = order.IndexOf(urgentTitle);
-            var normalIndex = order.IndexOf(normalTitle);
-            Assert.True(pinnedIndex >= 0 && urgentIndex >= 0 && normalIndex >= 0);
-            Assert.True(pinnedIndex < urgentIndex, "pinned content must come first");
-            Assert.True(urgentIndex < normalIndex, "urgent content must outrank normal content");
-        }
-
-        using (var scope = _fixture.Factory.Services.CreateScope())
-        {
-            var portal = scope.ServiceProvider.GetRequiredService<StudentPortalService>();
-            var news = await portal.GetNewsAsync(seed.StudentId, take: 100);
-            var pinned = news.Single(n => n.Title == pinnedTitle);
-            var urgent = news.Single(n => n.Title == urgentTitle);
-            Assert.True(pinned.IsImportant);
-            Assert.True(urgent.IsImportant);
-            Assert.Equal(30, urgent.Priority);
-            Assert.Equal("عاجل", ContentPriorities.Label(ContentPriorities.Urgent));
-        }
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, older, item => item.PublishAt = DateTime.Now.AddMinutes(-10));
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, newest, item => item.PublishAt = DateTime.Now.AddMinutes(-1));
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var content = scope.ServiceProvider.GetRequiredService<IContentQueryService>();
+        var portal = scope.ServiceProvider.GetRequiredService<StudentPortalService>();
+        var publicOrder = (await content.GetPublicAsync(search: marker)).Select(item => item.Title);
+        var portalOrder = (await portal.GetNewsAsync(seed.StudentId, take: 100)).Where(item => item.Title.Contains(marker));
+        Assert.Equal(new[] { pinned, newest, older }, publicOrder);
+        Assert.Equal(new[] { pinned, newest, older }, portalOrder.Select(item => item.Title));
+        Assert.True(portalOrder.Single(item => item.Title == pinned).IsImportant);
     }
 
     [Fact]
@@ -417,54 +296,11 @@ public class ContentAdminTests
     }
 
     [Fact]
-    public async Task Category_delete_is_refused_when_content_uses_it()
+    public async Task Retired_category_routes_are_not_accessible()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
-        var categoryName = ContentTestSupport.Unique("فئة مرتبطة");
-        var categorySlug = $"cat-{Guid.NewGuid():N}";
-        var categoryId = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory, categoryName, categorySlug);
-
-        var editedName = ContentTestSupport.Unique("فئة معدلة");
-        var editResponse = await admin.PostFormAsync($"/Content/Categories/Edit/{categoryId}",
-            $"/Content/Categories/Edit/{categoryId}", new[]
-            {
-                new KeyValuePair<string, string>("Name", editedName),
-                new KeyValuePair<string, string>("Slug", categorySlug),
-                new KeyValuePair<string, string>("SortOrder", "1"),
-                new KeyValuePair<string, string>("IsActive", "true")
-            });
-        editResponse.EnsureSuccessStatusCode();
-        Assert.True(await _fixture.Factory.WithDbAsync(db =>
-            db.ContentCategories.AnyAsync(c => c.Id == categoryId && c.Name == editedName)));
-
-        await ContentTestSupport.CreateContentViaHttpAsync(admin, _fixture.Factory,
-            ContentTestSupport.Unique("محتوى داخل فئة"), categoryId: categoryId);
-
-        var blocked = await admin.PostFormAsync("/Content",
-            $"/Content/Categories/Delete/{categoryId}", Array.Empty<KeyValuePair<string, string>>());
-        var blockedHtml = System.Net.WebUtility.HtmlDecode(await blocked.Content.ReadAsStringAsync());
-        Assert.Contains("لا يمكن حذف فئة مرتبطة بمحتوى", blockedHtml);
-        Assert.True(await _fixture.Factory.WithDbAsync(db =>
-            db.ContentCategories.AnyAsync(c => c.Id == categoryId)));
-
-        var emptyName = ContentTestSupport.Unique("فئة فارغة");
-        var emptyId = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory, emptyName, $"empty-{Guid.NewGuid():N}");
-        await admin.PostFormAsync("/Content",
-            $"/Content/Categories/Delete/{emptyId}", Array.Empty<KeyValuePair<string, string>>());
-        Assert.False(await _fixture.Factory.WithDbAsync(db =>
-            db.ContentCategories.AnyAsync(c => c.Id == emptyId)));
-
-        var duplicateSlug = $"dup-{Guid.NewGuid():N}";
-        await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory, ContentTestSupport.Unique("أصل"), duplicateSlug);
-        var duplicate = await admin.PostFormAsync("/Content/Categories/Create", "/Content/Categories/Create", new[]
-        {
-            new KeyValuePair<string, string>("Name", ContentTestSupport.Unique("مكرر")),
-            new KeyValuePair<string, string>("Slug", duplicateSlug),
-            new KeyValuePair<string, string>("SortOrder", "0"),
-            new KeyValuePair<string, string>("IsActive", "true")
-        });
-        var duplicateHtml = System.Net.WebUtility.HtmlDecode(await duplicate.Content.ReadAsStringAsync());
-        Assert.Contains("الرابط المختصر مستخدم بالفعل", duplicateHtml);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/Content/Categories")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/Content/Categories/Create")).StatusCode);
     }
 
     [Fact]
@@ -550,15 +386,8 @@ internal static class ContentTestSupport
     public static List<KeyValuePair<string, string>> ContentFields(
         string title,
         string? slug = null,
-        string type = ContentTypes.News,
         string body = "نص المحتوى التجريبي الكامل.",
         string? summary = null,
-        string audienceType = ContentAudienceTypes.All,
-        int? categoryId = null,
-        int? audienceCategoryId = null,
-        int? audienceCourseId = null,
-        int? audienceBatchId = null,
-        string priority = ContentPriorities.Normal,
         bool isPinned = false,
         DateTime? publishAt = null,
         DateTime? expireAt = null,
@@ -567,20 +396,13 @@ internal static class ContentTestSupport
     {
         var fields = new List<KeyValuePair<string, string>>
         {
-            new("Type", type),
             new("Title", title),
             new("Body", body),
-            new("AudienceType", audienceType),
-            new("Priority", priority),
             new("IsPinned", isPinned ? "true" : "false")
         };
 
         if (!string.IsNullOrWhiteSpace(slug)) fields.Add(new("Slug", slug));
         if (!string.IsNullOrWhiteSpace(summary)) fields.Add(new("Summary", summary));
-        if (categoryId.HasValue) fields.Add(new("CategoryId", categoryId.Value.ToString()));
-        if (audienceCategoryId.HasValue) fields.Add(new("AudienceCategoryId", audienceCategoryId.Value.ToString()));
-        if (audienceCourseId.HasValue) fields.Add(new("AudienceCourseId", audienceCourseId.Value.ToString()));
-        if (audienceBatchId.HasValue) fields.Add(new("AudienceBatchId", audienceBatchId.Value.ToString()));
         if (publishAt.HasValue) fields.Add(new("PublishAt", publishAt.Value.ToString("yyyy-MM-ddTHH:mm:ss")));
         if (expireAt.HasValue) fields.Add(new("ExpireAt", expireAt.Value.ToString("yyyy-MM-ddTHH:mm:ss")));
         if (!string.IsNullOrWhiteSpace(newTags)) fields.Add(new("NewTags", newTags));
@@ -595,14 +417,7 @@ internal static class ContentTestSupport
         TestAppFactory factory,
         string title,
         string? slug = null,
-        string type = ContentTypes.News,
         string body = "نص المحتوى التجريبي الكامل.",
-        string audienceType = ContentAudienceTypes.All,
-        int? categoryId = null,
-        int? audienceCategoryId = null,
-        int? audienceCourseId = null,
-        int? audienceBatchId = null,
-        string priority = ContentPriorities.Normal,
         bool isPinned = false,
         DateTime? publishAt = null,
         DateTime? expireAt = null,
@@ -610,9 +425,8 @@ internal static class ContentTestSupport
         IEnumerable<int>? tagIds = null)
     {
         var response = await admin.PostFormAsync("/Content/Create", "/Content/Create",
-            ContentFields(title, slug, type, body, null, audienceType, categoryId,
-                audienceCategoryId, audienceCourseId, audienceBatchId, priority, isPinned,
-                publishAt, expireAt, newTags, tagIds));
+            ContentFields(title, slug, body, isPinned: isPinned, publishAt: publishAt,
+                expireAt: expireAt, newTags: newTags, tagIds: tagIds));
         response.EnsureSuccessStatusCode();
         return await factory.WithDbAsync(db => db.ContentItems
             .Where(c => c.Title == title)
@@ -634,14 +448,11 @@ internal static class ContentTestSupport
         {
             var item = new ContentItem
             {
-                Type = ContentTypes.News,
                 Title = title,
                 Slug = $"test-{Guid.NewGuid():N}",
                 Body = "نص المحتوى التجريبي الكامل.",
                 Summary = "ملخص المحتوى التجريبي.",
                 Status = ContentStatuses.Published,
-                AudienceType = ContentAudienceTypes.All,
-                Priority = ContentPriorities.Normal,
                 PublishAt = DateTime.Now.AddMinutes(-5),
                 CreatedAt = DateTime.Now.AddMinutes(-5)
             };
@@ -650,23 +461,6 @@ internal static class ContentTestSupport
             await db.SaveChangesAsync();
             return item.Id;
         });
-
-    public static async Task<int> CreateCategoryViaHttpAsync(
-        AppClient admin, TestAppFactory factory, string name, string? slug = null)
-    {
-        var response = await admin.PostFormAsync("/Content/Categories/Create", "/Content/Categories/Create", new[]
-        {
-            new KeyValuePair<string, string>("Name", name),
-            new KeyValuePair<string, string>("Slug", slug ?? $"cat-{Guid.NewGuid():N}"),
-            new KeyValuePair<string, string>("SortOrder", "0"),
-            new KeyValuePair<string, string>("IsActive", "true")
-        });
-        response.EnsureSuccessStatusCode();
-        return await factory.WithDbAsync(db => db.ContentCategories
-            .Where(c => c.Name == name)
-            .Select(c => c.Id)
-            .SingleAsync());
-    }
 
     public static async Task<HttpResponseMessage> PostActionAsync(
         AppClient admin, string action, int id, IDictionary<string, string>? extra = null)

@@ -211,8 +211,6 @@ public record PortalNotice(
     string? Url,
     DateTime PublishedAt,
     bool IsImportant,
-    int Priority,
-    string? CategoryName,
     bool IsRead = false,
     int ContentItemId = 0);
 
@@ -253,8 +251,7 @@ public record PortalRecommendedCourse(
 
 /// <summary>
 /// One card in the «مخصص لك» feed. The ranking inputs are exposed so the order is testable:
-/// alert bucket, then audience match (course &gt; category &gt; batch &gt; all), then interest,
-/// then priority, then recency.
+/// operational alert bucket, interest, operational priority, pinned news and recency.
 /// </summary>
 public record PortalFeedCard(
     string Id,
@@ -269,8 +266,6 @@ public record PortalFeedCard(
     int Priority,
     string? CategoryName,
     string? Reason,
-    string AudienceType,
-    int AudienceRank,
     bool InterestMatch,
     bool IsPriorityAlert);
 

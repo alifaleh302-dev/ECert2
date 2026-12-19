@@ -21,7 +21,7 @@ public class ContentAnalyticsTests
     private TestAppFactory Factory => _fixture.Factory;
 
     [Fact]
-    public async Task Content_analytics_aggregates_reads_and_breaks_down_by_type_and_audience()
+    public async Task Content_analytics_keeps_read_counts_and_top_posts_without_taxonomy_breakdowns()
     {
         var courseId = await Factory.CreateCourseAsync($"دورة التحليلات {Guid.NewGuid():N}"[..24]);
         var students = new List<PortalSeed>();
@@ -34,8 +34,7 @@ public class ContentAnalyticsTests
         var firstTitle = ContentTestSupport.Unique("أكثر المحتوى قراءة");
         var secondTitle = ContentTestSupport.Unique("محتوى ثانٍ للتحليل");
         var firstId = await ContentTestSupport.InsertContentAsync(Factory, firstTitle);
-        var secondId = await ContentTestSupport.InsertContentAsync(Factory, secondTitle, item =>
-            item.Type = ContentTypes.Article);
+        var secondId = await ContentTestSupport.InsertContentAsync(Factory, secondTitle);
 
         using var scope = Factory.Services.CreateScope();
         var content = scope.ServiceProvider.GetRequiredService<IContentQueryService>();
@@ -59,13 +58,7 @@ public class ContentAnalyticsTests
         Assert.All(snapshot.TopContent, row => Assert.True(row.ReadCount > 0));
         var top = Assert.Single(snapshot.TopContent, row => row.ContentItemId == firstId);
         Assert.Equal(4, top.ReadCount);
-        Assert.Equal(ContentTypes.Label(ContentTypes.News), top.TypeLabel);
 
-        Assert.Contains(snapshot.ByType, row => row.Key == ContentTypes.News && row.Count >= 1);
-        Assert.Contains(snapshot.ByType, row => row.Key == ContentTypes.Article && row.Count >= 1);
-        Assert.Contains(snapshot.ByAudience, row => row.Key == ContentAudienceTypes.All && row.Count >= 2);
-        Assert.All(snapshot.ByType, row => Assert.False(string.IsNullOrWhiteSpace(row.Label)));
-        Assert.All(snapshot.ByAudience, row => Assert.False(string.IsNullOrWhiteSpace(row.Label)));
     }
 
     [Fact]
