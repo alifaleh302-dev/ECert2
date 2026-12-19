@@ -82,12 +82,10 @@
 .mc.is-enhanced .mc-file { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
 .mc-actions { display: flex; justify-content: flex-end; gap: .55rem; padding: .9rem clamp(1rem, 2.2vw, 2rem); border-block-start: 1px solid var(--a-border); border-end-start-radius: inherit; border-end-end-radius: inherit; background: var(--a-surface-2); }
 .mc-actions .btn { min-block-size: 2.65rem; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font-size: .88rem; font-weight: 750; }
-.mc-actions .mc-review { min-inline-size: 8rem; }
+.mc-actions .mc-publish { min-inline-size: 8rem; }
 .mc-dialog { inline-size: min(29rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); padding: 1.2rem; border: 1px solid var(--a-border); border-radius: 1rem; background: var(--a-surface); color: var(--a-text); }
 .mc-dialog::backdrop { background: #0f172a85; }
 .mc-dialog h2 { font-size: 1.2rem; font-weight: 800; }
-.mc-review__title { font-weight: 700; overflow-wrap: anywhere; }
-.mc-review__explain { color: var(--a-text-2); }
 .mc-dialog__actions { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: flex-end; margin-block-start: .85rem; }
 .mc .a-hint { margin-block-start: .35rem; }
 @media (max-width: 575.98px) {

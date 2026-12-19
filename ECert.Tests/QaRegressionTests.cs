@@ -42,7 +42,6 @@ public class QaRegressionTests
     [InlineData("/HomepageManage/SaveTheme", "PrimaryColor")]
     [InlineData("/HomepageManage/ToggleSection", "id")]
     [InlineData("/Content/PublishNow/1", "id")]
-    [InlineData("/Content/Archive/1", "id")]
     public async Task Post_without_antiforgery_token_is_rejected(string action, string field)
     {
         var admin = await SignInAdminAsync();

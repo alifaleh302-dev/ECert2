@@ -53,8 +53,7 @@ public class SeoController : Controller
         }
 
         var content = await _db.ContentItems.AsNoTracking()
-            .Where(c => (c.Status == ContentStatuses.Published ||
-                         (c.Status == ContentStatuses.Scheduled && c.PublishAt != null)) &&
+            .Where(c => c.Status == ContentStatuses.Published &&
                         (c.PublishAt == null || c.PublishAt <= now) &&
                         (c.ExpireAt == null || c.ExpireAt >= now))
             .Select(c => new { c.Id, c.Slug, c.LegacyPostId, c.PublishAt, c.UpdatedAt, c.CreatedAt })

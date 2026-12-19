@@ -89,6 +89,7 @@ public class PerformanceIndexSchemaMigrationTests
 
         await factory.ExecuteRawAsync(@"
 ALTER TABLE `ContentItems` DROP INDEX `IX_ContentItems_Status_UpdatedAt`;
+ALTER TABLE `ContentItems` DROP INDEX `IX_ContentItems_Status_PublishAt`;
 ALTER TABLE `ContentItems` MODIFY `Status` LONGTEXT NOT NULL;");
 
         Assert.False(await factory.IndexExistsAsync("ContentItems", "IX_ContentItems_Status_UpdatedAt"));

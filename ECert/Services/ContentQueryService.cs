@@ -27,7 +27,10 @@ public sealed partial class ContentQueryService : IContentQueryService
                                      (c.Summary != null && c.Summary.Contains(term)) ||
                                      (c.Body != null && c.Body.Contains(term)));
         }
-        if (!string.IsNullOrWhiteSpace(query.Status)) items = items.Where(c => c.Status == query.Status);
+        if (query.Status == ContentStatuses.Published)
+            items = items.Where(c => c.Status == ContentStatuses.Published);
+        else if (query.Status == ContentStatuses.Draft)
+            items = items.Where(c => c.Status != ContentStatuses.Published);
         if (query.IsPinned is not null) items = items.Where(c => c.IsPinned == query.IsPinned);
         if (query.From is DateTime from) items = items.Where(c => c.CreatedAt >= from.Date);
         if (query.To is DateTime to)
@@ -79,8 +82,7 @@ public sealed partial class ContentQueryService : IContentQueryService
     }
 
     private IQueryable<ContentItem> LiveItems(DateTime now) => _db.ContentItems.AsNoTracking()
-        .Where(c => (c.Status == ContentStatuses.Published ||
-                     (c.Status == ContentStatuses.Scheduled && c.PublishAt != null)) &&
+        .Where(c => c.Status == ContentStatuses.Published &&
                     (c.PublishAt == null || c.PublishAt <= now) &&
                     (c.ExpireAt == null || c.ExpireAt >= now));
 

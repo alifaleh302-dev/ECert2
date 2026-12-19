@@ -29,62 +29,17 @@ public sealed class ContentWorkflowService
         _audit = audit;
     }
 
-    public Task<ContentWorkflowResult> SubmitForReviewAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.InReview, actor, ct, requiredFrom: ContentStatuses.Draft);
-
-    /// <summary>
-    /// Review request from the create/edit form. The editor may save an item in any state, so this
-    /// keeps the original behavior of relying only on the transition table (no source-state guard).
-    /// </summary>
-    public Task<ContentWorkflowResult> RequestReviewAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.InReview, actor, ct);
-
-    public Task<ContentWorkflowResult> ApproveAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.Published, actor, ct, requiredFrom: ContentStatuses.InReview);
-
-    public Task<ContentWorkflowResult> ReturnToDraftAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.Draft, actor, ct, requiredFrom: ContentStatuses.InReview);
-
     public Task<ContentWorkflowResult> PublishNowAsync(int id, string actor, CancellationToken ct = default) =>
         TransitionAsync(id, ContentStatuses.Published, actor, ct);
 
     public Task<ContentWorkflowResult> UnpublishAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.Draft, actor, ct,
-            requiredFrom: ContentStatuses.Published, alternateFrom: ContentStatuses.Scheduled);
-
-    public Task<ContentWorkflowResult> ArchiveAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.Archived, actor, ct);
-
-    public Task<ContentWorkflowResult> RestoreAsync(int id, string actor, CancellationToken ct = default) =>
-        TransitionAsync(id, ContentStatuses.Draft, actor, ct,
-            requiredFrom: ContentStatuses.Archived, alternateFrom: ContentStatuses.Expired);
-
-    public async Task<ContentWorkflowResult> ScheduleAsync(
-        int id, DateTime? publishAt, string actor, CancellationToken ct = default)
-    {
-        var item = await _db.ContentItems.FirstOrDefaultAsync(c => c.Id == id, ct);
-        if (item is null) return ContentWorkflowResult.Missing();
-
-        if (publishAt.HasValue) item.PublishAt = publishAt;
-        var error = await TrySetStatusAsync(item, ContentStatuses.Scheduled, actor, ct);
-        return error is null ? ContentWorkflowResult.Ok() : ContentWorkflowResult.Fail(error);
-    }
+        TransitionAsync(id, ContentStatuses.Draft, actor, ct);
 
     private async Task<ContentWorkflowResult> TransitionAsync(
-        int id, string target, string actor, CancellationToken ct,
-        string? requiredFrom = null, string? alternateFrom = null)
+        int id, string target, string actor, CancellationToken ct)
     {
         var item = await _db.ContentItems.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (item is null) return ContentWorkflowResult.Missing();
-
-        if (requiredFrom is not null &&
-            item.Status != requiredFrom &&
-            (alternateFrom is null || item.Status != alternateFrom))
-        {
-            return ContentWorkflowResult.Fail(
-                $"هذا الإجراء متاح فقط من الحالة «{ContentStatuses.Label(requiredFrom)}»" +
-                (alternateFrom is null ? "." : $" أو «{ContentStatuses.Label(alternateFrom)}»."));
-        }
 
         var error = await TrySetStatusAsync(item, target, actor, ct);
         return error is null ? ContentWorkflowResult.Ok() : ContentWorkflowResult.Fail(error);
@@ -99,21 +54,10 @@ public sealed class ContentWorkflowService
         {
             var publishError = ValidatePublish(item);
             if (publishError is not null) return publishError;
-            if (item.Status == ContentStatuses.Scheduled &&
-                item.PublishAt.HasValue && item.PublishAt.Value > DateTime.Now)
-                return "لا يمكن نشر عنصر مجدول قبل موعد النشر المحدد.";
             item.PublishAt = DateTime.Now;
             item.PublishedBy = actor;
         }
-        else if (target == ContentStatuses.Scheduled)
-        {
-            if (item.PublishAt is null || item.PublishAt <= DateTime.Now)
-                return "حدد موعد نشر مستقبلي قبل الجدولة.";
-            var publishError = ValidatePublish(item);
-            if (publishError is not null) return publishError;
-        }
-        else if (target == ContentStatuses.Draft &&
-                 item.Status is ContentStatuses.Published or ContentStatuses.Scheduled)
+        else
         {
             item.PublishAt = null;
             item.PublishedBy = null;
@@ -122,7 +66,7 @@ public sealed class ContentWorkflowService
         var oldStatus = item.Status;
         item.Status = target;
         item.UpdatedAt = DateTime.Now;
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(actor, "ContentStatusChange", "ContentItem", item.Id, oldStatus, target);
         return null;
     }

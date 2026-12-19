@@ -2,7 +2,7 @@
 @{
     var isEdit = Model.Id > 0;
     var formAction = isEdit ? "Edit" : "Create";
-    var isDraft = string.IsNullOrWhiteSpace(Model.Status) || Model.Status == ContentStatuses.Draft;
+    var isDraft = !ContentStatuses.IsVisible(Model.Status);
     var coverExists = !string.IsNullOrWhiteSpace(Model.CoverImageUrl);
 }
 
@@ -71,7 +71,7 @@
             @if (isDraft)
             {
                 <button type="submit" name="submitAction" value="draft" class="btn btn-outline-secondary mc-save"><i class="bi bi-save" aria-hidden="true"></i> حفظ مسودة</button>
-                <button type="submit" name="submitAction" value="review" class="btn btn-primary mc-review" data-review-trigger>مراجعة النشر <i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                <button type="submit" name="submitAction" value="publish" class="btn btn-primary mc-publish"><i class="bi bi-send" aria-hidden="true"></i> نشر</button>
             }
             else
             {
@@ -89,17 +89,4 @@
             <button type="button" class="btn btn-primary" data-link-accept>إضافة الرابط</button>
         </div>
     </dialog>
-    @if (isDraft)
-    {
-        <dialog class="mc-dialog" data-review-dialog aria-labelledby="mc-review-title">
-            <h2 id="mc-review-title">مراجعة النشر</h2>
-            <p class="mc-review__title" data-review-title></p>
-            <p>القناة: <strong data-channel-name>الموقع</strong></p>
-            <p class="mc-review__explain">سيُحفظ المنشور ويُرسل للمراجعة. لن يُنشر الآن أو يُرسل لأي منصة خارجية.</p>
-            <div class="mc-dialog__actions">
-                <button type="button" class="btn btn-outline-secondary" data-review-close>العودة للتحرير</button>
-                <button type="submit" name="submitAction" value="review" class="btn btn-primary">حفظ وإرسال للمراجعة</button>
-            </div>
-        </dialog>
-    }
 </form>

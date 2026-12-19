@@ -48,7 +48,7 @@ public class ContentAdminTests
     }
 
     [Fact]
-    public async Task Draft_review_publish_workflow_enforces_transitions_and_audits()
+    public async Task Draft_publish_workflow_enforces_transitions_and_audits()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
         var title = ContentTestSupport.Unique("مسار تحريري");
@@ -56,29 +56,26 @@ public class ContentAdminTests
 
         Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
 
-        await ContentTestSupport.PostActionAsync(admin, "Approve", id);
+        foreach (var removedAction in new[] { "SubmitForReview", "Approve", "ReturnToDraft", "Schedule" })
+        {
+            using var response = await ContentTestSupport.PostActionAsync(admin, removedAction, id);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
         Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
 
-        await ContentTestSupport.PostActionAsync(admin, "SubmitForReview", id);
-        Assert.Equal(ContentStatuses.InReview, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
+        await ContentTestSupport.PostActionAsync(admin, "PublishNow", id);
+        Assert.Equal(ContentStatuses.Published, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
 
-        await ContentTestSupport.PostActionAsync(admin, "ReturnToDraft", id);
+        await ContentTestSupport.PostActionAsync(admin, "Unpublish", id);
         Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
-
-        await ContentTestSupport.PostActionAsync(admin, "SubmitForReview", id);
-        await ContentTestSupport.PostActionAsync(admin, "Approve", id);
-        Assert.Equal(ContentStatuses.Published, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
-
-        await ContentTestSupport.PostActionAsync(admin, "SubmitForReview", id);
-        Assert.Equal(ContentStatuses.Published, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
 
         var auditCount = await _fixture.Factory.WithDbAsync(db => db.AuditLogs.CountAsync(a =>
             a.EntityType == "ContentItem" && a.EntityId == id && a.Action == "ContentStatusChange"));
-        Assert.True(auditCount >= 4, $"expected at least 4 status audit rows, got {auditCount}");
+        Assert.Equal(2, auditCount);
     }
 
     [Fact]
-    public async Task Composer_persists_formatting_and_keeps_public_view_hidden_until_approval()
+    public async Task Composer_saves_a_private_draft_then_publishes_directly_with_formatting()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
         var anonymous = AppClient.Create(_fixture.Factory);
@@ -89,27 +86,34 @@ public class ContentAdminTests
         Assert.DoesNotContain("name=\"CategoryId\"", createHtml);
         Assert.DoesNotContain("name=\"NewTags\"", createHtml);
         Assert.DoesNotContain("name=\"TagIds\"", createHtml);
+        Assert.Contains("value=\"publish\"", createHtml);
+        Assert.DoesNotContain("data-review-dialog", createHtml);
+        Assert.DoesNotContain("المراجعة", WebUtility.HtmlDecode(createHtml));
+        Assert.DoesNotContain("value=\"review\"", createHtml);
         var fields = new Dictionary<string, string>
         {
             ["MediaComposer"] = "true",
             ["Title"] = title,
-            ["Body"] = "النص للمراجعة",
-            ["BodyMarkup"] = "<body-v1><p>النص <strong>للمراجعة</strong></p></body-v1>",
-            ["submitAction"] = "review"
+            ["Body"] = "النص للنشر",
+            ["BodyMarkup"] = "<body-v1><p>النص <strong>للنشر</strong></p></body-v1>",
+            ["submitAction"] = "draft"
         };
 
         var response = await admin.PostFormAsync("/Content/Create", "/Content/Create", fields);
         response.EnsureSuccessStatusCode();
         var item = await _fixture.Factory.WithDbAsync(db => db.ContentItems.SingleAsync(c => c.Title == title));
-        Assert.Equal("النص للمراجعة", item.Body);
-        Assert.Equal(ContentStatuses.InReview, item.Status);
+        Assert.Equal("النص للنشر", item.Body);
+        Assert.Equal(ContentStatuses.Draft, item.Status);
         Assert.Contains("<strong>", item.BodyMarkup);
         Assert.Contains("<strong>", await admin.GetStringAsync($"/Content/Details/{item.Id}"));
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/Posts/Details/{item.Slug}")).StatusCode);
 
-        await ContentTestSupport.PostActionAsync(admin, "Approve", item.Id);
+        var editPath = $"/Content/Edit/{item.Id}";
+        fields["submitAction"] = "publish";
+        (await admin.PostFormAsync(editPath, editPath, fields)).EnsureSuccessStatusCode();
+        Assert.Equal(ContentStatuses.Published, (await ContentTestSupport.GetContentAsync(_fixture.Factory, item.Id)).Status);
         var html = WebUtility.HtmlDecode(await anonymous.GetStringAsync($"/Posts/Details/{item.Slug}"));
-        Assert.Contains("<strong>للمراجعة</strong>", html);
+        Assert.Contains("<strong>للنشر</strong>", html);
         Assert.DoesNotContain(">إعلان</span>", html);
     }
 
@@ -127,6 +131,7 @@ public class ContentAdminTests
         {
             var item = await db.ContentItems.Include(c => c.Tags).SingleAsync(c => c.Id == id);
             item.CoverImageUrl = "/uploads/content/existing-cover.png";
+            item.PublishAt = DateTime.Today.AddDays(2).AddHours(10); // Historical data, not editable in the composer.
             item.Summary = "ملخص سابق";
             await db.SaveChangesAsync();
             return item;
@@ -161,55 +166,42 @@ public class ContentAdminTests
     }
 
     [Fact]
-    public async Task Scheduled_content_is_hidden_before_publish_and_visible_after()
+    public async Task Legacy_create_and_edit_cannot_set_a_publish_date()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
-        var title = ContentTestSupport.Unique("محتوى مجدول");
-        var future = DateTime.Now.AddHours(2);
+        var title = ContentTestSupport.Unique("لا جدولة");
+        var future = DateTime.Now.AddDays(2);
         var id = await ContentTestSupport.CreateContentViaHttpAsync(admin, _fixture.Factory, title, publishAt: future);
-        var slug = (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Slug;
-        Assert.False(string.IsNullOrWhiteSpace(slug));
-
-        await ContentTestSupport.PostActionAsync(admin, "Schedule", id,
-            new Dictionary<string, string> { ["publishAt"] = future.ToString("yyyy-MM-ddTHH:mm:ss") });
-        Assert.Equal(ContentStatuses.Scheduled, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
-
-        var anonymous = AppClient.Create(_fixture.Factory);
-        var beforeHtml = System.Net.WebUtility.HtmlDecode(
-            await anonymous.GetStringAsync($"/Posts?search={Uri.EscapeDataString(title)}"));
-        Assert.DoesNotContain($"/Posts/Details/{slug}", beforeHtml);
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/Posts/Details/{slug}")).StatusCode);
+        Assert.Null((await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).PublishAt);
 
         await ContentTestSupport.PostActionAsync(admin, "PublishNow", id);
-        Assert.Equal(ContentStatuses.Scheduled, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).Status);
+        var published = await ContentTestSupport.GetContentAsync(_fixture.Factory, id);
+        Assert.Equal(ContentStatuses.Published, published.Status);
+        Assert.NotNull(published.PublishAt);
 
-        await _fixture.Factory.WithDbAsync(async db =>
-        {
-            var item = await db.ContentItems.FirstAsync(c => c.Id == id);
-            item.PublishAt = DateTime.Now.AddMinutes(-1);
-            await db.SaveChangesAsync();
-            return true;
-        });
+        var path = $"/Content/Edit/{id}";
+        var fields = ContentTestSupport.ContentFields(title, slug: published.Slug, publishAt: future);
+        (await admin.PostFormAsync(path, path, fields)).EnsureSuccessStatusCode();
+        Assert.Equal(published.PublishAt, (await ContentTestSupport.GetContentAsync(_fixture.Factory, id)).PublishAt);
+    }
 
-        var afterDue = await ContentTestSupport.GetContentAsync(_fixture.Factory, id);
-        Assert.Equal(ContentStatuses.Scheduled, afterDue.Status);
-        Assert.True(afterDue.PublishAt < DateTime.Now);
+    [Fact]
+    public async Task Admin_status_filter_exposes_only_draft_and_published()
+    {
+        var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
+        var marker = ContentTestSupport.Unique("اختبار الحالة");
+        var draftTitle = $"{marker} مسودة";
+        var publishedTitle = $"{marker} منشور";
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, draftTitle, item => item.Status = "InReview");
+        await ContentTestSupport.InsertContentAsync(_fixture.Factory, publishedTitle);
 
-        using (var scope = _fixture.Factory.Services.CreateScope())
-        {
-            var content = scope.ServiceProvider.GetRequiredService<IContentQueryService>();
-            var publicItems = await content.GetPublicAsync(search: title, take: 100);
-            Assert.Contains(publicItems, c => c.Title == title);
-        }
-
-        var indexHtml = System.Net.WebUtility.HtmlDecode(
-            await anonymous.GetStringAsync($"/Posts?search={Uri.EscapeDataString(title)}"));
-        Assert.Contains($"/Posts/Details/{slug}", indexHtml);
-        Assert.Contains(title, indexHtml);
-        var details = await anonymous.GetAsync($"/Posts/Details/{slug}");
-        Assert.True(details.StatusCode == HttpStatusCode.OK,
-            $"Details returned {(int)details.StatusCode}; body: {await details.Content.ReadAsStringAsync()}");
-        Assert.Contains(title, System.Net.WebUtility.HtmlDecode(await details.Content.ReadAsStringAsync()));
+        var html = WebUtility.HtmlDecode(await admin.GetStringAsync($"/Content?status=Draft&search={Uri.EscapeDataString(marker)}"));
+        Assert.Contains(draftTitle, html);
+        Assert.DoesNotContain(publishedTitle, html);
+        Assert.Contains("value=\"Draft\"", html);
+        Assert.Contains("value=\"Published\"", html);
+        Assert.DoesNotContain("value=\"InReview\"", html);
+        Assert.DoesNotContain("قيد المراجعة", html);
     }
 
     [Fact]

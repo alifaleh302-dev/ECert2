@@ -34,58 +34,20 @@ public class ContentServiceTests
         using var scope = Factory.Services.CreateScope();
         var workflow = scope.ServiceProvider.GetRequiredService<ContentWorkflowService>();
 
-        var blocked = await workflow.ApproveAsync(id, "tester");
-        Assert.NotNull(blocked.Error);
-        Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
-
-        Assert.True((await workflow.SubmitForReviewAsync(id, "tester")).Succeeded);
-        Assert.Equal(ContentStatuses.InReview, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
-
-        Assert.True((await workflow.ReturnToDraftAsync(id, "tester")).Succeeded);
-        Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
-
-        Assert.True((await workflow.SubmitForReviewAsync(id, "tester")).Succeeded);
-        Assert.True((await workflow.ApproveAsync(id, "reviewer")).Succeeded);
+        Assert.False((await workflow.UnpublishAsync(id, "tester")).Succeeded);
+        Assert.True((await workflow.PublishNowAsync(id, "tester")).Succeeded);
+        Assert.False((await workflow.PublishNowAsync(id, "tester")).Succeeded);
 
         var published = await Factory.WithDbAsync(db => db.ContentItems.AsNoTracking()
             .FirstAsync(c => c.Id == id));
         Assert.Equal(ContentStatuses.Published, published.Status);
-        Assert.Equal("reviewer", published.PublishedBy);
+        Assert.Equal("tester", published.PublishedBy);
         Assert.NotNull(published.PublishAt);
 
+        Assert.True((await workflow.UnpublishAsync(id, "tester")).Succeeded);
         var auditCount = await Factory.WithDbAsync(db => db.AuditLogs.CountAsync(a =>
             a.EntityType == "ContentItem" && a.EntityId == id && a.Action == "ContentStatusChange"));
-        Assert.True(auditCount >= 4, $"expected at least 4 status audit rows, got {auditCount}");
-
-        Assert.True((await workflow.ArchiveAsync(id, "tester")).Succeeded);
-        Assert.Equal(ContentStatuses.Archived, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
-
-        Assert.True((await workflow.RestoreAsync(id, "tester")).Succeeded);
-        Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
-    }
-
-    [Fact]
-    public async Task Workflow_service_schedule_requires_a_future_time()
-    {
-        var title = ContentTestSupport.Unique("جدولة خدمة");
-        var id = await ContentTestSupport.InsertContentAsync(Factory, title, item =>
-        {
-            item.Status = ContentStatuses.Draft;
-            item.PublishAt = null;
-        });
-
-        using var scope = Factory.Services.CreateScope();
-        var workflow = scope.ServiceProvider.GetRequiredService<ContentWorkflowService>();
-
-        var missingTime = await workflow.ScheduleAsync(id, null, "tester");
-        Assert.NotNull(missingTime.Error);
-        Assert.Equal(ContentStatuses.Draft, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
-
-        var future = DateTime.Now.AddHours(2);
-        Assert.True((await workflow.ScheduleAsync(id, future, "tester")).Succeeded);
-        var scheduled = await ContentTestSupport.GetContentAsync(Factory, id);
-        Assert.Equal(ContentStatuses.Scheduled, scheduled.Status);
-        Assert.True(scheduled.PublishAt >= future.AddSeconds(-1));
+        Assert.Equal(2, auditCount);
     }
 
     [Fact]
@@ -110,19 +72,19 @@ public class ContentServiceTests
     }
 
     [Fact]
-    public async Task Create_with_review_action_moves_to_in_review_and_audits()
+    public async Task Create_with_publish_action_publishes_and_audits()
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
-        var title = ContentTestSupport.Unique("إنشاء ومراجعة");
+        var title = ContentTestSupport.Unique("إنشاء ونشر");
 
-        var fields = ContentTestSupport.ContentFields(title, body: "نص كامل للمراجعة.");
-        fields.Add(new KeyValuePair<string, string>("submitAction", "review"));
+        var fields = ContentTestSupport.ContentFields(title, body: "نص كامل للنشر.");
+        fields.Add(new KeyValuePair<string, string>("submitAction", "publish"));
         var response = await admin.PostFormAsync("/Content/Create", "/Content/Create", fields);
         response.EnsureSuccessStatusCode();
 
         var id = await Factory.WithDbAsync(db => db.ContentItems
             .Where(c => c.Title == title).Select(c => c.Id).SingleAsync());
-        Assert.Equal(ContentStatuses.InReview, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
+        Assert.Equal(ContentStatuses.Published, (await ContentTestSupport.GetContentAsync(Factory, id)).Status);
 
         var statusAudit = await Factory.WithDbAsync(db => db.AuditLogs.CountAsync(a =>
             a.EntityType == "ContentItem" && a.EntityId == id && a.Action == "ContentStatusChange"));

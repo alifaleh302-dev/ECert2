@@ -61,7 +61,8 @@ public class EditorialMetadataMigrationTests
         Assert.Equal(5, actual.Count);
         Assert.Equal(ContentStatuses.Published, actual["migration-public"].Status);
         Assert.True(actual["migration-public"].IsPinned);
-        Assert.Equal(ContentStatuses.Archived, actual["migration-archived"].Status);
+        // The two-state workflow folds every legacy non-public state into a draft.
+        Assert.Equal(ContentStatuses.Draft, actual["migration-archived"].Status);
         foreach (var title in new[] { "migration-students", "migration-course", "migration-unknown" })
         {
             var item = actual[title];

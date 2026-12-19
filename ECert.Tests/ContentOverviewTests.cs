@@ -29,8 +29,9 @@ public class ContentOverviewTests(AppFixture fixture)
         var mostRead = await Post("النص الأول", c => c.UpdatedAt = newestEdit.AddMinutes(-2));
         var secondRead = await Post("النص الثاني", c => c.UpdatedAt = newestEdit.AddMinutes(-1));
         var oldRead = await Post("قراءة قديمة", c => c.UpdatedAt = now.AddDays(-1));
-        var archived = await Post("مؤرشف", c => c.Status = ContentStatuses.Archived);
-        var scheduled = await Post("مجدول", c => { c.Status = ContentStatuses.Scheduled; c.PublishAt = now; });
+        // Raw legacy rows must stay out of published results, even before normalization.
+        var archived = await Post("مؤرشف", c => c.Status = "Archived");
+        var scheduled = await Post("مجدول", c => { c.Status = "Scheduled"; c.PublishAt = now; });
         var expired = await Post("منتهي", c => c.ExpireAt = now.AddMinutes(-1));
 
         await factory.WithDbAsync(async db =>

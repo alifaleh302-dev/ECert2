@@ -129,12 +129,12 @@ public class ContentPublicPortalTests
         await ContentTestSupport.InsertContentAsync(_fixture.Factory, reviewTitle, item =>
         {
             item.Slug = reviewSlug;
-            item.Status = ContentStatuses.InReview;
+            item.Status = "InReview";
         });
         await ContentTestSupport.InsertContentAsync(_fixture.Factory, archivedTitle, item =>
         {
             item.Slug = archivedSlug;
-            item.Status = ContentStatuses.Archived;
+            item.Status = "Archived";
         });
         await ContentTestSupport.InsertContentAsync(_fixture.Factory, futureTitle, item =>
         {

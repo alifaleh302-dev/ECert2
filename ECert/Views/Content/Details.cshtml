@@ -6,7 +6,7 @@
     ViewData["PageDesc"] = "تفاصيل المحتوى وإجراءات دورة حياته";
     Layout = "_AdminLayout";
     var canManage = ViewData["CanManage"] is bool value && value;
-    var status = Model.Status;
+    var isPublished = ContentStatuses.IsVisible(Model.Status);
 }
 
 <div class="page-header">
@@ -48,9 +48,11 @@
         <hr />
         <div class="row g-3 small text-muted">
             <div class="col-md-4"><strong>الكاتب:</strong> @(string.IsNullOrWhiteSpace(Model.Author) ? "—" : Model.Author)</div>
-            <div class="col-md-4"><strong>المراجع:</strong> @(string.IsNullOrWhiteSpace(Model.Reviewer) ? "—" : Model.Reviewer)</div>
             <div class="col-md-4"><strong>الناشر:</strong> @(string.IsNullOrWhiteSpace(Model.PublishedBy) ? "—" : Model.PublishedBy)</div>
-            <div class="col-md-4"><strong>تاريخ النشر:</strong> @(Model.PublishAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</div>
+            @if (isPublished)
+            {
+                <div class="col-md-4"><strong>تاريخ النشر:</strong> @(Model.PublishAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</div>
+            }
             <div class="col-md-4"><strong>تاريخ الانتهاء:</strong> @(Model.ExpireAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</div>
             <div class="col-md-4"><strong>آخر تحديث:</strong> @((Model.UpdatedAt ?? Model.CreatedAt).ToString("yyyy-MM-dd HH:mm"))</div>
             @if (Model.LegacyPostId is int legacyId)
@@ -67,80 +69,18 @@
     <div class="a-card">
         <div class="a-card__body">
             <h3 class="a-form__section-title"><i class="bi bi-diagram-3"></i> إجراءات النشر</h3>
-            <p class="a-form__section-desc">تنتقل الحالة وفق مسار تحريري محكوم، وكل انتقال يُسجَّل في سجل التدقيق.</p>
+            <p class="a-form__section-desc">يمكنك نشر المسودة أو إلغاء نشر المحتوى وإعادته إلى المسودات.</p>
             <div class="d-flex flex-wrap gap-2">
-                @if (status == ContentStatuses.Draft)
+                @if (isPublished)
                 {
-                    <form asp-action="SubmitForReview" asp-route-id="@Model.Id" method="post" class="d-inline">
-                        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-send"></i> إرسال للمراجعة</button>
-                    </form>
-                    <form asp-action="PublishNow" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="نشر المحتوى الآن؟">
-                        <button type="submit" class="btn btn-success"><i class="bi bi-broadcast"></i> نشر الآن</button>
-                    </form>
-                    <form asp-action="Schedule" asp-route-id="@Model.Id" method="post" class="d-flex align-items-end gap-2">
-                        <div>
-                            <label class="a-field__label" for="draftPublishAt">موعد النشر</label>
-                            <input id="draftPublishAt" type="datetime-local" name="publishAt" class="form-control" value="@Model.PublishAt?.ToString("yyyy-MM-ddTHH:mm")" />
-                        </div>
-                        <button type="submit" class="btn btn-outline-info"><i class="bi bi-calendar-plus"></i> جدولة</button>
-                    </form>
-                    <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="أرشفة المحتوى؟" data-confirm-tone="danger">
-                        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-archive"></i> أرشفة</button>
-                    </form>
-                }
-                else if (status == ContentStatuses.InReview)
-                {
-                    <form asp-action="Approve" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="اعتماد المحتوى ونشره؟">
-                        <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> اعتماد ونشر</button>
-                    </form>
-                    <form asp-action="ReturnToDraft" asp-route-id="@Model.Id" method="post" class="d-inline">
-                        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-return-right"></i> إعادة إلى المسودة</button>
-                    </form>
-                    <form asp-action="Schedule" asp-route-id="@Model.Id" method="post" class="d-flex align-items-end gap-2">
-                        <div>
-                            <label class="a-field__label" for="reviewPublishAt">موعد النشر</label>
-                            <input id="reviewPublishAt" type="datetime-local" name="publishAt" class="form-control" value="@Model.PublishAt?.ToString("yyyy-MM-ddTHH:mm")" />
-                        </div>
-                        <button type="submit" class="btn btn-outline-info"><i class="bi bi-calendar-plus"></i> جدولة</button>
-                    </form>
-                    <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="أرشفة المحتوى؟" data-confirm-tone="danger">
-                        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-archive"></i> أرشفة</button>
-                    </form>
-                }
-                else if (status == ContentStatuses.Scheduled)
-                {
-                    <form asp-action="PublishNow" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="نشر المحتوى الآن؟">
-                        <button type="submit" class="btn btn-success"><i class="bi bi-broadcast"></i> نشر الآن</button>
-                    </form>
-                    <form asp-action="Unpublish" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="إلغاء الجدولة وإعادة المحتوى إلى المسودة؟">
-                        <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-circle"></i> إلغاء الجدولة</button>
-                    </form>
-                    <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="أرشفة المحتوى؟" data-confirm-tone="danger">
-                        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-archive"></i> أرشفة</button>
-                    </form>
-                }
-                else if (status == ContentStatuses.Published)
-                {
-                    <form asp-action="Unpublish" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="إلغاء نشر المحتوى؟">
+                    <form asp-action="Unpublish" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="إلغاء نشر المحتوى وإعادته إلى المسودة؟">
                         <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-circle"></i> إلغاء النشر</button>
                     </form>
-                    <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="أرشفة المحتوى؟" data-confirm-tone="danger">
-                        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-archive"></i> أرشفة</button>
-                    </form>
                 }
-                else if (status == ContentStatuses.Expired)
+                else
                 {
-                    <form asp-action="Restore" asp-route-id="@Model.Id" method="post" class="d-inline">
-                        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-arrow-counterclockwise"></i> إعادة إلى المسودة</button>
-                    </form>
-                    <form asp-action="Archive" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="أرشفة المحتوى؟" data-confirm-tone="danger">
-                        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-archive"></i> أرشفة</button>
-                    </form>
-                }
-                else if (status == ContentStatuses.Archived)
-                {
-                    <form asp-action="Restore" asp-route-id="@Model.Id" method="post" class="d-inline">
-                        <button type="submit" class="btn btn-outline-primary"><i class="bi bi-arrow-counterclockwise"></i> استعادة إلى المسودة</button>
+                    <form asp-action="PublishNow" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="نشر المحتوى الآن؟">
+                        <button type="submit" class="btn btn-success"><i class="bi bi-broadcast"></i> نشر الآن</button>
                     </form>
                 }
             </div>

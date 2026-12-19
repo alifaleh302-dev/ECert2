@@ -11,8 +11,7 @@ internal static class LegacyPostPublication
         db.Posts.AsNoTracking().Where(p => p.Status == "Published" &&
             (p.PublishedAt == null || p.PublishedAt <= now) &&
             !db.ContentItems.Any(c => c.LegacyPostId == p.PostId &&
-                ((c.Status != ContentStatuses.Published && c.Status != ContentStatuses.Scheduled) ||
-                 (c.Status == ContentStatuses.Scheduled && c.PublishAt == null) ||
+                (c.Status != ContentStatuses.Published ||
                  (c.PublishAt != null && c.PublishAt > now) ||
                  (c.ExpireAt != null && c.ExpireAt < now))));
 }

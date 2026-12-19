@@ -120,7 +120,6 @@ public class ContentController : Controller
             model.CoverImageUrl = null;
             model.TagIds.Clear();
             model.NewTags = null;
-            model.PublishAt = null;
             model.ExpireAt = null;
         }
 
@@ -141,7 +140,6 @@ public class ContentController : Controller
             CoverImageUrl = string.IsNullOrWhiteSpace(model.CoverImageUrl) ? null : model.CoverImageUrl.Trim(),
             Status = ContentStatuses.Draft,
             IsPinned = model.IsPinned,
-            PublishAt = model.PublishAt,
             ExpireAt = model.ExpireAt,
             Author = UserName,
             CreatedAt = DateTime.Now
@@ -158,16 +156,13 @@ public class ContentController : Controller
         await _taxonomy.ApplyTagsAsync(item, model.TagIds, model.NewTags, ct);
         await _audit.LogAsync(UserName, "Create", "ContentItem", item.Id, null, item.Status);
 
-        if (string.Equals(submitAction, "review", StringComparison.Ordinal))
+        if (string.Equals(submitAction, "publish", StringComparison.Ordinal))
         {
-            var result = await _workflow.RequestReviewAsync(item.Id, UserName, ct);
-            if (result.Error is not null) TempData["Error"] = result.Error;
-            else TempData["Success"] = "تم حفظ المحتوى وإرساله للمراجعة.";
+            var result = await _workflow.PublishNowAsync(item.Id, UserName, ct);
+            return FinishWorkflow(result, item.Id, "تم نشر المحتوى.");
         }
-        else
-        {
-            TempData["Success"] = "تم حفظ المسودة.";
-        }
+
+        TempData["Success"] = "تم حفظ المسودة.";
 
         return RedirectToAction(nameof(Details), new { id = item.Id });
     }
@@ -226,7 +221,6 @@ public class ContentController : Controller
         {
             item.Summary = string.IsNullOrWhiteSpace(model.Summary) ? null : model.Summary.Trim();
             item.IsPinned = model.IsPinned;
-            item.PublishAt = model.PublishAt;
             item.ExpireAt = model.ExpireAt;
             item.Slug = await _taxonomy.EnsureUniqueContentSlugAsync(model.Slug, item.Title, item.Id, ct);
             await _taxonomy.ApplyTagsAsync(item, model.TagIds, model.NewTags, ct);
@@ -235,54 +229,15 @@ public class ContentController : Controller
         await _db.SaveChangesAsync();
         await _audit.LogAsync(UserName, "Update", "ContentItem", item.Id, null, item.Title);
 
-        if (string.Equals(submitAction, "review", StringComparison.Ordinal))
+        if (string.Equals(submitAction, "publish", StringComparison.Ordinal))
         {
-            var result = await _workflow.RequestReviewAsync(item.Id, UserName, ct);
-            if (result.Error is not null) TempData["Error"] = result.Error;
-            else TempData["Success"] = "تم حفظ المحتوى وإرساله للمراجعة.";
+            var result = await _workflow.PublishNowAsync(item.Id, UserName, ct);
+            return FinishWorkflow(result, item.Id, "تم نشر المحتوى.");
         }
-        else
-        {
-            TempData["Success"] = "تم تحديث المحتوى.";
-        }
+
+        TempData["Success"] = "تم تحديث المحتوى.";
 
         return RedirectToAction(nameof(Details), new { id = item.Id });
-    }
-
-    [HttpPost("SubmitForReview/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SubmitForReview(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _workflow.SubmitForReviewAsync(id, UserName, ct);
-        return FinishWorkflow(result, id, "تم إرسال المحتوى للمراجعة.");
-    }
-
-    [HttpPost("Approve/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _workflow.ApproveAsync(id, UserName, ct);
-        return FinishWorkflow(result, id, "تم اعتماد المحتوى ونشره.");
-    }
-
-    [HttpPost("ReturnToDraft/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ReturnToDraft(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _workflow.ReturnToDraftAsync(id, UserName, ct);
-        return FinishWorkflow(result, id, "أُعيد المحتوى إلى المسودة.");
-    }
-
-    [HttpPost("Schedule/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Schedule(int id, DateTime? publishAt, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _workflow.ScheduleAsync(id, publishAt, UserName, ct);
-        return FinishWorkflow(result, id, "تم جدولة المحتوى.");
     }
 
     [HttpPost("PublishNow/{id:int}")]
@@ -301,24 +256,6 @@ public class ContentController : Controller
         if (!CanManage) return Forbid();
         var result = await _workflow.UnpublishAsync(id, UserName, ct);
         return FinishWorkflow(result, id, "تم إلغاء نشر المحتوى.");
-    }
-
-    [HttpPost("Archive/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Archive(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _workflow.ArchiveAsync(id, UserName, ct);
-        return FinishWorkflow(result, id, "تم أرشفة المحتوى.");
-    }
-
-    [HttpPost("Restore/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Restore(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _workflow.RestoreAsync(id, UserName, ct);
-        return FinishWorkflow(result, id, "أُعيد المحتوى إلى المسودة.");
     }
 
     private IActionResult FinishWorkflow(ContentWorkflowResult result, int id, string successMessage)
@@ -342,8 +279,6 @@ public class ContentController : Controller
                 model.BodyMarkup = formatted.Markup;
             }
         }
-        if (!model.MediaComposer && model.PublishAt.HasValue && model.ExpireAt.HasValue && model.ExpireAt <= model.PublishAt)
-            ModelState.AddModelError(nameof(model.ExpireAt), "تاريخ الانتهاء يجب أن يكون بعد تاريخ النشر.");
     }
 
     private static ContentEditViewModel ToEditModel(ContentItem item) => new()
@@ -357,7 +292,6 @@ public class ContentController : Controller
         CoverImageUrl = item.CoverImageUrl,
         TagIds = item.Tags.Select(t => t.ContentTagId).ToList(),
         IsPinned = item.IsPinned,
-        PublishAt = item.PublishAt,
         ExpireAt = item.ExpireAt,
         Status = item.Status
     };
