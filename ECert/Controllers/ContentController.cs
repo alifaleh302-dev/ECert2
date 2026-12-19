@@ -144,11 +144,7 @@ public class ContentController : Controller
     {
         if (!CanView) return Forbid();
 
-        ViewData["Title"] = "تحليلات المحتوى";
-        ViewData["PageIcon"] = "bi-bar-chart-line";
-        ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً وتوزّع الجمهور";
-
-        return View(await _content.GetAnalyticsAsync(ct));
+        return View(new ContentOverviewViewModel(await _content.GetOverviewAsync(ct), CanManage));
     }
 
     [HttpGet("Details/{id:int}")]
