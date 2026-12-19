@@ -22,18 +22,17 @@ public class PaymentsController : Controller
     private readonly SystemSettingsService _settings;
     private readonly PeriodLockService _periods;
     private readonly NotificationService _notify;
-    private readonly WhatsAppSettingsService _whatsApp;
     private readonly ILogger<PaymentsController> _logger;
     private readonly EnrollmentWorkflowService _workflow;
 
     public PaymentsController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger,
         ReceiptVerificationService receipts, IConfiguration configuration, SystemSettingsService settings,
-        PeriodLockService periods, NotificationService notify, WhatsAppSettingsService whatsApp,
+        PeriodLockService periods, NotificationService notify,
         EnrollmentWorkflowService workflow,
         ILogger<PaymentsController> logger)
     {
         _db = db; _audit = audit; _ledger = ledger; _receipts = receipts; _configuration = configuration;
-        _settings = settings; _periods = periods; _notify = notify; _whatsApp = whatsApp;
+        _settings = settings; _periods = periods; _notify = notify;
         _workflow = workflow; _logger = logger;
     }
 
@@ -260,7 +259,7 @@ public class PaymentsController : Controller
 
         try
         {
-            if (!await _whatsApp.IsEventEnabledAsync(WhatsAppEvent.PaymentReceipt)) return;
+            if (!await _notify.HasAnyEnabledChannelAsync(NotificationTypes.PaymentReceipt)) return;
 
             if (string.IsNullOrWhiteSpace(payment.PublicId))
             {

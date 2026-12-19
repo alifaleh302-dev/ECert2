@@ -131,6 +131,8 @@ public class ContentPublicPortalTests
             await anonymous.GetStringAsync($"/Posts?search={marker}"));
         Assert.Contains(newsTitle, allHtml);
         Assert.Contains(announcementTitle, allHtml);
+        Assert.DoesNotContain(">إعلان</span>", allHtml);
+        Assert.DoesNotContain(">خبر</span>", allHtml);
     }
 
     [Fact]

@@ -13,7 +13,8 @@ public sealed record InAppNotificationRequest(
     string Priority = ContentPriorities.Normal,
     string? DedupeKey = null,
     string? RelatedEntityType = null,
-    int? RelatedEntityId = null);
+    int? RelatedEntityId = null,
+    bool ShowInPortal = true);
 
 /// <summary>
 /// The student's in-app inbox. Delivery channels keep writing to <see cref="AppNotification"/>; this

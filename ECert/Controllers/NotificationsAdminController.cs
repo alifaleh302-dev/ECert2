@@ -17,21 +17,25 @@ namespace ECert.Controllers;
 public class NotificationsAdminController : Controller
 {
     private const int DeliveryPageSize = 50;
-    private const string DefaultLanguage = "ar";
+    private const string DefaultLanguage = NotificationRoutingService.TemplateLanguage;
 
     private readonly ECertDbContext _db;
     private readonly NotificationService _notifications;
     private readonly INotificationInboxService _inbox;
     private readonly AuditLogService _audit;
+    private readonly NotificationRoutingService _routing;
+    private readonly AutomaticNotificationChannelCatalog _channels;
 
     public NotificationsAdminController(
         ECertDbContext db, NotificationService notifications, INotificationInboxService inbox,
-        AuditLogService audit)
+        AuditLogService audit, NotificationRoutingService routing, AutomaticNotificationChannelCatalog channels)
     {
         _db = db;
         _notifications = notifications;
         _inbox = inbox;
         _audit = audit;
+        _routing = routing;
+        _channels = channels;
     }
 
     private bool CanView => User.HasAnyPermission(
@@ -53,11 +57,136 @@ public class NotificationsAdminController : Controller
             ActiveTemplateCount = await _db.NotificationTemplates.CountAsync(t => t.IsActive, ct),
             FailedDeliveryCount = await _db.Notifications.CountAsync(n => n.Status == "Failed", ct),
             QueuedDeliveryCount = await _db.Notifications.CountAsync(n => n.Status == "Queued", ct),
-            InAppNotificationCount = await _db.InAppNotifications.CountAsync(ct)
+            InAppNotificationCount = await _db.InAppNotifications.CountAsync(n => n.ShowInPortal, ct)
         };
 
         return View(model);
     }
+
+    private bool IsAutomaticPanelRequest => Request.Headers["X-Notification-Panel"] == "1";
+
+    [HttpGet]
+    public async Task<IActionResult> Automatic(CancellationToken ct)
+    {
+        if (!CanView) return Forbid();
+
+        var rules = await _db.NotificationRoutingRules.AsNoTracking().ToListAsync(ct);
+        var keys = NotificationRoutingService.Events.Select(e => e.Key).ToList();
+        var templates = await _db.NotificationTemplates.AsNoTracking()
+            .Where(t => keys.Contains(t.Key) && t.Language == DefaultLanguage &&
+                (t.IsActive || t.Channel == NotificationRoutingService.SharedTemplateChannel)).ToListAsync(ct);
+        var readiness = await _channels.GetReadinessAsync(ct);
+        var rows = new List<AutomaticNotificationEventRow>();
+        foreach (var item in NotificationRoutingService.Events)
+        {
+            var defaultEnabled = await _routing.DefaultEnabledAsync(item.Key, ct);
+            rows.Add(new AutomaticNotificationEventRow(item.Key, item.Name, item.Group,
+                NotificationRoutingService.SelectSharedTemplate(item, templates) is not null,
+                _routing.Channels(item).Select(channel => new AutomaticChannelRow(channel.Key, channel.Label, channel.Icon,
+                    rules.FirstOrDefault(r => r.EventKey == item.Key && r.Channel == channel.Key)?.IsEnabled ??
+                        (defaultEnabled && channel.EnabledByDefault), readiness[channel.Key])).ToArray()));
+        }
+        return View(new AutomaticNotificationViewModel { CanManage = CanManage, Events = rows });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetAutomaticChannel(string? eventKey, string? channel, bool? enabled, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+        var item = NotificationRoutingService.Find(eventKey);
+        var canonical = _routing.CanonicalChannel(item, channel);
+        if (item is null || canonical is null || enabled is null || !ModelState.IsValid) return BadRequest();
+
+        var previous = await _routing.IsEnabledAsync(item.Key, canonical, ct);
+        await _routing.SetEnabledAsync(item, canonical, enabled.Value, ct);
+        if (previous != enabled.Value)
+            await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "AutomaticNotificationChannel",
+                null, $"{item.Key}/{canonical}: {previous}", $"{item.Key}/{canonical}: {enabled.Value}");
+        if (IsAutomaticPanelRequest) return Json(new { enabled = enabled.Value });
+        TempData["Success"] = enabled.Value ? "تم تفعيل القناة لهذا الحدث." : "تم إيقاف القناة لهذا الحدث.";
+        return RedirectToAction(nameof(Automatic), null, null, $"event-{item.Key}");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AutomaticTemplate(string? eventKey, CancellationToken ct)
+    {
+        if (!CanView) return Forbid();
+        var item = NotificationRoutingService.Find(eventKey);
+        if (item is null) return NotFound();
+        var existing = await _routing.GetSharedTemplateAsync(item, ct);
+        var model = new AutomaticNotificationTemplateViewModel();
+        FillAutomaticTemplate(model, item, existing);
+        if (existing is not null)
+        {
+            model.Subject = existing.Subject;
+            model.Body = existing.Body;
+        }
+        return IsAutomaticPanelRequest ? PartialView("_AutomaticTemplateForm", model) : View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AutomaticTemplate(
+        [Bind("EventKey,Subject,Body")] AutomaticNotificationTemplateViewModel model, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+        var item = NotificationRoutingService.Find(model.EventKey);
+        if (item is null) return NotFound();
+        var existing = await _routing.GetSharedTemplateAsync(item, ct);
+        if (!ModelState.IsValid)
+        {
+            FillAutomaticTemplate(model, item, existing);
+            if (IsAutomaticPanelRequest)
+            {
+                Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+                return PartialView("_AutomaticTemplateForm", model);
+            }
+            return View(model);
+        }
+
+        var subject = string.IsNullOrWhiteSpace(model.Subject) ? null : model.Subject.Trim();
+        await _routing.SaveSharedTemplateAsync(item.Key, subject, model.Body.Trim(), true, ct);
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "NotificationTemplate", null,
+            null, $"{item.Key}/{NotificationRoutingService.SharedTemplateChannel}/{DefaultLanguage}");
+        const string message = "تم حفظ القالب المشترك دون إرسال أي إشعار.";
+        if (IsAutomaticPanelRequest) return Json(new { message, customized = true });
+        TempData["Success"] = message;
+        return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = item.Key });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetAutomaticTemplate(string? eventKey, CancellationToken ct)
+    {
+        if (!CanManage) return Forbid();
+        var item = NotificationRoutingService.Find(eventKey);
+        if (item is null) return NotFound();
+        await _routing.SaveSharedTemplateAsync(item.Key, null, "{{message}}", false, ct);
+        await _audit.LogAsync(User.Identity?.Name ?? "", "Reset", "NotificationTemplate", null,
+            null, $"{item.Key}/{NotificationRoutingService.SharedTemplateChannel}/{DefaultLanguage}");
+        const string message = "عاد هذا الحدث إلى النص الافتراضي لكل قنواته.";
+        if (IsAutomaticPanelRequest) return Json(new { message, customized = false });
+        TempData["Success"] = message;
+        return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = item.Key });
+    }
+
+    private void FillAutomaticTemplate(AutomaticNotificationTemplateViewModel model,
+        AutomaticNotificationEvent item, NotificationTemplate? existing)
+    {
+        model.EventKey = item.Key;
+        model.EventName = item.Name;
+        model.Channels = _routing.Channels(item).Select(channel => channel.Label).ToArray();
+        model.SupportsSubject = _routing.Channels(item).Any(channel => channel.UsesSubject);
+        model.DefaultSubject = NotificationTypes.Title(item.Key);
+        model.CanManage = CanManage;
+        model.HasOverride = existing is not null;
+        model.FromLegacy = existing is not null && existing.Channel != NotificationRoutingService.SharedTemplateChannel;
+    }
+
+    private static bool IsManagedArabic(string? key, string? language) =>
+        string.Equals(language, DefaultLanguage, StringComparison.OrdinalIgnoreCase) &&
+        NotificationRoutingService.Find(key) is not null;
 
     [HttpGet]
     public async Task<IActionResult> Analytics(CancellationToken ct)
@@ -80,7 +209,10 @@ public class NotificationsAdminController : Controller
         ViewData["PageIcon"] = "bi-file-earmark-text";
         ViewData["PageDesc"] = "قوالب الرسائل لكل نوع وقناة ولغة";
 
-        var query = _db.NotificationTemplates.AsNoTracking();
+        var managedKeys = NotificationRoutingService.Events.Select(item => item.Key).ToList();
+        var query = _db.NotificationTemplates.AsNoTracking().Where(t =>
+            t.Channel != NotificationRoutingService.SharedTemplateChannel &&
+            !(t.Language == DefaultLanguage && managedKeys.Contains(t.Key)));
         if (!string.IsNullOrWhiteSpace(key))
         {
             var value = key.Trim();
@@ -140,6 +272,8 @@ public class NotificationsAdminController : Controller
         if (!CanManage) return Forbid();
 
         NormalizeTemplate(model);
+        if (IsManagedArabic(model.Key, model.Language))
+            return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = model.Key });
         await ValidateTemplateAsync(model, null, ct);
         if (!ModelState.IsValid) return TemplateEditView(model, "قالب إشعار جديد");
 
@@ -161,6 +295,8 @@ public class NotificationsAdminController : Controller
 
         var template = await _db.NotificationTemplates.FindAsync([id], ct);
         if (template is null) return NotFound();
+        if (IsManagedArabic(template.Key, template.Language))
+            return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = template.Key });
 
         return TemplateEditView(template, "تعديل قالب إشعار");
     }
@@ -175,8 +311,12 @@ public class NotificationsAdminController : Controller
 
         var existing = await _db.NotificationTemplates.FindAsync([id], ct);
         if (existing is null) return NotFound();
+        if (IsManagedArabic(existing.Key, existing.Language))
+            return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = existing.Key });
 
         NormalizeTemplate(model);
+        if (IsManagedArabic(model.Key, model.Language))
+            return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = model.Key });
         await ValidateTemplateAsync(model, id, ct);
         if (!ModelState.IsValid)
         {
@@ -207,6 +347,8 @@ public class NotificationsAdminController : Controller
 
         var template = await _db.NotificationTemplates.FindAsync([id], ct);
         if (template is null) return NotFound();
+        if (IsManagedArabic(template.Key, template.Language))
+            return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = template.Key });
 
         _db.NotificationTemplates.Remove(template);
         await _db.SaveChangesAsync(ct);
@@ -337,6 +479,12 @@ public class NotificationsAdminController : Controller
             !string.Equals(notification.Channel, NotificationChannels.WhatsApp, StringComparison.OrdinalIgnoreCase))
         {
             TempData["Error"] = "إعادة المحاولة متاحة فقط لرسائل واتساب الفاشلة.";
+            return RedirectToAction(nameof(DeliveryLog));
+        }
+
+        if (!await _routing.IsEnabledAsync(notification.NotificationType, notification.Channel, ct))
+        {
+            TempData["Error"] = "هذه القناة معطّلة لهذا الحدث. لم يُعد إرسال الرسالة.";
             return RedirectToAction(nameof(DeliveryLog));
         }
 

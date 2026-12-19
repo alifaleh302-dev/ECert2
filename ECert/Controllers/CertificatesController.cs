@@ -29,7 +29,6 @@ public class CertificatesController : Controller
     private readonly CertificateQrService _qrService;
     private readonly CertificateQueryService _queryService;
     private readonly CertificateExportService _exportService;
-    private readonly WhatsAppSettingsService _whatsApp;
     private readonly ILogger<CertificatesController> _logger;
 
     public CertificatesController(
@@ -45,7 +44,6 @@ public class CertificatesController : Controller
         CertificateQrService qrService,
         CertificateQueryService queryService,
         CertificateExportService exportService,
-        WhatsAppSettingsService whatsApp,
         ILogger<CertificatesController> logger)
     {
         _db = db;
@@ -60,7 +58,6 @@ public class CertificatesController : Controller
         _qrService = qrService;
         _queryService = queryService;
         _exportService = exportService;
-        _whatsApp = whatsApp;
         _logger = logger;
     }
 
@@ -512,7 +509,7 @@ public class CertificatesController : Controller
     {
         try
         {
-            if (!await _whatsApp.IsEventEnabledAsync(WhatsAppEvent.CertificateIssued)) return;
+            if (!await _notify.HasAnyEnabledChannelAsync(NotificationTypes.CertificateIssued)) return;
 
             var courseName = registration.Course?.CourseNameArabic
                 ?? registration.Course?.CourseName

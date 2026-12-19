@@ -51,6 +51,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<InAppNotification> InAppNotifications => Set<InAppNotification>();
+    public DbSet<NotificationRoutingRule> NotificationRoutingRules => Set<NotificationRoutingRule>();
     public DbSet<StudentPushDevice> StudentPushDevices => Set<StudentPushDevice>();
     public DbSet<AppNotification> Notifications => Set<AppNotification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -643,6 +644,10 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
 
         // Structured editorial content. Legacy posts stay mapped; the mirror table carries the
         // stable LegacyPostId so the one-time backfill can run repeatedly without duplicating.
+        modelBuilder.Entity<NotificationRoutingRule>().HasKey(r => new { r.EventKey, r.Channel });
+        modelBuilder.Entity<InAppNotification>().Property(n => n.ShowInPortal).HasDefaultValue(true).HasSentinel(true);
+        modelBuilder.Entity<AppNotification>().Property(n => n.ShowInPortal).HasDefaultValue(true).HasSentinel(true);
+
         modelBuilder.Entity<ContentItem>()
             .HasIndex(c => c.Slug)
             .IsUnique();
@@ -748,5 +753,15 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<NumberSequence>()
             .ToTable("NumberSequences");
 
+        // Database defaults mirror OtpPolicySchemaMigrationService so a row inserted outside EF
+        // (or a table created by the migration instead of the service) carries usable values.
+        var otpPolicy = modelBuilder.Entity<OtpPolicy>();
+        otpPolicy.Property(p => p.OtpPolicyId).ValueGeneratedNever();
+        otpPolicy.Property(p => p.CodeLength).HasDefaultValue(6);
+        otpPolicy.Property(p => p.TtlMinutes).HasDefaultValue(5);
+        otpPolicy.Property(p => p.MaxAttempts).HasDefaultValue(5);
+        otpPolicy.Property(p => p.MaxSendsPerWindow).HasDefaultValue(5);
+        otpPolicy.Property(p => p.WindowMinutes).HasDefaultValue(15);
+        otpPolicy.Property(p => p.ResendCooldownSeconds).HasDefaultValue(60);
     }
 }

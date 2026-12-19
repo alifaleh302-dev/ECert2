@@ -73,10 +73,13 @@ public class NotificationService
     private readonly IConfiguration _configuration;
     private readonly INotificationInboxService _inbox;
     private readonly IPushNotificationSender _push;
+    private readonly NotificationRoutingService _routing;
+    private readonly AutomaticNotificationChannelCatalog _catalog;
 
     public NotificationService(ECertDbContext db, IWhatsAppQueue queue,
         WhatsAppSettingsService whatsAppSettings, IConfiguration configuration,
-        INotificationInboxService inbox, IPushNotificationSender push)
+        INotificationInboxService inbox, IPushNotificationSender push, NotificationRoutingService? routing = null,
+        AutomaticNotificationChannelCatalog? catalog = null)
     {
         _db = db;
         _queue = queue;
@@ -84,7 +87,12 @@ public class NotificationService
         _configuration = configuration;
         _inbox = inbox;
         _push = push;
+        _catalog = catalog ?? new AutomaticNotificationChannelCatalog(whatsAppSettings, []);
+        _routing = routing ?? new NotificationRoutingService(db, whatsAppSettings, _catalog);
     }
+
+    public Task<bool> HasAnyEnabledChannelAsync(string type, CancellationToken ct = default) =>
+        _routing.HasAnyEnabledChannelAsync(type, ct);
 
     public async Task SendAsync(
         string recipient,
@@ -103,63 +111,54 @@ public class NotificationService
         var student = await ResolveStudentAsync(studentId, phone, email, ct);
         var isVerified = student is null || student.HasVerifiedContact() || bypassVerification;
 
-        var template = await FindTemplateAsync(type, channel, ct);
-        var variables = BuildVariables(recipient, message, type, channel, entityType, entityId, student);
-        var renderedBody = template is null
-            ? message
-            : NotificationTemplateRenderer.Render(template.Body, variables);
-        if (string.IsNullOrWhiteSpace(renderedBody)) renderedBody = message;
-
-        var renderedSubject = template?.Subject is { Length: > 0 }
-            ? NotificationTemplateRenderer.Render(template.Subject, variables)
-            : null;
-
-        // The portal inbox is independent of external delivery: write it first so a failed SMS,
-        // WhatsApp or email can never hide the event from the student.
-        if (student is not null)
+        var managedEvent = NotificationRoutingService.Find(type);
+        var managed = managedEvent is not null;
+        var blocked = await _routing.DisabledChannelsAsync(type, ct);
+        var showInPortal = !blocked.Contains(NotificationChannels.InApp);
+        var allowExternal = !blocked.Contains(channel);
+        var external = await RenderEventAsync(recipient, message, type, channel, entityType, entityId, student, ct);
+        var allowPush = student is not null && showInPortal && _push.IsConfigured &&
+            await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct);
+        if (student is not null && (showInPortal || (allowPush && (isVerified || managed))))
         {
-            var inAppBody = NotificationTemplateRenderer.StripPortalLinkLine(renderedBody);
-            var title = string.IsNullOrWhiteSpace(renderedSubject)
-                ? NotificationTypes.Title(type)
-                : renderedSubject.Trim();
-
-            var inbox = await _inbox.EnqueueAsync(new InAppNotificationRequest(
-                student.StudentId,
-                type,
-                title,
-                inAppBody,
-                NotificationTypes.Url(type),
-                NotificationTypes.Priority(type),
-                BuildDedupeKey(type, entityType, entityId, inAppBody),
-                entityType,
-                entityId), ct);
-
-            // A single event can be sent through more than one channel; PushSentAt makes the
-            // push once-per-inbox-row rather than once-per-channel.
-            if (isVerified && _push.IsConfigured && inbox.PushSentAt is null &&
-                await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct))
+            var inApp = managed ? external : await RenderEventAsync(recipient, message, type, NotificationChannels.InApp,
+                entityType, entityId, student, ct, external.Subject, external.Body);
+            var inbox = await GetEventInboxAsync(student.StudentId, type, inApp, managed ? NotificationTemplateRenderer.StripPortalLinkLine(inApp.Body) : message, entityType, entityId, showInPortal, ct);
+            if (allowPush && isVerified)
             {
-                var claimed = await _db.InAppNotifications
-                    .Where(n => n.Id == inbox.Id && n.PushSentAt == null)
-                    .ExecuteUpdateAsync(s => s.SetProperty(n => n.PushSentAt, DateTime.Now), ct);
-                if (claimed == 1)
-                {
-                    await _push.SendAsync(
-                        student.StudentId, title, inAppBody, NotificationTypes.Url(type),
-                        type, NotificationTypes.Priority(type), ct);
-                }
+                var push = managed ? external : await RenderEventAsync(recipient, message, type, NotificationChannels.Push,
+                    entityType, entityId, student, ct, inApp.Subject, inApp.Body);
+                await TryPushAsync(inbox, push, ct);
             }
-
-            if (!await _inbox.IsChannelEnabledAsync(student.StudentId, type, channel, ct))
-                return;
         }
 
-        var externalMessage = AppendPortalLink(type, renderedBody);
+        if (managedEvent is { StudentEvent: true } && student is not null && isVerified)
+            await _catalog.SendAdditionalAsync(new AutomaticNotificationDelivery(student, type, external.Subject,
+                external.Body, entityType, entityId), blocked, _inbox, ct);
+
+        if (student is not null)
+            allowExternal = allowExternal && await _inbox.IsChannelEnabledAsync(student.StudentId, type, channel, ct);
+
+        // An unverified student can still receive push after verification even if WhatsApp is off.
+        if (!allowExternal && !isVerified && allowPush && student is not null)
+        {
+            _db.Notifications.Add(new AppNotification
+            {
+                Recipient = recipient, StudentId = student.StudentId, NotificationType = type,
+                Message = managed ? external.Body : message, Channel = NotificationChannels.Push, Status = AwaitingVerificationStatus,
+                ShowInPortal = false, RelatedEntityType = entityType, RelatedEntityId = entityId
+            });
+            await _db.SaveChangesAsync(ct);
+        }
+        if (!allowExternal) return;
+
+        var externalMessage = AppendPortalLink(type, external.Body);
 
         var notification = new AppNotification
         {
             Recipient = recipient,
             StudentId = student?.StudentId,
+            ShowInPortal = showInPortal,
             PhoneNumber = phone,
             Email = email,
             NotificationType = type,
@@ -218,10 +217,18 @@ public class NotificationService
             .ToListAsync(ct);
         if (pending.Count == 0) return 0;
 
-        var pushed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var notification in pending)
         {
-            if (IsWhatsApp(notification.Channel))
+            var type = notification.NotificationType;
+            var channel = notification.Channel;
+            var permitted = await _routing.IsEnabledAsync(type, channel, ct) &&
+                await _inbox.IsChannelEnabledAsync(studentId, type, channel, ct);
+            if (!permitted)
+            {
+                notification.Status = NotificationRoutingService.StoppedStatus;
+                notification.ErrorMessage = "التسليم معطّل لهذا الحدث وهذه القناة.";
+            }
+            else if (IsWhatsApp(channel))
             {
                 if (string.IsNullOrWhiteSpace(notification.PhoneNumber))
                 {
@@ -232,34 +239,39 @@ public class NotificationService
                 {
                     notification.Status = "Queued";
                     await _queue.EnqueueAsync(new WhatsAppMessageJob(
-                        notification.NotificationId, notification.Recipient,
-                        notification.PhoneNumber, notification.Message));
+                        notification.NotificationId, notification.Recipient, notification.PhoneNumber, notification.Message));
                 }
+            }
+            else if (channel == NotificationChannels.Push)
+            {
+                notification.Status = _push.IsConfigured ? "Processed" : "NotConfigured";
             }
             else
             {
                 notification.Status = "NotConfigured";
-                notification.ErrorMessage = IsEmail(notification.Channel)
+                notification.ErrorMessage = IsEmail(channel)
                     ? "قناة البريد الإلكتروني غير مفعّلة في الإشعارات التلقائية."
                     : "قناة الرسائل النصية غير مفعّلة؛ استخدم واتساب أو البريد الإلكتروني.";
             }
 
             if (_push.IsConfigured && notification.PushSentAt is null &&
-                await _inbox.IsChannelEnabledAsync(studentId, notification.NotificationType,
-                    NotificationChannels.Push, ct))
+                await _routing.IsEnabledAsync(type, NotificationChannels.Push, ct) &&
+                await _inbox.IsChannelEnabledAsync(studentId, type, NotificationChannels.Push, ct))
             {
-                var pushKey = $"{notification.NotificationType}|{notification.RelatedEntityType}|{notification.RelatedEntityId}";
-                if (pushed.Add(pushKey))
-                {
-                    notification.PushSentAt = DateTime.Now;
-                    await _push.SendAsync(
-                        studentId,
-                        NotificationTypes.Title(notification.NotificationType),
-                        NotificationTemplateRenderer.StripPortalLinkLine(notification.Message),
-                        NotificationTypes.Url(notification.NotificationType),
-                        notification.NotificationType,
-                        NotificationTypes.Priority(notification.NotificationType), ct);
-                }
+                var clean = NotificationTemplateRenderer.StripPortalLinkLine(notification.Message);
+                var entityType = notification.RelatedEntityType;
+                var entityId = notification.RelatedEntityId;
+                var dedupe = BuildDedupeKey(type, entityType, entityId, clean);
+                var inbox = await _db.InAppNotifications.FirstOrDefaultAsync(n => n.StudentId == studentId && n.DedupeKey == dedupe, ct);
+                var student = await ResolveStudentAsync(studentId, notification.PhoneNumber ?? "", notification.Email, ct);
+                var managed = NotificationRoutingService.Find(type) is not null;
+                var push = managed && inbox is not null
+                    ? new RenderedEvent(inbox.Body, inbox.Title)
+                    : await RenderEventAsync(notification.Recipient, inbox?.Body ?? clean, type,
+                        NotificationChannels.Push, entityType, entityId, student, ct, inbox?.Title);
+                // Release must not create a new visible entry for a previously suppressed event.
+                inbox ??= await GetEventInboxAsync(studentId, type, push, clean, entityType, entityId, false, ct);
+                if (await TryPushAsync(inbox, push, ct)) notification.PushSentAt = DateTime.Now;
             }
         }
 
@@ -271,6 +283,14 @@ public class NotificationService
     {
         var notification = await _db.Notifications.FindAsync(notificationId);
         if (notification == null || notification.Status != "Failed") return;
+
+        if (!await _routing.IsEnabledAsync(notification.NotificationType, notification.Channel))
+        {
+            notification.Status = NotificationRoutingService.StoppedStatus;
+            notification.ErrorMessage = "التسليم معطّل لهذا الحدث وهذه القناة.";
+            await _db.SaveChangesAsync();
+            return;
+        }
 
         notification.RetryCount++;
 
@@ -324,6 +344,45 @@ public class NotificationService
         baseUrl = baseUrl.Trim().TrimEnd('/');
 
         return string.IsNullOrEmpty(baseUrl) ? PortalLoginPath : $"{baseUrl}{PortalLoginPath}";
+    }
+
+    public sealed record RenderedEvent(string Body, string Subject);
+
+    public async Task<RenderedEvent> RenderEventAsync(
+        string recipient, string message, string type, string channel, string? entityType,
+        int? entityId, Student? student, CancellationToken ct, string? fallbackSubject = null, string? fallbackBody = null)
+    {
+        var managed = NotificationRoutingService.Find(type);
+        var template = managed is null
+            ? await FindTemplateAsync(type, channel, ct)
+            : await _routing.GetSharedTemplateAsync(managed, ct);
+        var variables = BuildVariables(recipient, message, type, managed is null ? channel : "إشعار تلقائي",
+            entityType, entityId, student);
+        var body = NotificationTemplateRenderer.Render(template?.Body, variables);
+        var subject = NotificationTemplateRenderer.Render(template?.Subject, variables);
+        if (string.IsNullOrWhiteSpace(body)) body = fallbackBody ?? message;
+        if (string.IsNullOrWhiteSpace(subject)) subject = fallbackSubject ?? NotificationTypes.Title(type);
+        subject = subject.Trim();
+        if (subject.Length > 200) subject = subject[..(char.IsHighSurrogate(subject[199]) ? 199 : 200)];
+        return new(body, subject);
+    }
+
+    private Task<InAppNotification> GetEventInboxAsync(int studentId, string type, RenderedEvent content,
+        string dedupeBody, string? entityType, int? entityId, bool showInPortal, CancellationToken ct) =>
+        _inbox.EnqueueAsync(new InAppNotificationRequest(studentId, type, content.Subject,
+            NotificationTemplateRenderer.StripPortalLinkLine(content.Body), NotificationTypes.Url(type),
+            NotificationTypes.Priority(type), BuildDedupeKey(type, entityType, entityId, dedupeBody),
+            entityType, entityId, showInPortal), ct);
+
+    private async Task<bool> TryPushAsync(InAppNotification inbox, RenderedEvent push, CancellationToken ct)
+    {
+        if (inbox.PushSentAt is not null) return false;
+        var claimed = await _db.InAppNotifications.Where(n => n.Id == inbox.Id && n.PushSentAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.PushSentAt, DateTime.Now), ct);
+        if (claimed != 1) return false;
+        await _push.SendAsync(inbox.StudentId, push.Subject, NotificationTemplateRenderer.StripPortalLinkLine(push.Body),
+            inbox.Url, inbox.NotificationType, inbox.Priority, ct);
+        return true;
     }
 
     private async Task<NotificationTemplate?> FindTemplateAsync(

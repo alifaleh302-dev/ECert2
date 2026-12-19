@@ -160,6 +160,11 @@ namespace ECert.Data.Migrations
                     b.Property<DateTime?>("SentAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<bool>("ShowInPortal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -1113,6 +1118,9 @@ namespace ECert.Data.Migrations
                         .HasColumnType("varchar(120)");
 
                     b.Property<string>("Body")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("BodyMarkup")
                         .HasColumnType("longtext");
 
                     b.Property<string>("CoverImageUrl")
@@ -2070,6 +2078,11 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("varchar(80)");
 
+                    b.Property<bool>("ShowInPortal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("StudentId")
                         .HasColumnType("int");
 
@@ -2365,6 +2378,24 @@ namespace ECert.Data.Migrations
                     b.ToTable("NotificationPreferences");
                 });
 
+            modelBuilder.Entity("ECert.Models.NotificationRoutingRule", b =>
+                {
+                    b.Property<string>("EventKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("EventKey", "Channel");
+
+                    b.ToTable("NotificationRoutingRules");
+                });
+
             modelBuilder.Entity("ECert.Models.NotificationTemplate", b =>
                 {
                     b.Property<int>("Id")
@@ -2428,6 +2459,53 @@ namespace ECert.Data.Migrations
                     b.HasKey("Name", "Year");
 
                     b.ToTable("NumberSequences", (string)null);
+                });
+
+            modelBuilder.Entity("ECert.Models.OtpPolicy", b =>
+                {
+                    b.Property<int>("OtpPolicyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CodeLength")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(6);
+
+                    b.Property<int>("MaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
+
+                    b.Property<int>("MaxSendsPerWindow")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
+
+                    b.Property<int>("ResendCooldownSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60);
+
+                    b.Property<int>("TtlMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int>("WindowMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(15);
+
+                    b.HasKey("OtpPolicyId");
+
+                    b.ToTable("OtpPolicy");
                 });
 
             modelBuilder.Entity("ECert.Models.Payment", b =>

@@ -18,15 +18,15 @@
          System.Text.Json 11.0.0 arrives through Microsoft.Extensions.DependencyModel 11.0.0
          (EF Design + Serilog) and is flagged by CVE-2026-128145/CVE-2026-136570. -->
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="9.0.23" />
     <!-- EF Core 9 to match Pomelo/EF 9; the package is not part of the ASP.NET Core shared framework. -->
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="9.0.23" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
-    <PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <!-- Rasterises the social share cards (Open Graph images) for chat previews. HarfBuzz
          provides Arabic shaping; the native assets ship the Linux binaries the container needs. -->
