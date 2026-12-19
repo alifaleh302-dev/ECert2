@@ -30,8 +30,13 @@ public class ContentAdminTests
         var manageUser = await ContentTestSupport.CreateUserWithRoleAsync(_fixture, AdminPermissions.ManageContent);
         var manageClient = await ContentTestSupport.SignInAsync(_fixture, manageUser.Username, manageUser.Password);
         Assert.True(await manageClient.CanOpenAsync("/Content/Create"));
-        Assert.True(await manageClient.CanOpenAsync("/Content/Categories"));
-        Assert.True(await manageClient.CanOpenAsync("/Content/Categories/Create"));
+        Assert.Equal(HttpStatusCode.NotFound, (await manageClient.GetAsync("/Content/Categories")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await manageClient.GetAsync("/Content/Categories/Create")).StatusCode);
+        var list = await manageClient.GetStringAsync("/Content");
+        Assert.DoesNotContain("/Content/Categories", list);
+        Assert.DoesNotContain("name=\"type\"", list);
+        Assert.DoesNotContain("name=\"audienceType\"", list);
+        Assert.DoesNotContain("name=\"categoryId\"", list);
 
         var title = ContentTestSupport.Unique("محتوى بصلاحية");
         var id = await ContentTestSupport.CreateContentViaHttpAsync(manageClient, _fixture.Factory, title);
@@ -116,7 +121,7 @@ public class ContentAdminTests
     {
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
         var title = ContentTestSupport.Unique("خبر سابق");
-        var category = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory,
+        var category = await ContentTestSupport.SeedEditorialCategoryAsync(_fixture.Factory,
             ContentTestSupport.Unique("تصنيف سابق"), $"category-{Guid.NewGuid():N}");
         var slug = $"old-{Guid.NewGuid():N}";
         var id = await ContentTestSupport.CreateContentViaHttpAsync(admin, _fixture.Factory, title,
@@ -430,49 +435,41 @@ public class ContentAdminTests
         var admin = await ContentTestSupport.SignInAdminAsync(_fixture);
         var categoryName = ContentTestSupport.Unique("فئة مرتبطة");
         var categorySlug = $"cat-{Guid.NewGuid():N}";
-        var categoryId = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory, categoryName, categorySlug);
+        var categoryId = await ContentTestSupport.SeedEditorialCategoryAsync(_fixture.Factory, categoryName, categorySlug);
 
         var editedName = ContentTestSupport.Unique("فئة معدلة");
-        var editResponse = await admin.PostFormAsync($"/Content/Categories/Edit/{categoryId}",
-            $"/Content/Categories/Edit/{categoryId}", new[]
-            {
-                new KeyValuePair<string, string>("Name", editedName),
-                new KeyValuePair<string, string>("Slug", categorySlug),
-                new KeyValuePair<string, string>("SortOrder", "1"),
-                new KeyValuePair<string, string>("IsActive", "true")
-            });
-        editResponse.EnsureSuccessStatusCode();
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var categories = scope.ServiceProvider.GetRequiredService<ContentCategoryService>();
+        var edit = await categories.UpdateAsync(categoryId, new ECert.Models.ViewModels.ContentCategoryFormViewModel
+        {
+            Name = editedName, Slug = categorySlug, SortOrder = 1, IsActive = true
+        }, "test");
+        Assert.True(edit.Succeeded);
         Assert.True(await _fixture.Factory.WithDbAsync(db =>
             db.ContentCategories.AnyAsync(c => c.Id == categoryId && c.Name == editedName)));
 
         await ContentTestSupport.CreateContentViaHttpAsync(admin, _fixture.Factory,
             ContentTestSupport.Unique("محتوى داخل فئة"), categoryId: categoryId);
 
-        var blocked = await admin.PostFormAsync("/Content",
-            $"/Content/Categories/Delete/{categoryId}", Array.Empty<KeyValuePair<string, string>>());
-        var blockedHtml = System.Net.WebUtility.HtmlDecode(await blocked.Content.ReadAsStringAsync());
-        Assert.Contains("لا يمكن حذف فئة مرتبطة بمحتوى", blockedHtml);
+        var blocked = await categories.DeleteAsync(categoryId, "test");
+        Assert.Equal(ContentCategoryOutcome.InUse, blocked.Outcome);
+        Assert.Contains("لا يمكن حذف فئة مرتبطة بمحتوى", blocked.Message);
         Assert.True(await _fixture.Factory.WithDbAsync(db =>
             db.ContentCategories.AnyAsync(c => c.Id == categoryId)));
 
         var emptyName = ContentTestSupport.Unique("فئة فارغة");
-        var emptyId = await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory, emptyName, $"empty-{Guid.NewGuid():N}");
-        await admin.PostFormAsync("/Content",
-            $"/Content/Categories/Delete/{emptyId}", Array.Empty<KeyValuePair<string, string>>());
+        var emptyId = await ContentTestSupport.SeedEditorialCategoryAsync(_fixture.Factory, emptyName, $"empty-{Guid.NewGuid():N}");
+        Assert.True((await categories.DeleteAsync(emptyId, "test")).Succeeded);
         Assert.False(await _fixture.Factory.WithDbAsync(db =>
             db.ContentCategories.AnyAsync(c => c.Id == emptyId)));
 
         var duplicateSlug = $"dup-{Guid.NewGuid():N}";
-        await ContentTestSupport.CreateCategoryViaHttpAsync(admin, _fixture.Factory, ContentTestSupport.Unique("أصل"), duplicateSlug);
-        var duplicate = await admin.PostFormAsync("/Content/Categories/Create", "/Content/Categories/Create", new[]
+        await ContentTestSupport.SeedEditorialCategoryAsync(_fixture.Factory, ContentTestSupport.Unique("أصل"), duplicateSlug);
+        var duplicate = await categories.CreateAsync(new ECert.Models.ViewModels.ContentCategoryFormViewModel
         {
-            new KeyValuePair<string, string>("Name", ContentTestSupport.Unique("مكرر")),
-            new KeyValuePair<string, string>("Slug", duplicateSlug),
-            new KeyValuePair<string, string>("SortOrder", "0"),
-            new KeyValuePair<string, string>("IsActive", "true")
-        });
-        var duplicateHtml = System.Net.WebUtility.HtmlDecode(await duplicate.Content.ReadAsStringAsync());
-        Assert.Contains("الرابط المختصر مستخدم بالفعل", duplicateHtml);
+            Name = ContentTestSupport.Unique("مكرر"), Slug = duplicateSlug
+        }, "test");
+        Assert.Equal(ContentCategoryOutcome.DuplicateSlug, duplicate.Outcome);
     }
 
     [Fact]
@@ -659,21 +656,16 @@ internal static class ContentTestSupport
             return item.Id;
         });
 
-    public static async Task<int> CreateCategoryViaHttpAsync(
-        AppClient admin, TestAppFactory factory, string name, string? slug = null)
+    public static async Task<int> SeedEditorialCategoryAsync(TestAppFactory factory, string name, string? slug = null)
     {
-        var response = await admin.PostFormAsync("/Content/Categories/Create", "/Content/Categories/Create", new[]
+        using var scope = factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ContentCategoryService>();
+        var result = await service.CreateAsync(new ECert.Models.ViewModels.ContentCategoryFormViewModel
         {
-            new KeyValuePair<string, string>("Name", name),
-            new KeyValuePair<string, string>("Slug", slug ?? $"cat-{Guid.NewGuid():N}"),
-            new KeyValuePair<string, string>("SortOrder", "0"),
-            new KeyValuePair<string, string>("IsActive", "true")
-        });
-        response.EnsureSuccessStatusCode();
-        return await factory.WithDbAsync(db => db.ContentCategories
-            .Where(c => c.Name == name)
-            .Select(c => c.Id)
-            .SingleAsync());
+            Name = name, Slug = slug ?? $"cat-{Guid.NewGuid():N}", IsActive = true
+        }, "test");
+        Assert.True(result.Succeeded);
+        return result.CategoryId!.Value;
     }
 
     public static async Task<HttpResponseMessage> PostActionAsync(

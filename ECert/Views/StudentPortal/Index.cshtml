@@ -97,12 +97,16 @@
         <div class="pt-feed-grid">
             @foreach (var card in feed)
             {
-                <article class="pt-feed-card @(card.IsPriorityAlert ? "is-alert" : "")">
+                var isOperational = card.Kind is "notification" or "course";
+                <article class="pt-feed-card @(isOperational && card.IsPriorityAlert ? "is-alert" : "")">
                     <div class="pt-feed-card__head">
-                        <span class="pt-chip is-muted">
-                            <i class="bi @FeedIcon(card.Kind)" aria-hidden="true"></i> @card.KindLabel
-                        </span>
-                        @if (card.IsPriorityAlert)
+                        @if (isOperational)
+                        {
+                            <span class="pt-chip is-muted">
+                                <i class="bi @FeedIcon(card.Kind)" aria-hidden="true"></i> @card.KindLabel
+                            </span>
+                        }
+                        @if (isOperational && card.IsPriorityAlert)
                         {
                             <span class="pt-chip is-danger">
                                 <i class="bi bi-exclamation-octagon" aria-hidden="true"></i> عاجل
@@ -134,13 +138,13 @@
                     {
                         <p class="pt-feed-card__text">@card.Summary</p>
                     }
-                    @if (!string.IsNullOrWhiteSpace(card.Reason))
+                    @if (isOperational && !string.IsNullOrWhiteSpace(card.Reason))
                     {
                         <p class="pt-feed-card__reason"><i class="bi bi-lightbulb" aria-hidden="true"></i> @card.Reason</p>
                     }
                     <p class="pt-feed-card__meta">
                         <time datetime="@card.PublishedAt.ToString("yyyy-MM-dd")">@card.PublishedAt.ToString("dd/MM/yyyy")</time>
-                        @if (!string.IsNullOrWhiteSpace(card.CategoryName))
+                        @if (isOperational && !string.IsNullOrWhiteSpace(card.CategoryName))
                         {
                             <span> · @card.CategoryName</span>
                         }
@@ -379,7 +383,7 @@
                                         @item.Title
                                     }
                                 </p>
-                                <p class="pt-summary-item__meta">@item.PublishedAt.ToString("dd/MM/yyyy") · @item.KindLabel</p>
+                                <p class="pt-summary-item__meta">@item.PublishedAt.ToString("dd/MM/yyyy")</p>
                             </div>
                             @if (!item.IsRead)
                             {

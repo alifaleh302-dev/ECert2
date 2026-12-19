@@ -182,7 +182,7 @@ public class ContentPublicPortalTests
     }
 
     [Fact]
-    public async Task Portal_events_page_renders_type_priority_and_audience_labels()
+    public async Task Portal_events_page_keeps_targeted_content_and_order_without_metadata_controls()
     {
         var marker = Guid.NewGuid().ToString("N")[..8];
         var categoryId = await _fixture.Factory.CreateCategoryAsync($"فئة أحداث {marker}");
@@ -221,12 +221,14 @@ public class ContentPublicPortalTests
         Assert.Contains(urgentTitle, html);
         Assert.Contains(eventTitle, html);
         Assert.Contains(targetedTitle, html);
-        Assert.Contains(ContentTypes.Label(ContentTypes.Alert), html);
-        Assert.Contains(ContentTypes.Label(ContentTypes.Event), html);
-        Assert.Contains("عاجل", html);
-        Assert.Contains("مرتفع", html);
-        Assert.Contains("دورة:", html);
-        Assert.Contains($"دورة أحداث {marker}", html);
+        Assert.DoesNotContain("aria-label=\"تصفية حسب نوع الخبر\"", html);
+        Assert.DoesNotContain("aria-label=\"تصفية حسب نوع البطاقة\"", html);
+        Assert.DoesNotContain("data-priority=", html);
+        var studentNews = await _fixture.Factory.WithDbAsync(db => db.ContentItems.AsNoTracking()
+            .Where(c => c.Title == urgentTitle || c.Title == eventTitle || c.Title == targetedTitle)
+            .ToListAsync());
+        Assert.Contains(studentNews, n => n.Title == urgentTitle && n.Priority == ContentPriorities.Urgent);
+        Assert.Contains(studentNews, n => n.Title == targetedTitle && n.AudienceId == courseId);
     }
 
     [Fact]

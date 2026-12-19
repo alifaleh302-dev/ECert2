@@ -70,7 +70,7 @@ public class PortalAccessibilityTests
         Assert.Contains("data-role=\"filter\"", eventsHtml);
         Assert.Contains("data-role=\"sort\"", eventsHtml);
         Assert.Contains("aria-label=\"البحث في المحتوى المخصص لك\"", eventsHtml);
-        Assert.Contains("aria-label=\"تصفية حسب نوع البطاقة\"", eventsHtml);
+        Assert.DoesNotContain("aria-label=\"تصفية حسب نوع البطاقة\"", eventsHtml);
         Assert.Contains("aria-label=\"ترتيب المحتوى المخصص\"", eventsHtml);
 
         var notificationsHtml = System.Net.WebUtility.HtmlDecode(

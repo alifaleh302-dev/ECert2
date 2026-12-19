@@ -22,7 +22,6 @@ public class ContentController : Controller
     private readonly ECertDbContext _db;
     private readonly IContentQueryService _content;
     private readonly ContentWorkflowService _workflow;
-    private readonly ContentCategoryService _categories;
     private readonly ContentTaxonomyService _taxonomy;
     private readonly AuditLogService _audit;
     private readonly IWebHostEnvironment _env;
@@ -31,7 +30,6 @@ public class ContentController : Controller
         ECertDbContext db,
         IContentQueryService content,
         ContentWorkflowService workflow,
-        ContentCategoryService categories,
         ContentTaxonomyService taxonomy,
         AuditLogService audit,
         IWebHostEnvironment env)
@@ -39,7 +37,6 @@ public class ContentController : Controller
         _db = db;
         _content = content;
         _workflow = workflow;
-        _categories = categories;
         _taxonomy = taxonomy;
         _audit = audit;
         _env = env;
@@ -70,14 +67,11 @@ public class ContentController : Controller
 
         var items = await _content.GetAdminItemsAsync(
             query with { Take = size, Skip = (current - 1) * size }, ct);
-        var categories = await _db.ContentCategories.AsNoTracking()
-            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync(ct);
 
         ViewBag.Pager = new PagedResult<ContentItem>(items, current, size, total);
         return View(new ContentIndexViewModel
         {
             Items = items,
-            Categories = categories,
             Search = search,
             Type = type,
             Status = status,
@@ -409,94 +403,6 @@ public class ContentController : Controller
         if (result.Error is not null) TempData["Error"] = result.Error;
         else TempData["Success"] = successMessage;
         return RedirectToAction(nameof(Details), new { id });
-    }
-
-    [HttpGet("Categories")]
-    public async Task<IActionResult> Categories(CancellationToken ct = default)
-    {
-        if (!CanView) return Forbid();
-        var categories = await _categories.ListAsync(ct);
-        return View(new ContentCategoriesViewModel { Categories = categories, CanManage = CanManage });
-    }
-
-    [HttpGet("Categories/Create")]
-    public IActionResult CreateCategory()
-    {
-        if (!CanManage) return Forbid();
-        return View("CategoryForm", new ContentCategoryFormViewModel());
-    }
-
-    [HttpPost("Categories/Create")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateCategory(ContentCategoryFormViewModel model, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        if (!ModelState.IsValid) return View("CategoryForm", model);
-
-        var result = await _categories.CreateAsync(model, UserName, ct);
-        if (result.Outcome == ContentCategoryOutcome.DuplicateSlug)
-        {
-            ModelState.AddModelError(nameof(model.Slug), result.Message!);
-            return View("CategoryForm", model);
-        }
-
-        TempData["Success"] = "تم إنشاء الفئة.";
-        return RedirectToAction(nameof(Categories));
-    }
-
-    [HttpGet("Categories/Edit/{id:int}")]
-    public async Task<IActionResult> EditCategory(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var category = await _categories.GetAsync(id, ct);
-        if (category is null) return NotFound();
-        return View("CategoryForm", new ContentCategoryFormViewModel
-        {
-            Id = category.Id,
-            Name = category.Name,
-            Slug = category.Slug,
-            SortOrder = category.SortOrder,
-            IsActive = category.IsActive
-        });
-    }
-
-    [HttpPost("Categories/Edit/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> EditCategory(
-        int id, ContentCategoryFormViewModel model, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var category = await _categories.GetAsync(id, ct);
-        if (category is null) return NotFound();
-        if (!ModelState.IsValid) return View("CategoryForm", model);
-
-        var result = await _categories.UpdateAsync(id, model, UserName, ct);
-        if (result.Outcome == ContentCategoryOutcome.Missing) return NotFound();
-        if (result.Outcome == ContentCategoryOutcome.DuplicateSlug)
-        {
-            ModelState.AddModelError(nameof(model.Slug), result.Message!);
-            return View("CategoryForm", model);
-        }
-
-        TempData["Success"] = "تم تحديث الفئة.";
-        return RedirectToAction(nameof(Categories));
-    }
-
-    [HttpPost("Categories/Delete/{id:int}")]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteCategory(int id, CancellationToken ct = default)
-    {
-        if (!CanManage) return Forbid();
-        var result = await _categories.DeleteAsync(id, UserName, ct);
-        if (result.Outcome == ContentCategoryOutcome.Missing) return NotFound();
-        if (result.Outcome == ContentCategoryOutcome.InUse)
-        {
-            TempData["Error"] = result.Message;
-            return RedirectToAction(nameof(Categories));
-        }
-
-        TempData["Success"] = "تم حذف الفئة.";
-        return RedirectToAction(nameof(Categories));
     }
 
     private async Task ValidateFormAsync(ContentEditViewModel model, CancellationToken ct)
