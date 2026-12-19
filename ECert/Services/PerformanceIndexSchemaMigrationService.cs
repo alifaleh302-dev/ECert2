@@ -40,7 +40,6 @@ public class PerformanceIndexSchemaMigrationService
         await NarrowTextColumnAsync("Applications", "Stage", 40);
         foreach (var table in new[] { "Students", "CourseBatches", "Expenses", "Refunds", "ContentItems" })
             await NarrowTextColumnAsync(table, "Status", 40);
-        await NarrowTextColumnAsync("ContentItems", "Type", 40);
         await NarrowTextColumnAsync("FinancialAuditEntries", "ActionType", 40);
         await NarrowTextColumnAsync("FinancialAuditEntries", "UserName", 150);
 
@@ -81,7 +80,6 @@ public class PerformanceIndexSchemaMigrationService
             ("Refunds", "IX_Refunds_RefundDate", "`RefundDate`"),
             ("Refunds", "IX_Refunds_Status_RefundDate", "`Status`, `RefundDate`"),
             ("ContentItems", "IX_ContentItems_Status_UpdatedAt", "`Status`, `UpdatedAt`"),
-            ("ContentItems", "IX_ContentItems_Type_Status", "`Type`, `Status`"),
             // Financial audit list: action/user filters with Timestamp ordering.
             ("FinancialAuditEntries", "IX_FinancialAuditEntries_ActionType_Timestamp", "`ActionType`, `Timestamp`"),
             ("FinancialAuditEntries", "IX_FinancialAuditEntries_UserName_Timestamp", "`UserName`, `Timestamp`"),
