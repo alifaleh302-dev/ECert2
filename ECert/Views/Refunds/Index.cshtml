@@ -48,9 +48,10 @@
                                 <td class="text-muted small">@r.Reason</td>
                                 <td class="small">@r.RefundedBy</td>
                                 <td>
-                                    <form asp-action="Approve" asp-route-id="@r.RefundId" method="post" class="d-inline">
+                                    <form asp-action="Approve" asp-route-id="@r.RefundId" method="post" class="d-inline-block text-start" data-refund-approve-form="@r.RefundId">
                                         @Html.AntiForgeryToken()
-                                        <button type="submit" class="btn btn-sm btn-outline-success" data-confirm="اعتماد الاسترداد وخصمه من العهدة؟">
+                                        <input type="hidden" name="enrollmentOutcome" value="hold" />
+                                        <button type="button" class="btn btn-sm btn-outline-success" data-refund-approve="@r.RefundId">
                                             <i class="bi bi-check-lg"></i> اعتماد
                                         </button>
                                     </form>
@@ -121,12 +122,13 @@
                                 <td class="text-nowrap">
                                     @{
                                         // The requester may withdraw their own refund request while it is
-                                        // still waiting for approval; nothing has moved yet, so cancelling
-                                        // only releases the custody the request was reserving.
-                                        bool canCancelOwn = r.Status == RefundStatus.PendingApproval
-                                            && currentUserId.HasValue && r.RequestedByUserId == currentUserId;
+                                        // still waiting for approval; an approver may also cancel it on
+                                        // their behalf. Nothing has moved yet, so cancelling only
+                                        // releases the custody the request was reserving.
+                                        bool canCancel = r.Status == RefundStatus.PendingApproval
+                                            && (canApprove || (currentUserId.HasValue && r.RequestedByUserId == currentUserId));
                                     }
-                                    @if (canCancelOwn)
+                                    @if (canCancel)
                                     {
                                         <form asp-action="Cancel" asp-route-id="@r.RefundId" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
@@ -151,3 +153,68 @@
 </div>
 
 <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(pagedRefunds, "page", "ترقيم الاستردادات"))" />
+
+@if (canApprove && pending.Any())
+{
+    <div id="refundApproveDialog" class="confirm-backdrop" role="dialog" aria-modal="true"
+         aria-labelledby="refundApproveDialogTitle" aria-describedby="refundApproveDialogText" style="display:none">
+        <div class="confirm-box">
+            <div class="confirm-box__icon"><i class="bi bi-question-circle-fill" aria-hidden="true"></i></div>
+            <h2 class="confirm-box__title" id="refundApproveDialogTitle">اعتماد الاسترداد</h2>
+            <p class="confirm-box__text" id="refundApproveDialogText">سيُخصم المبلغ من العهدة. اختر ما يحدث للقيد إذا كان هذا الاسترداد يُخرجه من حالة التفعيل:</p>
+            <div class="confirm-box__actions" style="flex-wrap:wrap">
+                <button type="button" class="btn btn-primary" data-refund-approve-outcome="hold">إعادة القيد إلى بانتظار السداد</button>
+                <button type="button" class="btn btn-danger" data-refund-approve-outcome="cancel">إلغاء القيد فوراً</button>
+                <button type="button" class="btn btn-outline-secondary" data-refund-approve-close>رجوع</button>
+            </div>
+        </div>
+    </div>
+
+    <script nonce="@Context.Items["CspNonce"]">
+        (function () {
+            var dialog = document.getElementById('refundApproveDialog');
+            if (!dialog) return;
+            var primary = dialog.querySelector('[data-refund-approve-outcome="hold"]');
+            var opener = null;
+
+            function close() {
+                dialog.style.display = 'none';
+                if (opener) { opener.focus(); opener = null; }
+            }
+
+            function submit(outcome) {
+                var form = document.querySelector('[data-refund-approve-form="' + dialog.dataset.refundId + '"]');
+                if (!form) { close(); return; }
+                var input = form.querySelector('input[name="enrollmentOutcome"]');
+                if (input) input.value = outcome;
+                close();
+                form.requestSubmit();
+            }
+
+            document.querySelectorAll('[data-refund-approve]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    opener = button;
+                    dialog.dataset.refundId = button.getAttribute('data-refund-approve');
+                    dialog.style.display = 'flex';
+                    if (primary) primary.focus();
+                });
+            });
+
+            dialog.querySelectorAll('[data-refund-approve-outcome]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    submit(button.getAttribute('data-refund-approve-outcome'));
+                });
+            });
+
+            dialog.querySelector('[data-refund-approve-close]').addEventListener('click', close);
+
+            dialog.addEventListener('click', function (event) {
+                if (event.target === dialog) close();
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && dialog.style.display !== 'none') close();
+            });
+        })();
+    </script>
+}

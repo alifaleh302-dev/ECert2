@@ -36,15 +36,18 @@ public class ExemptionService
     private readonly FinancialLedgerService _ledger;
     private readonly AuditLogService _audit;
     private readonly StaffTaskService _staff;
+    private readonly EnrollmentWorkflowService _workflow;
 
     public ExemptionService(ECertDbContext db, RegistrationInvoiceService invoices,
-        FinancialLedgerService ledger, AuditLogService audit, StaffTaskService staff)
+        FinancialLedgerService ledger, AuditLogService audit, StaffTaskService staff,
+        EnrollmentWorkflowService workflow)
     {
         _db = db;
         _invoices = invoices;
         _ledger = ledger;
         _audit = audit;
         _staff = staff;
+        _workflow = workflow;
     }
 
     private static int? CurrentUserId(ClaimsPrincipal user) =>
@@ -436,6 +439,7 @@ public class ExemptionService
         request.AppliedAt = DateTime.Now;
 
         await _db.SaveChangesAsync();
+        await _workflow.TryActivateForInvoiceAsync(invoice!.InvoiceId);
         await _staff.ResolveEntityTasksAsync("ExemptionRequest", request.ExemptionRequestId, userId);
         await _staff.NotifyExemptionDecisionAsync(request, ExemptionRequestStatuses.Approved);
 

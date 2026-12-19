@@ -241,6 +241,59 @@ public class CertificateServicesTests
             .ToList();
     }
 
+    [Fact]
+    public async Task Render_service_resolves_gender_tokens_from_the_certificate_snapshot()
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync(UniqueName("دورة صيغة الجنس"));
+        var seeded = await SeedCertificateAsync(courseId, "متدرب صيغة الجنس", DateTime.Today);
+
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var design = CertificateDesignService.CreateDefault("test");
+            design.DesignKey = "gender-" + Guid.NewGuid().ToString("N");
+            design.IsPublished = false;
+            design.Elements.Clear();
+            design.Elements.Add(new CertificateDesignElement
+            {
+                ElementType = "text",
+                Content = "ال{{طالب|طالبة}}",
+                X = 100,
+                Y = 100,
+                Width = 400,
+                Height = 60,
+                FontSize = 24,
+                FontFamily = "Tajawal",
+                FontColor = "#172033",
+                FontWeight = "600",
+                TextAlign = "center",
+                IsVisible = true,
+                SortOrder = 1,
+                ZIndex = 1
+            });
+            db.CertificateDesigns.Add(design);
+            await db.SaveChangesAsync();
+
+            var course = await db.Courses.FirstAsync(c => c.CourseId == courseId);
+            course.CertificateDesignId = design.CertificateDesignId;
+            var certificate = await db.Certificates.FirstAsync(c => c.CertificateNumber == seeded.CertificateNumber);
+            certificate.TraineeGender = "Female";
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var certificate = await _fixture.Factory.WithDbAsync(db => db.Certificates
+            .AsNoTracking()
+            .Include(c => c.Registration).ThenInclude(r => r!.Course).ThenInclude(c => c!.Partners)
+            .FirstAsync(c => c.CertificateNumber == seeded.CertificateNumber));
+
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var render = scope.ServiceProvider.GetRequiredService<CertificateRenderService>();
+        var model = await render.BuildAsync(certificate, "https://example.test/verify/" + certificate.PublicId);
+
+        var text = Assert.Single(model.Elements, e => e.ElementType == "text");
+        Assert.Equal("الطالبة", text.Content);
+    }
+
     private async Task<SeededCertificate> SeedCertificateAsync(int courseId, string traineeName, DateTime issueDate)
     {
         var registrationId = await SeedRegistrationAsync(courseId, traineeName);

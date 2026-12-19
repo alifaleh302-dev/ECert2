@@ -1,7 +1,11 @@
 using System.Net;
+using System.Reflection;
+using ECert.Data;
 using ECert.Models;
 using ECert.Services;
 using ECert.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace ECert.Tests;
@@ -511,6 +515,54 @@ public class FinancialSystemTests
     }
 
     /// <summary>
+    /// The approval queue lets an approver choose the enrollment outcome, and an approver who is not
+    /// the requester can still withdraw the pending request from the refunds list.
+    /// </summary>
+    [Fact]
+    public async Task The_refunds_list_offers_the_enrollment_outcome_and_cancel_to_an_approver()
+    {
+        var invoiceId = await _fixture.Factory.CreateInvoiceAsync(1_000m);
+        var requesterId = await _fixture.Factory.AdminUserIdAsync();
+        var refundId = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var invoice = await db.Invoices.FirstAsync(i => i.InvoiceId == invoiceId);
+            var refund = new Refund
+            {
+                InvoiceId = invoiceId,
+                RegistrationId = invoice.RegistrationId,
+                Amount = 200m,
+                Reason = "انسحاب المتدرب",
+                RefundMethod = "Cash",
+                ReceiptNumber = $"R-{Guid.NewGuid():N}"[..12],
+                RefundDate = DateTime.Now,
+                RefundedBy = "اختبار",
+                RequestedByUserId = requesterId,
+                Status = RefundStatus.PendingApproval
+            };
+            db.Refunds.Add(refund);
+            await db.SaveChangesAsync();
+            return refund.RefundId;
+        });
+        var approver = await CreateUserWithRoleAsync(new[] { AdminPermissions.ApproveRefunds });
+        var client = await SignInAsync(approver.Username, approver.Password);
+
+        var html = await client.GetStringAsync("/Refunds");
+
+        // The approve control is a single hidden field plus a button that opens the shared dialog.
+        Assert.Contains("name=\"enrollmentOutcome\"", html);
+        Assert.Contains("value=\"hold\"", html);
+        Assert.Contains("role=\"dialog\"", html);
+        Assert.Contains("aria-modal=\"true\"", html);
+        Assert.Contains("اعتماد الاسترداد", html);
+        Assert.Contains("إعادة القيد إلى بانتظار السداد", html);
+        Assert.Contains("إلغاء القيد فوراً", html);
+        Assert.Contains("رجوع", html);
+        Assert.DoesNotContain("<select", html);
+        Assert.DoesNotContain("value=\"hold\" selected", html);
+        Assert.Contains($"/Refunds/Cancel/{refundId}", html);
+    }
+
+    /// <summary>
     /// A pending refund request can be withdrawn by the employee who created it — the row shows an
     /// إلغاء button only to the requester, so they can pull the request back before it is approved.
     /// </summary>
@@ -693,11 +745,12 @@ public class FinancialSystemTests
     }
 
     /// <summary>
-    /// A pending refund may only be withdrawn by the employee who requested it: a different user (even
-    /// one who may approve refunds) cannot cancel it from the list, and the request stays pending.
+    /// A pending refund may be withdrawn by the employee who requested it, or cancelled by a holder of
+    /// <c>approve-refunds</c> (a SuperAdmin). A staff member with neither role cannot cancel it: the row
+    /// shows no cancel button and a crafted POST leaves the request pending.
     /// </summary>
     [Fact]
-    public async Task A_pending_refund_cannot_be_cancelled_by_someone_other_than_the_requester()
+    public async Task A_pending_refund_cannot_be_cancelled_by_a_user_who_may_not_approve_refunds()
     {
         var invoiceId = await _fixture.Factory.CreateInvoiceAsync(20_000m);
         var collector = await CreateUserWithRoleAsync(new[]
@@ -721,18 +774,32 @@ public class FinancialSystemTests
         });
         var refundId = (await _fixture.Factory.LatestRefundAsync(invoiceId))!.RefundId;
 
-        // The SuperAdmin may approve refunds but is not the requester, so the row shows no cancel button.
-        var admin = await SignInAdminAsync();
-        var html = await admin.GetStringAsync("/Refunds");
+        // Another staff member with refund access but no approve-refunds is not the requester, so the
+        // row shows no cancel button and a crafted POST is refused.
+        var other = await CreateUserWithRoleAsync(new[]
+        {
+            AdminPermissions.ManagePayments, AdminPermissions.ManageRefunds
+        });
+        var otherClient = await SignInAsync(other.Username, other.Password);
+        var html = await otherClient.GetStringAsync("/Refunds");
         Assert.DoesNotContain($"/Refunds/Cancel/{refundId}", html);
 
-        // And a crafted POST is refused, leaving the request pending.
-        var response = await admin.PostFormAsync("/Refunds", $"/Refunds/Cancel/{refundId}", new[]
+        var response = await otherClient.PostFormAsync($"/Payments/Add?invoiceId={invoiceId}",
+            $"/Refunds/Cancel/{refundId}", new[]
+            {
+                new KeyValuePair<string, string>("id", refundId.ToString())
+            });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(RefundStatus.PendingApproval, (await _fixture.Factory.LatestRefundAsync(invoiceId))!.Status);
+
+        // A holder of approve-refunds may cancel it on the requester's behalf.
+        var admin = await SignInAdminAsync();
+        var cancelled = await admin.PostFormAsync("/Refunds", $"/Refunds/Cancel/{refundId}", new[]
         {
             new KeyValuePair<string, string>("id", refundId.ToString())
         });
-        response.EnsureSuccessStatusCode();
-        Assert.Equal(RefundStatus.PendingApproval, (await _fixture.Factory.LatestRefundAsync(invoiceId))!.Status);
+        cancelled.EnsureSuccessStatusCode();
+        Assert.Null(await _fixture.Factory.LatestRefundAsync(invoiceId));
     }
 
     /// <summary>A refund started from the picker reaches the same working form and moves the money.</summary>
@@ -765,6 +832,56 @@ public class FinancialSystemTests
 
         Assert.Equal(120m, await _fixture.Factory.RefundedTotalAsync(invoiceId));
         Assert.Equal(380m, (await _fixture.Factory.GetInvoiceAsync(invoiceId)).PaidAmount);
+    }
+
+    /// <summary>
+    /// The refund form must quote the ceiling it actually enforces: the amount input's <c>max</c> and
+    /// the hint line carry the same number, so a cashier is never stopped by a browser message that
+    /// contradicts the page.
+    /// </summary>
+    [Fact]
+    public async Task The_refund_form_quotes_the_same_ceiling_that_it_enforces()
+    {
+        var (_, username) = await _fixture.Factory.CreateStaffUserAsync("refundform",
+            new[] { AdminPermissions.ManageRefunds, AdminPermissions.ManagePayments });
+        var invoiceId = await _fixture.Factory.CreateInvoiceAsync();
+        var cashier = await SignInAsync(username, TestAppFactory.AdminPassword);
+        var collected = await cashier.PostFormAsync($"/Payments/Add?invoiceId={invoiceId}", "/Payments/Add", new[]
+        {
+            new KeyValuePair<string, string>("InvoiceId", invoiceId.ToString()),
+            new KeyValuePair<string, string>("Amount", "500"),
+            new KeyValuePair<string, string>("PaymentMethod", "Cash")
+        });
+        collected.EnsureSuccessStatusCode();
+
+        var html = System.Net.WebUtility.HtmlDecode(
+            await cashier.GetStringAsync($"/Refunds/Create?invoiceId={invoiceId}"));
+
+        Assert.Contains("max=\"500.00\"", html);
+        Assert.Contains("أقصى مبلغ قابل للاسترداد الآن: <strong>500.00</strong>", html);
+        Assert.DoesNotContain("data-refund-blocked", html);
+    }
+
+    /// <summary>
+    /// When the invoice holds paid money but nothing can pay it out (no custody, no fund), the form
+    /// explains that in Arabic and disables itself — instead of rendering a <c>max="0"</c> amount field
+    /// that the browser rejects with an English "minimum must be less than the maximum" message.
+    /// </summary>
+    [Fact]
+    public async Task The_refund_form_explains_in_arabic_when_no_money_can_be_paid_out()
+    {
+        var (_, username) = await _fixture.Factory.CreateStaffUserAsync("refundnomoney",
+            new[] { AdminPermissions.ManageRefunds });
+        var invoiceId = await _fixture.Factory.CreateInvoiceAsync();
+        await _fixture.Factory.AddPaymentAsync(invoiceId, 500m); // paid, but no custody was credited
+        var cashier = await SignInAsync(username, TestAppFactory.AdminPassword);
+
+        var html = System.Net.WebUtility.HtmlDecode(
+            await cashier.GetStringAsync($"/Refunds/Create?invoiceId={invoiceId}"));
+
+        Assert.Contains("لا يمكن تسجيل استرداد على هذه الفاتورة الآن", html);
+        Assert.Contains("data-refund-blocked=\"true\"", html);
+        Assert.DoesNotContain("max=\"0.00\"", html);
     }
 
     /// <summary>The picker is gated on manage-refunds: a user without it cannot open it.</summary>
@@ -1122,6 +1239,88 @@ public class FinancialSystemTests
     }
 
     /// <summary>
+    /// A refund that waits for approval raises one <c>RefundRequest</c> inbox task per eligible
+    /// approver, carrying the trainee, course, amount and reason. An auto-approved refund moves the
+    /// money at once and never creates a review task.
+    /// </summary>
+    [Fact]
+    public async Task A_pending_refund_notifies_an_approver_and_auto_approved_refunds_do_not()
+    {
+        var admin = await SignInAdminAsync();
+        var approver = await CreateUserWithRoleAsync(new[] { AdminPermissions.ApproveExemptions });
+        var approverId = await _fixture.Factory.UserIdAsync(approver.Username);
+        var collector = await CreateUserWithRoleAsync(new[]
+        {
+            AdminPermissions.ManagePayments, AdminPermissions.ManageRefunds
+        });
+        var collectorClient = await SignInAsync(collector.Username, collector.Password);
+
+        // A 20,000 refund on a 20,000 collection is above the default ceiling, so it waits for approval.
+        var pendingInvoiceId = await _fixture.Factory.CreateInvoiceAsync(20_000m);
+        await collectorClient.PostFormAsync($"/Payments/Add?invoiceId={pendingInvoiceId}", "/Payments/Add", new[]
+        {
+            new KeyValuePair<string, string>("InvoiceId", pendingInvoiceId.ToString()),
+            new KeyValuePair<string, string>("Amount", "20000"),
+            new KeyValuePair<string, string>("PaymentMethod", "Cash")
+        });
+        await collectorClient.PostFormAsync($"/Refunds/Create?invoiceId={pendingInvoiceId}", "/Refunds/Create", new[]
+        {
+            new KeyValuePair<string, string>("invoiceId", pendingInvoiceId.ToString()),
+            new KeyValuePair<string, string>("amount", "20000"),
+            new KeyValuePair<string, string>("reason", "انسحاب المتدرب"),
+            new KeyValuePair<string, string>("refundMethod", "Cash")
+        });
+
+        var pendingRefund = await _fixture.Factory.LatestRefundAsync(pendingInvoiceId);
+        Assert.NotNull(pendingRefund);
+        Assert.Equal(RefundStatus.PendingApproval, pendingRefund!.Status);
+
+        var task = await _fixture.Factory.WithDbAsync(db => db.StaffTasks.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.UserId == approverId
+                && t.Type == StaffTaskTypes.RefundRequest
+                && t.EntityType == nameof(Refund)
+                && t.EntityId == pendingRefund.RefundId));
+        Assert.NotNull(task);
+        Assert.Equal("طلب استرداد بانتظار الاعتماد", task!.Title);
+        Assert.Contains("انسحاب المتدرب", task.Body);
+        Assert.Equal("/Refunds", task.Url);
+        Assert.Equal(ContentPriorities.High, task.Priority);
+
+        // With auto-approval on, the same-size refund applies immediately and leaves no task.
+        var autoInvoiceId = await _fixture.Factory.CreateInvoiceAsync(20_000m);
+        try
+        {
+            await admin.PostFormAsync("/FinanceSettings", "/FinanceSettings/SaveRefundAutoApproval", new[]
+            {
+                new KeyValuePair<string, string>("refundAutoApproval", "true")
+            });
+            await collectorClient.PostFormAsync($"/Payments/Add?invoiceId={autoInvoiceId}", "/Payments/Add", new[]
+            {
+                new KeyValuePair<string, string>("InvoiceId", autoInvoiceId.ToString()),
+                new KeyValuePair<string, string>("Amount", "20000"),
+                new KeyValuePair<string, string>("PaymentMethod", "Cash")
+            });
+            await collectorClient.PostFormAsync($"/Refunds/Create?invoiceId={autoInvoiceId}", "/Refunds/Create", new[]
+            {
+                new KeyValuePair<string, string>("invoiceId", autoInvoiceId.ToString()),
+                new KeyValuePair<string, string>("amount", "20000"),
+                new KeyValuePair<string, string>("reason", "انسحاب المتدرب"),
+                new KeyValuePair<string, string>("refundMethod", "Cash")
+            });
+
+            var autoRefund = await _fixture.Factory.LatestRefundAsync(autoInvoiceId);
+            Assert.NotNull(autoRefund);
+            Assert.Equal(RefundStatus.Approved, autoRefund!.Status);
+            Assert.Equal(0, await _fixture.Factory.WithDbAsync(db => db.StaffTasks
+                .CountAsync(t => t.Type == StaffTaskTypes.RefundRequest && t.EntityId == autoRefund.RefundId)));
+        }
+        finally
+        {
+            await ResetAutomationSettingsAsync();
+        }
+    }
+
+    /// <summary>
     /// With handover auto-approval on, a handover request settles at once: the custody is debited and
     /// the main fund credited without a separate approval step.
     /// </summary>
@@ -1207,6 +1406,399 @@ public class FinancialSystemTests
         // Leave no pending request behind: it would keep reserving the admin's custody for later tests.
         await _fixture.Factory.ClearPendingHandoversAsync(adminId);
     }
+
+    [Fact]
+    public async Task A_full_refund_approved_with_cancel_cancels_the_enrollment_application_and_invoice()
+    {
+        var scenario = await CreatePendingRefundAsync();
+
+        var result = await ApprovePendingRefundAsync(scenario.RefundId, "cancel");
+        Assert.True(result.Success, result.Message);
+
+        var state = await ReadRefundStateAsync(scenario);
+        Assert.Equal(EnrollmentStatuses.Cancelled, state.Enrollment.Status);
+        Assert.NotNull(state.Enrollment.WithdrawnAt);
+        Assert.Equal(ApplicationStages.Cancelled, state.App.Stage);
+        Assert.Equal("Cancelled", state.Invoice.Status);
+        Assert.NotNull(state.Invoice.CancelledAt);
+        Assert.Equal(0m, state.Invoice.PaidAmount);
+        Assert.Equal(RefundStatus.Approved, state.Request.Status);
+    }
+
+    [Fact]
+    public async Task A_full_refund_approved_with_hold_or_no_outcome_returns_the_enrollment_to_pending_payment()
+    {
+        foreach (var outcome in new[] { "hold", null })
+        {
+            var scenario = await CreatePendingRefundAsync(holdHours: 24);
+
+            var startedAt = DateTime.Now;
+            var result = await ApprovePendingRefundAsync(scenario.RefundId, outcome);
+            Assert.True(result.Success, result.Message);
+
+            var state = await ReadRefundStateAsync(scenario);
+            Assert.Equal(EnrollmentStatuses.PendingPayment, state.Enrollment.Status);
+            Assert.Null(state.Enrollment.AcceptedDate);
+            Assert.Equal(ApplicationStages.Approved, state.App.Stage);
+            Assert.NotNull(state.App.SeatHeldUntil);
+            Assert.InRange(state.App.SeatHeldUntil!.Value,
+                startedAt.AddHours(23), DateTime.Now.AddHours(25));
+            Assert.Equal("Unpaid", state.Invoice.Status);
+        }
+    }
+
+    [Fact]
+    public async Task A_partial_refund_holds_under_full_payment_but_keeps_the_enrollment_under_any_payment()
+    {
+        var fullPayment = await CreatePendingRefundAsync(
+            paid: 500m, refundAmount: 200m, policy: PaymentPolicies.FullPayment);
+        var fullResult = await ApprovePendingRefundAsync(fullPayment.RefundId, "hold");
+        Assert.True(fullResult.Success, fullResult.Message);
+
+        var fullState = await ReadRefundStateAsync(fullPayment);
+        Assert.Equal(EnrollmentStatuses.PendingPayment, fullState.Enrollment.Status);
+        Assert.Equal(ApplicationStages.Approved, fullState.App.Stage);
+        Assert.NotNull(fullState.App.SeatHeldUntil);
+        Assert.Equal(300m, fullState.Invoice.PaidAmount);
+
+        var anyPayment = await CreatePendingRefundAsync(
+            paid: 500m, refundAmount: 200m, policy: PaymentPolicies.AnyPayment);
+        var anyResult = await ApprovePendingRefundAsync(anyPayment.RefundId, "hold");
+        Assert.True(anyResult.Success, anyResult.Message);
+
+        var anyState = await ReadRefundStateAsync(anyPayment);
+        Assert.Equal(EnrollmentStatuses.Accepted, anyState.Enrollment.Status);
+        Assert.Equal(ApplicationStages.Enrolled, anyState.App.Stage);
+        Assert.Null(anyState.App.SeatHeldUntil);
+        Assert.Equal(300m, anyState.Invoice.PaidAmount);
+    }
+
+    [Fact]
+    public async Task Approving_a_pending_refund_is_refused_while_the_financial_period_is_locked()
+    {
+        var scenario = await CreatePendingRefundAsync();
+
+        try
+        {
+            using (var scope = _fixture.Factory.Services.CreateScope())
+                await scope.ServiceProvider.GetRequiredService<PeriodLockService>()
+                    .LockAsync(DateTime.Today, "اختبار قفل الفترة", "test");
+
+            var result = await ApprovePendingRefundAsync(scenario.RefundId, "cancel");
+            Assert.False(result.Success);
+            Assert.False(string.IsNullOrWhiteSpace(result.Message));
+
+            var state = await ReadRefundStateAsync(scenario);
+            Assert.Equal(RefundStatus.PendingApproval, state.Request.Status);
+            Assert.Equal(500m, state.Invoice.PaidAmount);
+            Assert.Equal(EnrollmentStatuses.Accepted, state.Enrollment.Status);
+        }
+        finally
+        {
+            using var scope = _fixture.Factory.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<PeriodLockService>()
+                .ReopenAsync("test", "cleanup");
+        }
+    }
+
+    [Fact]
+    public async Task A_pending_refund_older_than_seven_days_expires_and_unblocks_certificate_eligibility()
+    {
+        var scenario = await CreatePendingRefundAsync(
+            enrollmentStatus: EnrollmentStatuses.Completed,
+            batchStatus: BatchStatuses.Completed,
+            refundCreatedAt: DateTime.Now.AddDays(-8));
+
+        var blocked = await EvaluateCertificateEligibilityAsync(scenario.EnrollmentId);
+        Assert.Equal(CertificateEligibilityCode.PendingRefund, blocked.Code);
+
+        var expired = await RunRefundExpirySweepAsync();
+        Assert.True(expired >= 1);
+
+        var state = await ReadRefundStateAsync(scenario);
+        Assert.Equal(RefundStatus.Expired, state.Request.Status);
+        Assert.NotNull(state.Request.ClosedAt);
+        Assert.Equal("system", state.Request.ClosedBy);
+        Assert.Equal(500m, state.Invoice.PaidAmount);
+
+        var eligible = await EvaluateCertificateEligibilityAsync(scenario.EnrollmentId);
+        Assert.True(eligible.Eligible);
+    }
+
+    [Fact]
+    public async Task An_approve_refunds_holder_can_cancel_someone_elses_pending_refund_but_a_plain_user_cannot()
+    {
+        var requester = await _fixture.Factory.CreateStaffUserAsync("refundreq", Array.Empty<string>());
+        var colleague = await _fixture.Factory.CreateStaffUserAsync("refundcol", Array.Empty<string>());
+        var adminId = await _fixture.Factory.AdminUserIdAsync();
+        var scenario = await CreatePendingRefundAsync(requesterUserId: requester.UserId);
+
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+            var finance = scope.ServiceProvider.GetRequiredService<FinancialService>();
+            var refund = await db.Refunds.FirstAsync(r => r.RefundId == scenario.RefundId);
+
+            var denied = await finance.CancelRefundAsync(refund, colleague.UserId, "colleague",
+                canCancelAny: false);
+            Assert.False(denied.Success);
+        }
+
+        Assert.Equal(1, await _fixture.Factory.WithDbAsync(db =>
+            db.Refunds.CountAsync(r => r.RefundId == scenario.RefundId)));
+
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+            var finance = scope.ServiceProvider.GetRequiredService<FinancialService>();
+            var refund = await db.Refunds.FirstAsync(r => r.RefundId == scenario.RefundId);
+
+            var allowed = await finance.CancelRefundAsync(refund, adminId, "admin", canCancelAny: true);
+            Assert.True(allowed.Success, allowed.Message);
+        }
+
+        Assert.Equal(0, await _fixture.Factory.WithDbAsync(db =>
+            db.Refunds.CountAsync(r => r.RefundId == scenario.RefundId)));
+    }
+
+    [Fact]
+    public async Task A_full_refund_on_a_certified_enrollment_creates_a_review_task_and_keeps_the_certificate_valid()
+    {
+        var scenario = await CreatePendingRefundAsync(withCertificate: true);
+
+        var result = await ApprovePendingRefundAsync(scenario.RefundId, "cancel");
+        Assert.True(result.Success, result.Message);
+
+        var state = await _fixture.Factory.WithDbAsync(async db => new
+        {
+            Certificate = await db.Certificates.AsNoTracking()
+                .FirstAsync(c => c.RegistrationId == scenario.EnrollmentId),
+            ReviewTasks = await db.StaffTasks.AsNoTracking()
+                .Where(t => t.Type == StaffTaskTypes.RefundCertificateReview
+                    && t.EntityType == nameof(Refund)
+                    && t.EntityId == scenario.RefundId)
+                .ToListAsync(),
+            Notifications = await db.Notifications.AsNoTracking()
+                .Where(n => n.StudentId == scenario.StudentId
+                    && n.NotificationType == NotificationTypes.RefundIssued)
+                .ToListAsync()
+        });
+
+        Assert.Equal("Valid", state.Certificate.Status);
+        Assert.Null(state.Certificate.RevokedAt);
+        Assert.NotEmpty(state.ReviewTasks);
+        Assert.All(state.ReviewTasks, task => Assert.Equal(StaffTaskStatuses.Unread, task.Status));
+
+        var notification = Assert.Single(state.Notifications);
+        Assert.Equal(NotificationChannels.WhatsApp, notification.Channel);
+        Assert.Contains("استرداد", notification.Message);
+    }
+
+    /// <summary>
+    /// Builds a real application → enrollment → invoice → pending refund chain through the workflow
+    /// service, then moves the invoice and enrollment into the state the scenario needs. The refund is
+    /// paid out of the requester's custody, so that custody is given cover.
+    /// </summary>
+    private async Task<RefundScenario> CreatePendingRefundAsync(
+        decimal price = 500m,
+        decimal paid = 500m,
+        decimal refundAmount = 500m,
+        string policy = PaymentPolicies.AnyPayment,
+        int holdHours = 24,
+        string enrollmentStatus = EnrollmentStatuses.Accepted,
+        string applicationStage = ApplicationStages.Enrolled,
+        string batchStatus = BatchStatuses.Open,
+        bool withCertificate = false,
+        bool verifiedStudent = true,
+        DateTime? refundCreatedAt = null,
+        int? requesterUserId = null)
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة استرداد {Guid.NewGuid():N}"[..30]);
+
+        var batchId = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var batch = new CourseBatch
+            {
+                CourseId = courseId,
+                BatchCode = $"B-{Guid.NewGuid():N}"[..12],
+                Name = "دفعة استرداد",
+                Capacity = 10,
+                Status = BatchStatuses.Open,
+                DeliveryMode = DeliveryModes.InPerson,
+                Price = price,
+                SeatHoldHours = holdHours,
+                PaymentPolicy = policy,
+                StartDate = DateTime.Today.AddDays(30),
+                CreatedAt = DateTime.Now
+            };
+            db.CourseBatches.Add(batch);
+            await db.SaveChangesAsync();
+            return batch.BatchId;
+        });
+
+        var phone = $"077{Random.Shared.Next(1000000, 9999999)}";
+        int applicationId;
+        int enrollmentId;
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+            var application = await workflow.SubmitAsync(new ApplicationSubmission
+            {
+                Profile = new StudentProfile
+                {
+                    FullNameArabic = "طالب استرداد",
+                    FullNameEnglish = "Refund Student",
+                    Gender = "Male",
+                    Phone = phone,
+                    Email = $"refund-{Guid.NewGuid():N}@example.com"
+                },
+                BatchId = batchId
+            });
+            applicationId = application.ApplicationId;
+
+            var approved = await workflow.ApproveAsync(applicationId, "test");
+            Assert.NotNull(approved.EnrollmentId);
+            enrollmentId = approved.EnrollmentId!.Value;
+        }
+
+        var requester = requesterUserId ?? await _fixture.Factory.AdminUserIdAsync();
+
+        return await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var enrollment = await db.Registrations.Include(r => r.Invoice)
+                .FirstAsync(r => r.RegistrationId == enrollmentId);
+            var invoice = enrollment.Invoice!;
+            var application = await db.Applications.FirstAsync(a => a.ApplicationId == applicationId);
+            var student = await db.Students.FirstAsync(s => s.StudentId == enrollment.StudentId!.Value);
+            var batch = await db.CourseBatches.FirstAsync(b => b.BatchId == batchId);
+
+            batch.Status = batchStatus;
+            enrollment.Status = enrollmentStatus;
+            if (enrollmentStatus == EnrollmentStatuses.Accepted) enrollment.AcceptedDate = DateTime.Now;
+
+            application.Stage = applicationStage;
+            if (applicationStage == ApplicationStages.Enrolled) application.SeatHeldUntil = null;
+
+            if (verifiedStudent) student.PhoneVerifiedAt = DateTime.Now;
+
+            if (paid > 0)
+            {
+                db.Payments.Add(new Payment
+                {
+                    InvoiceId = invoice.InvoiceId,
+                    Amount = paid,
+                    PaymentMethod = "Cash",
+                    PaymentDate = DateTime.Now,
+                    RecordedBy = "seed",
+                    CreatedAt = DateTime.Now
+                });
+            }
+
+            invoice.PaidAmount = paid;
+            invoice.Status = paid >= invoice.TotalAmount ? "Paid" : paid > 0 ? "PartiallyPaid" : "Unpaid";
+
+            var refund = new Refund
+            {
+                InvoiceId = invoice.InvoiceId,
+                RegistrationId = enrollment.RegistrationId,
+                Amount = refundAmount,
+                Reason = "طلب استرداد اختباري",
+                RefundMethod = "Cash",
+                RefundDate = DateTime.Now,
+                RefundedBy = "requester",
+                RequestedByUserId = requester,
+                Status = RefundStatus.PendingApproval,
+                CreatedAt = refundCreatedAt ?? DateTime.Now
+            };
+            db.Refunds.Add(refund);
+
+            if (withCertificate)
+            {
+                db.Certificates.Add(new Certificate
+                {
+                    CertificateNumber = $"CERT-{Guid.NewGuid():N}"[..20],
+                    PublicId = Guid.NewGuid().ToString("N"),
+                    RegistrationId = enrollment.RegistrationId,
+                    BatchId = batchId,
+                    TraineeName = student.FullName,
+                    CourseName = "دورة استرداد",
+                    IssueDate = DateTime.Now,
+                    IssuedBy = "seed",
+                    VerificationCode = Guid.NewGuid().ToString("N")[..12],
+                    Status = "Valid",
+                    Source = "New",
+                    CreatedAt = DateTime.Now
+                });
+            }
+
+            db.CustodyEntries.Add(new CustodyEntry
+            {
+                UserId = requester,
+                Amount = Math.Max(paid, refundAmount) + 100m,
+                EntryType = CustodyEntryTypes.Collection,
+                Note = "عهدة اختبار",
+                CreatedBy = "seed",
+                CreatedAt = DateTime.Now
+            });
+
+            await db.SaveChangesAsync();
+
+            return new RefundScenario(student.StudentId, enrollment.RegistrationId, applicationId,
+                invoice.InvoiceId, refund.RefundId, requester);
+        });
+    }
+
+    private async Task<RefundResult> ApprovePendingRefundAsync(int refundId, string? enrollmentOutcome)
+    {
+        var approverId = await _fixture.Factory.AdminUserIdAsync();
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+        var finance = scope.ServiceProvider.GetRequiredService<FinancialService>();
+        var refund = await db.Refunds.FirstAsync(r => r.RefundId == refundId);
+        return await finance.ApproveRefundAsync(refund, approverId, "admin", enrollmentOutcome);
+    }
+
+    private Task<RefundState> ReadRefundStateAsync(RefundScenario scenario) =>
+        _fixture.Factory.WithDbAsync(async db => new RefundState(
+            await db.Registrations.AsNoTracking()
+                .FirstAsync(r => r.RegistrationId == scenario.EnrollmentId),
+            await db.Applications.AsNoTracking()
+                .FirstAsync(a => a.ApplicationId == scenario.ApplicationId),
+            await db.Invoices.AsNoTracking()
+                .FirstAsync(i => i.InvoiceId == scenario.InvoiceId),
+            await db.Refunds.AsNoTracking()
+                .FirstAsync(r => r.RefundId == scenario.RefundId)));
+
+    private async Task<CertificateEligibilityResult> EvaluateCertificateEligibilityAsync(int enrollmentId)
+    {
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+        var enrollment = await db.Registrations
+            .Include(r => r.Course)
+            .Include(r => r.Batch)
+            .Include(r => r.Invoice)!.ThenInclude(i => i!.Items)
+            .FirstAsync(r => r.RegistrationId == enrollmentId);
+        var eligibility = scope.ServiceProvider.GetRequiredService<CertificateEligibilityService>();
+        return await eligibility.EvaluateAsync(enrollment);
+    }
+
+    /// <summary>The expiry sweep is a private static step of the background service, so invoke it directly.</summary>
+    private async Task<int> RunRefundExpirySweepAsync()
+    {
+        var method = typeof(RefundExpirySweeperService)
+            .GetMethod("ExpirePendingAsync", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var sweep = (Task<int>)method!.Invoke(null, new object?[] { scope.ServiceProvider, CancellationToken.None })!;
+        return await sweep;
+    }
+
+    private sealed record RefundScenario(
+        int StudentId, int EnrollmentId, int ApplicationId, int InvoiceId, int RefundId, int RequesterId);
+
+    private sealed record RefundState(
+        Registration Enrollment, ECert.Models.Application App, Invoice Invoice, Refund Request);
 
     private Task<string> SettingAsync(string key) =>
         _fixture.Factory.WithDbAsync(async db =>

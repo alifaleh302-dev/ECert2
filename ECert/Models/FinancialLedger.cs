@@ -200,6 +200,13 @@ public class Refund
     [StringLength(64)]
     public string? PublicId { get; set; }
 
+    [Display(Name = "تاريخ الإغلاق")]
+    public DateTime? ClosedAt { get; set; }
+
+    [StringLength(150)]
+    [Display(Name = "أغلقه")]
+    public string? ClosedBy { get; set; }
+
     [Display(Name = "التاريخ والوقت")]
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
@@ -263,6 +270,16 @@ public static class RefundStatus
     public const string Approved = "Approved";             // معتمد — يخصم فوراً
     public const string PendingApproval = "PendingApproval"; // بانتظار اعتماد مدير النظام
     public const string Cancelled = "Cancelled";           // ملغى بواسطة مقدّم الطلب قبل الاعتماد
+    public const string Expired = "Expired";               // انتهت مهلة الاعتماد
+
+    public static string Label(string? status) => status switch
+    {
+        Approved => "معتمد",
+        PendingApproval => "بانتظار الاعتماد",
+        Cancelled => "ملغى",
+        Expired => "منتهي — لم يُعتمد",
+        _ => status ?? "—"
+    };
 }
 
 public static class FinancialActionTypes

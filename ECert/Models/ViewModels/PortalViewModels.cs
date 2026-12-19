@@ -138,12 +138,14 @@ public record PortalCourseCard(
     decimal Total,
     decimal Paid,
     decimal Due,
+    decimal Exemption,
     string? InvoiceNumber,
     string? CertificateNumber,
     string? CertificatePublicId,
     string? CertificateSignature,
     DateTime? CertificateIssueDate,
-    bool CertificateValid);
+    bool CertificateValid,
+    string? CertificateBlockReason);
 
 public record PortalPaymentRow(
     int PaymentId,
@@ -154,11 +156,21 @@ public record PortalPaymentRow(
     DateTime Date,
     string? Reference);
 
+public record PortalRefundRow(
+    int RefundId,
+    string InvoiceNumber,
+    string CourseName,
+    decimal Amount,
+    string Status,
+    string StatusLabel,
+    DateTime RefundDate);
+
 public record PortalInvoiceRow(
     int InvoiceId,
     string InvoiceNumber,
     string CourseName,
     decimal Total,
+    decimal OriginalAmount,
     decimal Paid,
     decimal Due,
     string Status,

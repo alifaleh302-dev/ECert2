@@ -76,6 +76,7 @@ public static class NotificationTypes
     public const string EnrollmentActivated = "EnrollmentActivated";
     public const string PaymentReminder = "PaymentReminder";
     public const string PaymentReceipt = "PaymentReceipt";
+    public const string RefundIssued = "RefundIssued";
     public const string CertificateIssued = "CertificateIssued";
     public const string PasswordChanged = "PasswordChanged";
     public const string EmailChanged = "EmailChanged";
@@ -97,6 +98,7 @@ public static class NotificationTypes
         new NotificationTypeDefinition(EnrollmentActivated, "تفعيل القيد", false, true),
         new NotificationTypeDefinition(PaymentReminder, "تذكير بالدفع", false, true),
         new NotificationTypeDefinition(PaymentReceipt, "إيصال دفع", false, true),
+        new NotificationTypeDefinition(RefundIssued, "استرداد رسوم", false, true),
         new NotificationTypeDefinition(CertificateIssued, "إصدار شهادة", false, true),
         new NotificationTypeDefinition(PasswordChanged, "تغيير كلمة المرور", true, true),
         new NotificationTypeDefinition(EmailChanged, "تغيير البريد الإلكتروني", true, true),
@@ -161,6 +163,7 @@ public static class NotificationTypes
         EnrollmentActivated => "تم تفعيل تسجيلك",
         PaymentReminder => "تذكير بالدفع",
         PaymentReceipt => "إيصال دفع",
+        RefundIssued => "استرداد رسوم",
         CertificateIssued => "صدرت شهادتك",
         PasswordChanged => "تم تغيير كلمة المرور",
         EmailChanged => "تم تحديث البريد الإلكتروني",
@@ -175,6 +178,7 @@ public static class NotificationTypes
     {
         CertificateIssued => "/portal/certificates",
         PaymentReminder or PaymentReceipt => "/portal/payments",
+        RefundIssued => "/portal/payments",
         RegistrationAccepted or RegistrationRejected or ApplicationApproved or
             EnrollmentTransferred or EnrollmentActivated => "/portal/courses",
         ApplicationSubmitted or ApplicationRejected or ApplicationCancelled or

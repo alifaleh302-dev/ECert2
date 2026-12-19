@@ -12,6 +12,9 @@ namespace ECert.Services;
 /// </summary>
 public partial class StudentPortalService
 {
+    public const string PendingRefundCertificateReason =
+        "يوجد طلب استرداد قيد المراجعة؛ تُصدر الشهادة بعد اعتماده أو إلغائه.";
+
     private readonly ECertDbContext _db;
     private readonly CertificateSecurityService _certificateSecurity;
 
@@ -79,7 +82,10 @@ public partial class StudentPortalService
         if (student is null) return null;
 
         var enrollments = await LoadEnrollmentsAsync(studentId, ct);
-        var courses = enrollments.Select(MapCourse).ToList();
+        var pendingRefundRegistrations = await PendingRefundRegistrationIdsAsync(studentId, ct);
+        var courses = enrollments
+            .Select(r => MapCourse(r, pendingRefundRegistrations.Contains(r.RegistrationId)))
+            .ToList();
         var payments = await GetPaymentsAsync(studentId, ct);
         var applications = (await GetApplicationsAsync(studentId, ct))
             .OrderBy(a => a.IsTerminal)
@@ -124,7 +130,10 @@ public partial class StudentPortalService
     public async Task<IReadOnlyList<PortalCourseCard>> GetCoursesAsync(int studentId, CancellationToken ct = default)
     {
         var enrollments = await LoadEnrollmentsAsync(studentId, ct);
-        return enrollments.Select(MapCourse).ToList();
+        var pendingRefundRegistrations = await PendingRefundRegistrationIdsAsync(studentId, ct);
+        return enrollments
+            .Select(r => MapCourse(r, pendingRefundRegistrations.Contains(r.RegistrationId)))
+            .ToList();
     }
 
     public async Task<PortalEnrollmentDetail?> GetCourseAsync(int studentId, int registrationId, CancellationToken ct = default)
@@ -143,7 +152,11 @@ public partial class StudentPortalService
             ? new List<PortalPaymentRow>()
             : await GetPaymentsAsync(studentId, ct, enrollment.Invoice.InvoiceId);
 
-        return new PortalEnrollmentDetail(MapCourse(enrollment), fees, payments);
+        var pendingRefundRegistrations = await PendingRefundRegistrationIdsAsync(studentId, ct);
+        return new PortalEnrollmentDetail(
+            MapCourse(enrollment, pendingRefundRegistrations.Contains(enrollment.RegistrationId)),
+            fees,
+            payments);
     }
 
     public async Task<IReadOnlyList<PortalPaymentRow>> GetPaymentsAsync(
@@ -168,6 +181,31 @@ public partial class StudentPortalService
             p.ReferenceNumber)).ToList();
     }
 
+    /// <summary>
+    /// The student's refunds, newest first. Cancelled requests are deleted outright, so only the
+    /// approved, still-pending and expired rows are shown.
+    /// </summary>
+    public async Task<IReadOnlyList<PortalRefundRow>> GetRefundsAsync(int studentId, CancellationToken ct = default)
+    {
+        var rows = await _db.Refunds.AsNoTracking()
+            .Include(r => r.Invoice)
+            .Where(r => r.Invoice != null && r.Invoice.Registration != null &&
+                        r.Invoice.Registration.StudentId == studentId &&
+                        (r.Status == RefundStatus.Approved || r.Status == RefundStatus.PendingApproval ||
+                         r.Status == RefundStatus.Expired))
+            .OrderByDescending(r => r.RefundDate).ThenByDescending(r => r.RefundId)
+            .ToListAsync(ct);
+
+        return rows.Select(r => new PortalRefundRow(
+            r.RefundId,
+            r.Invoice?.InvoiceNumber ?? string.Empty,
+            CourseName(r.Invoice?.CourseNameArabic, r.Invoice?.CourseNameEnglish, r.Invoice?.CourseName),
+            r.Amount,
+            r.Status,
+            RefundStatusLabel(r.Status),
+            r.RefundDate)).ToList();
+    }
+
     public async Task<IReadOnlyList<PortalInvoiceRow>> GetInvoicesAsync(int studentId, CancellationToken ct = default)
     {
         var enrollments = await LoadEnrollmentsAsync(studentId, ct);
@@ -181,6 +219,7 @@ public partial class StudentPortalService
                     invoice.InvoiceNumber,
                     CourseName(e.Course?.CourseNameArabic, e.Course?.CourseNameEnglish, invoice.CourseName),
                     invoice.TotalAmount,
+                    invoice.OriginalAmount,
                     invoice.PaidAmount,
                     invoice.RemainingAmount,
                     invoice.Status,
@@ -210,6 +249,16 @@ public partial class StudentPortalService
             c.PublicId,
             _certificateSecurity.ComputeSignature(c.PublicId),
             c.Status == "Valid")).ToList();
+    }
+
+    /// <summary>
+    /// The reason a certificate is currently held back, or null when no pending refund applies.
+    /// A pending refund blocks issuance until it is approved or withdrawn.
+    /// </summary>
+    public async Task<string?> GetCertificateBlockReasonAsync(int studentId, CancellationToken ct = default)
+    {
+        var pending = await PendingRefundRegistrationIdsAsync(studentId, ct);
+        return pending.Count > 0 ? PendingRefundCertificateReason : null;
     }
 
     public async Task<IReadOnlyList<PortalApplicationRow>> GetApplicationsAsync(int studentId, CancellationToken ct = default)
@@ -357,7 +406,7 @@ public partial class StudentPortalService
         s.CreatedAt,
         s.EmailVerifiedAt != null);
 
-    private PortalCourseCard MapCourse(Registration r)
+    private PortalCourseCard MapCourse(Registration r, bool hasPendingRefund = false)
     {
         var invoice = r.Invoice;
         var certificate = r.Certificate;
@@ -377,13 +426,24 @@ public partial class StudentPortalService
             invoice?.TotalAmount ?? 0,
             invoice?.PaidAmount ?? 0,
             invoice?.RemainingAmount ?? 0,
+            r.ExemptionAmount,
             invoice?.InvoiceNumber,
             certificate?.CertificateNumber,
             certificate?.PublicId,
             certificate is null ? null : _certificateSecurity.ComputeSignature(certificate.PublicId),
             certificate?.IssueDate,
-            certificate?.Status == "Valid");
+            certificate?.Status == "Valid",
+            hasPendingRefund ? PendingRefundCertificateReason : null);
     }
+
+    private async Task<HashSet<int>> PendingRefundRegistrationIdsAsync(int studentId, CancellationToken ct) =>
+        (await _db.Refunds.AsNoTracking()
+            .Where(r => r.Status == RefundStatus.PendingApproval &&
+                        r.Invoice != null && r.Invoice.Registration != null &&
+                        r.Invoice.Registration.StudentId == studentId)
+            .Select(r => r.RegistrationId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
 
     private static string CourseName(string? arabic, string? english, string? fallback) =>
         !string.IsNullOrWhiteSpace(arabic) ? arabic!
@@ -397,6 +457,12 @@ public partial class StudentPortalService
         "EWallet" => "محفظة إلكترونية",
         "Bank" => "تحويل بنكي",
         _ => method ?? "—"
+    };
+
+    public static string RefundStatusLabel(string? status) => status switch
+    {
+        RefundStatus.PendingApproval => "قيد المراجعة",
+        _ => RefundStatus.Label(status)
     };
 
     public static string InvoiceStatusLabel(string? status) => status switch

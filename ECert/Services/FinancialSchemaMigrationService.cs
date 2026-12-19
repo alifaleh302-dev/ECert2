@@ -124,6 +124,8 @@ CREATE TABLE IF NOT EXISTS `AccountingPeriodLocks` (
         // to the approver's custody for them.
         await EnsureColumnAsync("Refunds", "RequestedByUserId", "INT NULL");
         await EnsureIndexAsync("Refunds", "IX_Refunds_RequestedByUserId", "`RequestedByUserId`", unique: false);
+        await EnsureColumnAsync("Refunds", "ClosedAt", "DATETIME(6) NULL");
+        await EnsureColumnAsync("Refunds", "ClosedBy", "VARCHAR(150) NULL");
         // Withdrawn refund requests are now deleted rather than flagged. Purge the legacy rows left by
         // the earlier "mark as Cancelled" behaviour: they moved no money, and a row that lingers would
         // keep a receipt number and a dead public verification link alive.

@@ -32,9 +32,9 @@
     <div class="pt-field">
         <label asp-for="Identifier">رقم الواتساب أو البريد الإلكتروني</label>
         <input asp-for="Identifier" class="pt-input is-ltr" inputmode="text" autocomplete="username"
-               placeholder="+967 7xx xxx xxx" aria-describedby="otpIdentifierHint" autofocus />
+               placeholder="7xx xxx xxx" aria-describedby="otpIdentifierHint" autofocus />
         <span asp-validation-for="Identifier" class="pt-hint text-danger d-block"></span>
-        <p class="pt-hint" id="otpIdentifierHint">أدخل الرقم مع رمز الدولة كما في الطلب، أو بريدك الإلكتروني.</p>
+        <p class="pt-hint" id="otpIdentifierHint">أدخل رقم الواتساب كما أدخلته في الطلب دون رمز الدولة، أو بريدك الإلكتروني.</p>
     </div>
 
     <button type="submit" class="pt-btn is-primary is-block">
@@ -45,7 +45,7 @@
 <details class="pt-help">
     <summary><i class="bi bi-question-circle"></i> لم يصلك الرمز؟</summary>
     <ul class="pt-help__list">
-        <li>تأكد أن الرقم هو <strong>نفسه الذي أدخلته في طلب التسجيل</strong>، مع رمز الدولة (+967).</li>
+        <li>تأكد أن الرقم هو <strong>نفسه الذي أدخلته في طلب التسجيل</strong>، دون رمز الدولة.</li>
         <li>قد يصل الرمز من رقم غير محفوظ في جهات اتصالك — افتح واتساب وابحث عن رسالة من المركز.</li>
         <li>إن لم يُفعّل حسابك بعد، يُفتح بعد اعتماد طلبك؛ تابع طلبك من الرابط الذي ظهر لك بعد إرساله.</li>
         <li>تأكد أن الرقم يستقبل واتساب فعلًا؛ بعض الأرقام لا تدعمه.</li>
