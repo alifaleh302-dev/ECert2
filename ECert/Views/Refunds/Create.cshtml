@@ -5,15 +5,22 @@
     Layout = "_AdminLayout";
     var invoice = ViewBag.Invoice as Invoice;
     decimal refunded = ViewBag.RefundedAmount is decimal ra ? ra : 0m;
-    decimal refundable = (invoice?.PaidAmount ?? 0m);
+    decimal pendingRefunds = ViewBag.PendingRefundAmount is decimal pr ? pr : 0m;
     bool canDrawFromFund = ViewBag.CanDrawFromFund is bool cdf && cdf;
     decimal custodyBalance = ViewBag.CustodyBalance is decimal cb ? cb : 0m;
+    decimal reservedCustody = ViewBag.ReservedCustody is decimal rc ? rc : 0m;
     decimal fundBalance = ViewBag.FundBalance is decimal fb ? fb : 0m;
+    // Same ceiling the server enforces: the invoice's paid amount minus refunds already awaiting
+    // approval, capped by the money that can actually be paid out.
+    decimal refundable = Math.Max(0m, (invoice?.PaidAmount ?? 0m) - pendingRefunds);
     // An employee may only refund out of their own custody. A SuperAdmin may draw the shortfall from
     // the main fund, so their ceiling is custody + fund. Neither can ever push a custody below zero.
     string sourceLabel = canDrawFromFund ? "عهدتك ثم الصندوق الرئيسي" : "عهدتك";
-    decimal sourceBalance = canDrawFromFund ? custodyBalance + fundBalance : custodyBalance;
-    decimal maxRefund = Math.Max(0m, Math.Min(refundable, sourceBalance));
+    decimal freeCustody = Math.Max(0m, custodyBalance - reservedCustody);
+    decimal sourceBalance = Math.Max(0m, canDrawFromFund ? freeCustody + fundBalance : freeCustody);
+    decimal maxRefund = Math.Min(refundable, sourceBalance);
+    bool canRefund = maxRefund > 0m;
+    string maxRefundText = maxRefund.ToString("N2");
 }
 
 <div class="page-header">
@@ -34,10 +41,33 @@
             <i class="bi bi-info-circle" aria-hidden="true"></i>
             <div>
                 <strong>الفاتورة:</strong> @invoice?.InvoiceNumber — <strong>المتدرب:</strong> @(invoice?.TraineeNameArabic ?? invoice?.TraineeName)<br />
-                <strong>المدفوع حالياً:</strong> @refundable.ToString("N2") @Currency.Symbol — <strong>المُستردّ سابقاً:</strong> @refunded.ToString("N2") @Currency.Symbol<br />
+                <strong>المدفوع حالياً:</strong> @((invoice?.PaidAmount ?? 0m).ToString("N2")) @Currency.Symbol — <strong>المُستردّ سابقاً:</strong> @refunded.ToString("N2") @Currency.Symbol
+                @if (pendingRefunds > 0m)
+                {
+                    <text><br /><strong>محجوز لطلبات قيد المراجعة:</strong> @pendingRefunds.ToString("N2") @Currency.Symbol</text>
+                }
+                <br />
                 <strong>مصدر الصرف:</strong> @sourceLabel — <strong>الرصيد المتاح:</strong> @sourceBalance.ToString("N2") @Currency.Symbol
             </div>
         </div>
+
+        @if (!canRefund)
+        {
+            <div class="a-note a-note--warning mb-4" data-refund-blocked="true">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                <div>
+                    <strong>لا يمكن تسجيل استرداد على هذه الفاتورة الآن.</strong><br />
+                    @if (refundable <= 0m)
+                    {
+                        <text>لا يوجد مبلغ متاح للاسترداد@(pendingRefunds > 0m ? $" — كل المبلغ محجوز لطلبات استرداد قيد المراجعة ({pendingRefunds.ToString("N2")} {Currency.Symbol})." : "؛ فالمبلغ المدفوع استُرد بالكامل.")</text>
+                    }
+                    else
+                    {
+                        <text>لا يوجد رصيد كافٍ في @sourceLabel لصرف المبلغ (@sourceBalance.ToString("N2") @Currency.Symbol من أصل @refundable.ToString("N2") @Currency.Symbol قابل للاسترداد)@(reservedCustody > 0m ? $"؛ منه {reservedCustody.ToString("N2")} {Currency.Symbol} محجوز لطلبات معلّقة." : ".") ورّد عهدتك إلى الصندوق الرئيسي أو تواصل مع أمين الصندوق.</text>
+                    }
+                </div>
+            </div>
+        }
 
         <form asp-action="Create" method="post" data-confirm="تأكيد تسجيل سند الاسترداد؟ سيُخصم المبلغ من @(canDrawFromFund ? "الصندوق الرئيسي" : "عهدتك").">
             @Html.AntiForgeryToken()
@@ -46,20 +76,23 @@
             <div class="a-field">
                 <label class="a-label a-label--required">المبلغ (@Currency.Symbol)</label>
                 <div class="input-group">
-                    <input type="number" name="amount" min="0.01" step="0.01" max="@maxRefund.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required placeholder="0.00" />
+                    <input type="number" id="refundAmount" name="amount" min="0.01" step="0.01"
+                           max="@(canRefund ? maxRefund.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : null)"
+                           data-max-message="أقصى مبلغ قابل للاسترداد الآن @maxRefundText @Currency.Symbol."
+                           class="form-control" required placeholder="0.00" disabled="@(!canRefund)" />
                     <span class="input-group-text">@Currency.Symbol</span>
                 </div>
-                <span class="a-hint">أقصى مبلغ قابل للاسترداد: <strong>@refundable.ToString("N2")</strong> @Currency.Symbol (لا يتجاوز @sourceLabel: <strong>@sourceBalance.ToString("N2")</strong>)</span>
+                <span class="a-hint">أقصى مبلغ قابل للاسترداد الآن: <strong>@maxRefundText</strong> @Currency.Symbol</span>
             </div>
 
             <div class="a-field">
                 <label class="a-label a-label--required">سبب الاسترداد</label>
-                <input type="text" name="reason" maxlength="500" class="form-control" required placeholder="مثلاً: انسحاب المتدرب قبل بدء الدورة" />
+                <input type="text" name="reason" maxlength="500" class="form-control" required placeholder="مثلاً: انسحاب المتدرب قبل بدء الدورة" disabled="@(!canRefund)" />
             </div>
 
             <div class="a-field">
                 <label class="a-label a-label--required">طريقة الاسترداد</label>
-                <select name="refundMethod" class="form-select">
+                <select name="refundMethod" class="form-select" disabled="@(!canRefund)">
                     <option value="Cash">نقد</option>
                     <option value="BankTransfer">تحويل بنكي</option>
                     <option value="EWallet">محفظة إلكترونية</option>
@@ -68,12 +101,25 @@
 
             <div class="a-field">
                 <label class="a-label">رقم سند الصرف (اختياري)</label>
-                <input type="text" name="receiptNumber" maxlength="80" class="form-control" placeholder="مثال: REF-1024" />
+                <input type="text" name="receiptNumber" maxlength="80" class="form-control" placeholder="مثال: REF-1024" disabled="@(!canRefund)" />
             </div>
 
             <div class="a-form__actions">
-                <button type="submit" class="btn btn-danger btn-lg w-100"><i class="bi bi-check-circle"></i> تسجيل الاسترداد</button>
+                <button type="submit" class="btn btn-danger btn-lg w-100" disabled="@(!canRefund)"><i class="bi bi-check-circle"></i> تسجيل الاسترداد</button>
             </div>
         </form>
     </div>
 </div>
+
+<script nonce="@Context.Items["CspNonce"]">
+    (function () {
+        var input = document.getElementById('refundAmount');
+        if (!input) return;
+        var max = parseFloat(input.getAttribute('max') || '0');
+        var message = input.getAttribute('data-max-message') || '';
+        input.addEventListener('input', function () {
+            var value = parseFloat(input.value || '0');
+            input.setCustomValidity(value > max ? message : '');
+        });
+    })();
+</script>

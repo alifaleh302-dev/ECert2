@@ -774,6 +774,54 @@ public class CertificateDesignerTests
         Assert.DoesNotContain(suggested, existing);
     }
 
+    [Fact]
+    public void Gender_token_picks_the_masculine_form_for_male()
+        => Assert.Equal("طالب", CertificateDesignService.ResolveGenderText("{{طالب|طالبة}}", "Male"));
+
+    [Fact]
+    public void Gender_token_picks_the_feminine_form_for_female_case_insensitively()
+        => Assert.Equal("طالبة", CertificateDesignService.ResolveGenderText("{{طالب|طالبة}}", "female"));
+
+    [Fact]
+    public void Gender_token_falls_back_to_masculine_for_unknown_or_missing_gender()
+    {
+        Assert.Equal("طالب", CertificateDesignService.ResolveGenderText("{{طالب|طالبة}}", null));
+        Assert.Equal("طالب", CertificateDesignService.ResolveGenderText("{{طالب|طالبة}}", ""));
+        Assert.Equal("طالب", CertificateDesignService.ResolveGenderText("{{طالب|طالبة}}", "other"));
+    }
+
+    [Fact]
+    public void Gender_token_uses_the_neutral_third_form_for_unknown_gender()
+    {
+        Assert.Equal("الطالب/الطالبة", CertificateDesignService.ResolveGenderText("{{طالب|طالبة|الطالب/الطالبة}}", null));
+        Assert.Equal("طالب", CertificateDesignService.ResolveGenderText("{{طالب|طالبة|الطالب/الطالبة}}", "Male"));
+        Assert.Equal("طالبة", CertificateDesignService.ResolveGenderText("{{طالب|طالبة|الطالب/الطالبة}}", "Female"));
+    }
+
+    [Fact]
+    public void Gender_token_resolves_every_token_in_one_string()
+        => Assert.Equal("الطالب أحمد حصل على شهادة",
+            CertificateDesignService.ResolveGenderText("ال{{طالب|الطالبة}} {{أحمد|أحمد}} حصل على شهادة", "Male"));
+
+    [Fact]
+    public void Text_without_tokens_is_returned_unchanged()
+        => Assert.Equal("شهادة إتمام", CertificateDesignService.ResolveGenderText("شهادة إتمام", "Female"));
+
+    [Fact]
+    public void Malformed_or_unterminated_tokens_stay_literal()
+    {
+        Assert.Equal("{{طالب}}", CertificateDesignService.ResolveGenderText("{{طالب}}", "Female"));
+        Assert.Equal("{{طالب|طالبة", CertificateDesignService.ResolveGenderText("{{طالب|طالبة", "Female"));
+        Assert.Equal("نص {{طالب|طالبة مفتوح", CertificateDesignService.ResolveGenderText("نص {{طالب|طالبة مفتوح", "Female"));
+    }
+
+    [Fact]
+    public void Empty_input_returns_empty_string()
+    {
+        Assert.Equal(string.Empty, CertificateDesignService.ResolveGenderText(null, "Male"));
+        Assert.Equal(string.Empty, CertificateDesignService.ResolveGenderText("", "Female"));
+    }
+
     private async Task<AppClient> SignInAdminAsync()
     {
         var client = AppClient.Create(_fixture.Factory);

@@ -173,11 +173,16 @@ public class RefundsController : Controller
 
         ViewBag.Invoice = invoice;
         ViewBag.RefundedAmount = await _financial.GetRefundedAmountAsync(invoiceId);
+        ViewBag.PendingRefundAmount = await _financial.GetPendingRefundAmountAsync(invoiceId);
         // Only a holder of manage-cashbox may draw a shortfall from the main fund.
         ViewBag.CanDrawFromFund = HasPermission(AdminPermissions.ManageCashbox);
         ViewBag.IsSuperAdmin = ViewBag.CanDrawFromFund;
         ViewBag.CustodyBalance = CurrentUserId.HasValue
             ? await _ledger.GetCustodyBalanceAsync(CurrentUserId.Value)
+            : 0m;
+        // Refunds and handovers awaiting approval already claim part of that custody.
+        ViewBag.ReservedCustody = CurrentUserId.HasValue
+            ? await _financial.GetReservedCustodyAsync(CurrentUserId.Value)
             : 0m;
         ViewBag.FundBalance = await _ledger.GetMainFundBalanceAsync();
         return View();
@@ -224,7 +229,7 @@ public class RefundsController : Controller
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id)
+    public async Task<IActionResult> Approve(int id, string? enrollmentOutcome = null)
     {
         if (!HasPermission(AdminPermissions.ApproveRefunds))
         {
@@ -254,7 +259,7 @@ public class RefundsController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var result = await _financial.ApproveRefundAsync(refund, CurrentUserId.Value, Actor);
+        var result = await _financial.ApproveRefundAsync(refund, CurrentUserId.Value, Actor, enrollmentOutcome);
         if (!result.Success)
         {
             await transaction.RollbackAsync();
@@ -281,7 +286,6 @@ public class RefundsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Cancel(int id)
     {
-        if (!HasPermission(AdminPermissions.ManageRefunds)) return Forbid();
         if (!CurrentUserId.HasValue) return Forbid();
 
         var refund = await _db.Refunds.Include(r => r.Invoice).ThenInclude(i => i!.Registration)
@@ -289,13 +293,20 @@ public class RefundsController : Controller
         if (refund?.Invoice?.Registration == null) return NotFound();
         if (!User.CanAccessCourse(refund.Invoice.Registration.CourseId)) return Forbid();
 
+        var canApprove = HasPermission(AdminPermissions.ApproveRefunds);
+        if (refund.RequestedByUserId != CurrentUserId.Value && !canApprove)
+        {
+            TempData["Error"] = "يمكن لمقدّم الطلب أو من يملك صلاحية اعتماد الاستردادات إلغاء الطلب.";
+            return RedirectToAction(nameof(Index));
+        }
+
         // Captured before the delete so the audit row and redirect still have them.
         var invoiceNumber = refund.Invoice.InvoiceNumber;
         var refundAmount = refund.Amount;
         var receiptNumber = refund.ReceiptNumber;
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
-        var result = await _financial.CancelRefundAsync(refund, CurrentUserId.Value, Actor);
+        var result = await _financial.CancelRefundAsync(refund, CurrentUserId.Value, Actor, canApprove);
         if (!result.Success)
         {
             await transaction.RollbackAsync();

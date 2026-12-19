@@ -646,6 +646,24 @@ public class EnrollmentWorkflowService
     }
 
     /// <summary>
+    /// Whether the invoice's paid amount plus its exemption satisfies the batch's activation policy.
+    /// A partial exemption counts as payment here only: it never reduces the invoice debt and never
+    /// unlocks the certificate.
+    /// </summary>
+    internal static bool IsActivationSatisfied(Invoice invoice, string? policy)
+    {
+        if (invoice.TotalAmount <= 0) return true;
+
+        var originalAmount = invoice.OriginalAmount;
+        if (originalAmount <= 0) return false;
+
+        var covered = invoice.PaidAmount + invoice.ExemptionAmount;
+        return policy == PaymentPolicies.FullPayment
+            ? covered >= originalAmount
+            : covered > 0;
+    }
+
+    /// <summary>
     /// Called after a payment is recorded. Activates a held enrollment as soon as the batch's payment
     /// policy is satisfied, which clears the hold and confirms the seat.
     /// </summary>
@@ -653,6 +671,7 @@ public class EnrollmentWorkflowService
     {
         var invoice = await _db.Invoices
             .Include(i => i.Registration)!.ThenInclude(r => r!.Batch)
+            .Include(i => i.Registration)!.ThenInclude(r => r!.Course)
             .Include(i => i.Registration)!.ThenInclude(r => r!.Student)
             .FirstOrDefaultAsync(i => i.InvoiceId == invoiceId, ct);
 
@@ -661,15 +680,13 @@ public class EnrollmentWorkflowService
             return false;
 
         var policy = enrollment.Batch?.PaymentPolicy ?? PaymentPolicies.AnyPayment;
-        var satisfied = policy == PaymentPolicies.FullPayment
-            ? invoice!.RemainingAmount <= 0
-            : invoice!.PaidAmount > 0;
-
-        if (!satisfied) return false;
+        if (!IsActivationSatisfied(invoice!, policy)) return false;
 
         enrollment.Status = EnrollmentStatuses.Accepted;
         enrollment.AcceptedDate = DateTime.Now;
-        enrollment.ProcessedBy ??= "payment";
+        enrollment.ProcessedBy ??= invoice!.PaidAmount > 0
+            ? "payment"
+            : invoice.ExemptionAmount > 0 ? "auto-exempt" : "auto-free";
 
         var application = await _db.Applications
             .FirstOrDefaultAsync(a => a.EnrollmentId == enrollment.RegistrationId, ct);
@@ -682,12 +699,10 @@ public class EnrollmentWorkflowService
 
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync("payment", "Activate", "Enrollment", enrollment.RegistrationId, null,
-            $"Invoice {invoice!.InvoiceNumber}; paid {invoice.PaidAmount}");
+            $"Invoice {invoice!.InvoiceNumber}; paid {invoice.PaidAmount}; exempt {invoice.ExemptionAmount}");
 
-        var student = enrollment.Student;
-        await NotifyApplicantAsync(student, "EnrollmentActivated",
-            $"تم تأكيد تسجيلك في دفعة {enrollment.Batch?.BatchCode ?? string.Empty}. " +
-            "يمكنك الآن متابعة دوراتك وفواتيرك من بوابة الطالب.",
+        await NotifyEnrollmentActivatedAsync(enrollment.Student, enrollment, invoice,
+            enrollment.Course?.CourseNameArabic ?? enrollment.Course?.CourseName,
             "Enrollment", enrollment.RegistrationId, ct);
 
         return true;
@@ -700,6 +715,9 @@ public class EnrollmentWorkflowService
 
         var overdue = await _db.Applications
             .Include(a => a.Enrollment)!.ThenInclude(r => r!.Invoice)
+            .Include(a => a.Enrollment)!.ThenInclude(r => r!.Batch)
+            .Include(a => a.Enrollment)!.ThenInclude(r => r!.Course)
+            .Include(a => a.Enrollment)!.ThenInclude(r => r!.Student)
             .Where(a => a.Stage == ApplicationStages.Approved &&
                         a.SeatHeldUntil != null &&
                         a.SeatHeldUntil < now)
@@ -721,6 +739,29 @@ public class EnrollmentWorkflowService
 
             if (enrollment.Status != EnrollmentStatuses.PendingPayment)
                 continue;
+
+            if (enrollment.Invoice is { } invoice &&
+                IsActivationSatisfied(invoice, enrollment.Batch?.PaymentPolicy))
+            {
+                enrollment.Status = EnrollmentStatuses.Accepted;
+                enrollment.AcceptedDate = now;
+                enrollment.ProcessedBy ??= invoice.ExemptionAmount > 0 && invoice.TotalAmount > 0
+                    ? "auto-exempt"
+                    : "auto-free";
+
+                application.Stage = ApplicationStages.Enrolled;
+                application.SeatHeldUntil = null;
+
+                await _audit.LogAsync("system", "Activate", "Application", application.ApplicationId, null,
+                    invoice.TotalAmount <= 0
+                        ? "Zero-total hold auto-confirmed"
+                        : "Exemption-covered hold auto-confirmed");
+
+                await NotifyEnrollmentActivatedAsync(enrollment.Student, enrollment, invoice,
+                    enrollment.Course?.CourseNameArabic ?? enrollment.Course?.CourseName,
+                    "Enrollment", enrollment.RegistrationId, ct);
+                continue;
+            }
 
             enrollment.Status = EnrollmentStatuses.Cancelled;
             enrollment.WithdrawnAt = now;
@@ -827,23 +868,46 @@ public class EnrollmentWorkflowService
         var invoice = await _invoices.EnsureForAcceptedAsync(enrollment, by);
         await _db.SaveChangesAsync(ct);
 
-        application.Stage = ApplicationStages.Approved;
+        var activated = IsActivationSatisfied(invoice, batch.PaymentPolicy);
+
+        application.Stage = activated ? ApplicationStages.Enrolled : ApplicationStages.Approved;
         application.EnrollmentId = enrollment.RegistrationId;
         application.DecisionAt = now;
         application.DecidedBy = by;
-        application.SeatHeldUntil = now.AddHours(Math.Max(1, batch.SeatHoldHours));
+        application.SeatHeldUntil = activated ? null : now.AddHours(Math.Max(1, batch.SeatHoldHours));
+
+        if (activated)
+        {
+            enrollment.Status = EnrollmentStatuses.Accepted;
+            enrollment.AcceptedDate = now;
+            enrollment.ProcessedBy ??= invoice.ExemptionAmount > 0 && invoice.TotalAmount > 0
+                ? "auto-exempt"
+                : "auto-free";
+        }
 
         await _db.SaveChangesAsync(ct);
 
         await _audit.LogAsync(by, "Approve", "Application", application.ApplicationId, null,
-            $"Enrollment {enrollment.RegistrationId}; invoice {invoice.InvoiceNumber}; " +
-            $"hold until {application.SeatHeldUntil:yyyy-MM-dd HH:mm}");
+            activated
+                ? $"Enrollment {enrollment.RegistrationId}; invoice {invoice.InvoiceNumber}; " +
+                  (invoice.TotalAmount <= 0 ? "zero total auto-confirmed" : "exemption-covered auto-confirmed")
+                : $"Enrollment {enrollment.RegistrationId}; invoice {invoice.InvoiceNumber}; " +
+                  $"hold until {application.SeatHeldUntil:yyyy-MM-dd HH:mm}");
 
-        await NotifyApplicantAsync(student, "ApplicationApproved",
-            $"تم قبولك مبدئياً في دفعة {batch.BatchCode}. " +
-            $"مقعدك محجوز حتى {application.SeatHeldUntil:yyyy-MM-dd HH:mm}. " +
-            $"فاتورتك {invoice.InvoiceNumber} بمبلغ {invoice.TotalAmount:0.##}.",
-            "Application", application.ApplicationId, ct);
+        if (activated)
+        {
+            await NotifyEnrollmentActivatedAsync(student, enrollment, invoice,
+                enrollment.Course?.CourseNameArabic ?? enrollment.Course?.CourseName ?? batch.BatchCode,
+                "Enrollment", enrollment.RegistrationId, ct);
+        }
+        else
+        {
+            await NotifyApplicantAsync(student, "ApplicationApproved",
+                $"تم قبولك مبدئياً في دفعة {batch.BatchCode}. " +
+                $"مقعدك محجوز حتى {application.SeatHeldUntil:yyyy-MM-dd HH:mm}. " +
+                $"فاتورتك {invoice.InvoiceNumber} بمبلغ {invoice.TotalAmount:0.##}.",
+                "Application", application.ApplicationId, ct);
+        }
     }
 
     /// <summary>
@@ -858,6 +922,27 @@ public class EnrollmentWorkflowService
 
         await _notifications.SendAsync(student!.FullName, student.Phone, student.Email, type, message,
             "WhatsApp", entityType, entityId, studentId: student.StudentId, ct: ct);
+    }
+
+    /// <summary>One activation message whose wording is chosen from the invoice's fee/exemption shape.</summary>
+    private Task NotifyEnrollmentActivatedAsync(Student? student, Registration enrollment, Invoice? invoice,
+        string? courseName, string entityType, int entityId, CancellationToken ct)
+    {
+        var name = string.IsNullOrWhiteSpace(courseName) ? "الدورة" : courseName;
+        var message = invoice switch
+        {
+            { TotalAmount: <= 0, ExemptionAmount: > 0 } =>
+                $"تم تأكيد تسجيلك في دورة «{name}» — تم إعفاؤك من الرسوم، ولا مستحقات عليك.",
+            { TotalAmount: <= 0 } =>
+                $"تم تأكيد تسجيلك في دورة «{name}» — الدورة مجانية، ولا مستحقات عليك.",
+            { TotalAmount: > 0, ExemptionAmount: > 0 } =>
+                $"تم تأكيد تسجيلك في دورة «{name}» — بعد إعفاء {invoice!.ExemptionAmount:N0}، المتبقي عليك {invoice.RemainingAmount:N0}.",
+            _ =>
+                $"تم تأكيد تسجيلك في دفعة {enrollment.Batch?.BatchCode ?? string.Empty}. " +
+                "يمكنك الآن متابعة دوراتك وفواتيرك من بوابة الطالب."
+        };
+
+        return NotifyApplicantAsync(student, "EnrollmentActivated", message, entityType, entityId, ct);
     }
 
     /// <summary>Promotes the oldest waitlisted applications while seats remain.</summary>

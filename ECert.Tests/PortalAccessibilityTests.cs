@@ -126,6 +126,82 @@ public class PortalAccessibilityTests
         Assert.Contains("aria-valuenow", notificationHtml);
     }
 
+    /// <summary>
+    /// The payments page lists the student's approved refunds with their status and a negative amount,
+    /// so a refund is visible as a movement rather than silently reducing the invoice.
+    /// </summary>
+    [Fact]
+    public async Task Payments_page_lists_an_approved_refund_with_its_status()
+    {
+        var courseId = await Factory.CreateCourseAsync($"دورة استرداد معتمد {Guid.NewGuid():N}"[..28]);
+        var phone = ContentTestSupport.NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "طالب استرداد",
+            courseId: courseId, invoiceTotal: 500m, invoicePaid: 500m);
+        await Factory.WithDbAsync(async db =>
+        {
+            db.Refunds.Add(new ECert.Models.Refund
+            {
+                InvoiceId = seed.InvoiceId!.Value,
+                RegistrationId = seed.RegistrationId,
+                Amount = 150m,
+                Reason = "انسحاب المتدرب",
+                RefundMethod = "Cash",
+                ReceiptNumber = $"R-{Guid.NewGuid():N}"[..12],
+                RefundDate = DateTime.Now,
+                RefundedBy = "اختبار",
+                Status = ECert.Models.RefundStatus.Approved
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+        var client = await SignInPortalAsync(phone);
+
+        var html = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/portal/payments"));
+
+        Assert.Contains("سجل الاستردادات", html);
+        Assert.Contains("معتمد", html);
+        Assert.Contains("-150", html);
+    }
+
+    /// <summary>
+    /// A pending refund shows as «قيد المراجعة» in the portal and blocks the certificate with its own
+    /// reason on the course page instead of the generic completion text.
+    /// </summary>
+    [Fact]
+    public async Task A_pending_refund_shows_as_under_review_and_explains_the_certificate_block()
+    {
+        var courseId = await Factory.CreateCourseAsync($"دورة استرداد معلّق {Guid.NewGuid():N}"[..28]);
+        var phone = ContentTestSupport.NewPhone();
+        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "طالب استرداد معلّق",
+            courseId: courseId, invoiceTotal: 500m, invoicePaid: 500m);
+        await Factory.WithDbAsync(async db =>
+        {
+            db.Refunds.Add(new ECert.Models.Refund
+            {
+                InvoiceId = seed.InvoiceId!.Value,
+                RegistrationId = seed.RegistrationId,
+                Amount = 100m,
+                Reason = "طلب استرداد",
+                RefundMethod = "Cash",
+                ReceiptNumber = $"R-{Guid.NewGuid():N}"[..12],
+                RefundDate = DateTime.Now,
+                RefundedBy = "اختبار",
+                Status = ECert.Models.RefundStatus.PendingApproval
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+        var client = await SignInPortalAsync(phone);
+
+        var paymentsHtml = System.Net.WebUtility.HtmlDecode(
+            await client.GetStringAsync("/portal/payments"));
+        Assert.Contains("قيد المراجعة", paymentsHtml);
+
+        var courseHtml = System.Net.WebUtility.HtmlDecode(
+            await client.GetStringAsync($"/portal/courses/{seed.RegistrationId}"));
+        Assert.Contains("يوجد طلب استرداد قيد المراجعة؛ تُصدر الشهادة بعد اعتماده أو إلغائه.", courseHtml);
+    }
+
     private static int CountHeadings(string html, string tag) =>
         Regex.Matches(html, $"<{tag}[\\s>]", RegexOptions.IgnoreCase).Count;
 

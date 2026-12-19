@@ -3,9 +3,15 @@
     Layout = "_PortalLayout";
     ViewData["Title"] = "مدفوعاتي";
     var invoices = ViewData["Invoices"] as IReadOnlyList<PortalInvoiceRow> ?? Array.Empty<PortalInvoiceRow>();
+    var refunds = ViewData["Refunds"] as IReadOnlyList<PortalRefundRow> ?? Array.Empty<PortalRefundRow>();
 
     var invoiceStatusOptions = invoices
         .GroupBy(i => i.Status)
+        .Select(g => new { Value = g.Key, Label = g.First().StatusLabel })
+        .ToList();
+
+    var refundStatusOptions = refunds
+        .GroupBy(r => r.Status)
         .Select(g => new { Value = g.Key, Label = g.First().StatusLabel })
         .ToList();
 
@@ -75,11 +81,25 @@ else
                         </p>
                     </div>
                     <div class="text-end">
-                        <span class="pt-chip @(invoice.IsPaid ? "is-success" : invoice.Paid > 0 ? "is-warning" : "is-danger")">@invoice.StatusLabel</span>
+                        @if (invoice.Total <= 0)
+                        {
+                            <span class="pt-chip is-success">@(invoice.OriginalAmount > 0 ? "معفاة" : "مجانية")</span>
+                        }
+                        else
+                        {
+                            <span class="pt-chip @(invoice.IsPaid ? "is-success" : invoice.Paid > 0 ? "is-warning" : "is-danger")">@invoice.StatusLabel</span>
+                        }
                         <p class="pt-money @(invoice.Due > 0 ? "is-due" : "is-paid") mb-0 mt-1">
                             @invoice.Due.ToString("N0") @Currency.Symbol
                         </p>
-                        <p class="pt-row__sub mb-0">من أصل @invoice.Total.ToString("N0")</p>
+                        @if (invoice.Total <= 0)
+                        {
+                            <p class="pt-row__sub mb-0">لا مستحقات عليك</p>
+                        }
+                        else
+                        {
+                            <p class="pt-row__sub mb-0">من أصل @invoice.Total.ToString("N0")</p>
+                        }
                     </div>
                 </div>
             }
@@ -150,4 +170,64 @@ else
         </div>
     </div>
     <p class="pt-filter-empty" data-portal-empty="payments" hidden>لا توجد نتائج مطابقة.</p>
+}
+
+<h2 class="pt-section-title"><i class="bi bi-arrow-counterclockwise"></i> سجل الاستردادات</h2>
+@if (refunds.Count == 0)
+{
+    <div class="pt-card"><p class="pt-row__sub mb-0">لا توجد استردادات</p></div>
+}
+else
+{
+    <div class="pt-toolbar" data-portal-filter-scope="refunds">
+        <div class="pt-toolbar__field">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-role="search" placeholder="ابحث في الاستردادات..." aria-label="البحث في الاستردادات" />
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="filter" data-filter-key="status" aria-label="تصفية حسب حالة الاسترداد">
+                <option value="">الكل</option>
+                @foreach (var option in refundStatusOptions)
+                {
+                    <option value="@option.Value">@option.Label</option>
+                }
+            </select>
+        </div>
+        <div class="pt-toolbar__field">
+            <select data-role="sort" aria-label="ترتيب الاستردادات">
+                <option value="default">الترتيب الافتراضي</option>
+                <option value="date-desc">الأحدث أولاً</option>
+                <option value="date-asc">الأقدم أولاً</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="pt-card">
+        <div data-portal-list="refunds">
+            @foreach (var refund in refunds)
+            {
+                var refundText = $"{refund.CourseName} {refund.InvoiceNumber} {refund.StatusLabel}";
+                var refundChip = refund.Status == RefundStatus.Approved ? "is-success"
+                    : refund.Status == RefundStatus.PendingApproval ? "is-warning" : "is-muted";
+                <div class="pt-row"
+                     data-name="@refund.CourseName"
+                     data-text="@refundText"
+                     data-date="@refund.RefundDate.ToString("yyyy-MM-dd")"
+                     data-status="@refund.Status">
+                    <div class="pt-row__main">
+                        <p class="pt-row__title">@refund.CourseName</p>
+                        <p class="pt-row__sub">
+                            @refund.RefundDate.ToString("dd/MM/yyyy")
+                            <span> · فاتورة <span dir="ltr">@refund.InvoiceNumber</span></span>
+                        </p>
+                    </div>
+                    <div class="text-end">
+                        <span class="pt-chip @refundChip">@refund.StatusLabel</span>
+                        <p class="pt-money is-due mb-0 mt-1">-@refund.Amount.ToString("N0") @Currency.Symbol</p>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+    <p class="pt-filter-empty" data-portal-empty="refunds" hidden>لا توجد نتائج مطابقة.</p>
 }

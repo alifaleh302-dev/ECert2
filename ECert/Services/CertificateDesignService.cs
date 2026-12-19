@@ -1,6 +1,7 @@
 using ECert.Data;
 using ECert.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace ECert.Services;
 
@@ -175,6 +176,45 @@ public sealed class CertificateDesignService
             "public_id" => certificate.PublicId ?? string.Empty,
             _ => string.Empty
         };
+
+    // {{masculine|feminine}} or {{masculine|feminine|neutral}}; the inner text may not contain
+    // braces or pipes, so a malformed token simply never matches and stays literal.
+    private static readonly Regex GenderTokenPattern = new(
+        @"\{\{([^{}|]*)\|([^{}|]*)(?:\|([^{}|]*))?\}\}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Resolves designer-supplied gender pairs. The designer writes both Arabic forms, so no
+    /// lexicon is needed: "Female" picks the second form, "Male" the first, and an unknown or
+    /// missing gender falls back to the third (neutral) form when present, otherwise the first.
+    /// </summary>
+    public static string ResolveGenderText(string? text, string? gender)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{{", StringComparison.Ordinal))
+            return text ?? string.Empty;
+
+        return GenderTokenPattern.Replace(text, match =>
+        {
+            var masculine = match.Groups[1].Value;
+            var feminine = match.Groups[2].Value;
+            var neutral = match.Groups[3].Success ? match.Groups[3].Value : null;
+
+            if (string.Equals(gender?.Trim(), "Female", StringComparison.OrdinalIgnoreCase))
+                return feminine;
+            if (string.Equals(gender?.Trim(), "Male", StringComparison.OrdinalIgnoreCase))
+                return masculine;
+            return neutral ?? masculine;
+        });
+    }
+
+    /// <summary>Normalises a stored registration gender to "Male"/"Female"; anything else is null.</summary>
+    public static string? NormalizeGender(string? gender)
+    {
+        var value = gender?.Trim();
+        if (string.Equals(value, "Female", StringComparison.OrdinalIgnoreCase)) return "Female";
+        if (string.Equals(value, "Male", StringComparison.OrdinalIgnoreCase)) return "Male";
+        return null;
+    }
 
     /// <summary>
     /// Resolves the value a barcode element encodes. <paramref name="sourceKey"/> is a field key

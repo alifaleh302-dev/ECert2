@@ -239,6 +239,7 @@ builder.Services.AddScoped<EnrollmentSchemaMigrationService>();
 builder.Services.AddScoped<GuestApplicationSchemaMigrationService>();
 builder.Services.AddScoped<NumberSequenceSchemaMigrationService>();
 builder.Services.AddHostedService<SeatHoldSweeperService>();
+builder.Services.AddHostedService<RefundExpirySweeperService>();
 builder.Services.AddHostedService<TrashCleanupService>();
 
 // Student portal: one-time-code sign-in, its own cookie, and a mobile-ready JSON surface.

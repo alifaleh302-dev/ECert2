@@ -181,6 +181,7 @@ public class CertificatesController : Controller
                 TraineeName = registration.FullNameArabic ?? registration.FullName,
                 TraineeNameArabic = registration.FullNameArabic ?? registration.FullName,
                 TraineeNameEnglish = registration.FullNameEnglish ?? registration.FullName,
+                TraineeGender = CertificateDesignService.NormalizeGender(registration.Gender),
                 CourseName = registration.Course?.CourseNameArabic ?? registration.Course?.CourseName ?? string.Empty,
                 CourseNameEnglish = registration.Course?.CourseNameEnglish ?? registration.Course?.CourseName ?? string.Empty,
                 CourseNameArabic = registration.Course?.CourseNameArabic ?? registration.Course?.CourseName ?? string.Empty,

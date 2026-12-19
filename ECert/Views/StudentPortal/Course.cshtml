@@ -114,7 +114,7 @@
             }
             else
             {
-                <p class="pt-row__sub mb-0">تُصدر الشهادة بعد إتمام الدورة وسداد كامل الرسوم.</p>
+                <p class="pt-row__sub mb-0">@(string.IsNullOrWhiteSpace(course.CertificateBlockReason) ? "تُصدر الشهادة بعد إتمام الدورة وسداد كامل الرسوم." : course.CertificateBlockReason)</p>
             }
         </div>
     </div>
