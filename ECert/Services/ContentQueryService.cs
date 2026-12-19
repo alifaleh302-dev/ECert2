@@ -11,7 +11,7 @@ namespace ECert.Services;
 /// Legacy posts that have not been mirrored yet are still readable, which keeps old links and the
 /// portal feed working while <c>Posts</c> remains in place.
 /// </summary>
-public sealed class ContentQueryService : IContentQueryService
+public sealed partial class ContentQueryService : IContentQueryService
 {
     private readonly ECertDbContext _db;
 
