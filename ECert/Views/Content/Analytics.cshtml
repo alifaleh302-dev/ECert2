@@ -86,11 +86,12 @@
             </header>
             @if (overview.MostRead.Count == 0)
             {
-                <p class="co-empty">لا توجد قراءات مسجّلة للطلاب خلال هذه الفترة.</p>
+                <p class="co-empty" role="status" aria-live="polite">لا توجد قراءات مسجّلة للطلاب خلال هذه الفترة.</p>
             }
             else
             {
-                <ol class="co-ranked-posts">
+                <p class="visually-hidden" role="status" aria-live="polite">عدد المنشورات في الترتيب: @ReadCount(overview.MostRead.Count)</p>
+                <ol class="co-ranked-posts" role="list" aria-labelledby="co-rank-title">
                     @for (var i = 0; i < overview.MostRead.Count; i++)
                     {
                         var post = overview.MostRead[i];
@@ -111,7 +112,7 @@
                                 <a class="co-rank-row" asp-action="Details" asp-route-id="@post.Id">
                                     <span class="co-rank-number" aria-hidden="true">@LocalDigits((i + 1).ToString())</span>
                                     <span class="co-rank-name">@post.Title</span>
-                                    <span class="co-count" aria-label="عدد القراءات: @ReadCount(post.ReadCount)">@ReadCount(post.ReadCount)</span>
+                                    <span class="co-count"><span class="visually-hidden">عدد القراءات: </span>@ReadCount(post.ReadCount)</span>
                                 </a>
                             }
                         </li>
