@@ -752,6 +752,10 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("TraineeGender")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
                     b.Property<string>("TraineeName")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -1066,37 +1070,6 @@ namespace ECert.Data.Migrations
                     b.ToTable("ContactInfos");
                 });
 
-            modelBuilder.Entity("ECert.Models.ContentCategory", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("tinyint(1)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("varchar(120)");
-
-                    b.Property<string>("Slug")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Slug")
-                        .IsUnique();
-
-                    b.ToTable("ContentCategories");
-                });
-
             modelBuilder.Entity("ECert.Models.ContentItem", b =>
                 {
                     b.Property<int>("Id")
@@ -1104,14 +1077,6 @@ namespace ECert.Data.Migrations
                         .HasColumnType("int");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int?>("AudienceId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("AudienceType")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("varchar(30)");
 
                     b.Property<string>("Author")
                         .HasMaxLength(120)
@@ -1138,11 +1103,6 @@ namespace ECert.Data.Migrations
 
                     b.Property<int?>("LegacyPostId")
                         .HasColumnType("int");
-
-                    b.Property<string>("Priority")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)");
 
                     b.Property<DateTime?>("PublishAt")
                         .HasColumnType("datetime(6)");
@@ -1173,11 +1133,6 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("varchar(300)");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("varchar(40)");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -1188,8 +1143,6 @@ namespace ECert.Data.Migrations
 
                     b.HasIndex("Slug")
                         .IsUnique();
-
-                    b.HasIndex("AudienceType", "AudienceId");
 
                     b.HasIndex("Status", "PublishAt");
 
@@ -2678,6 +2631,13 @@ namespace ECert.Data.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("ApprovedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ClosedBy")
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 

@@ -249,7 +249,6 @@ builder.Services.AddScoped<StudentPortalSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalService>();
 builder.Services.AddScoped<IContentQueryService, ContentQueryService>();
 builder.Services.AddScoped<ContentWorkflowService>();
-builder.Services.AddScoped<ContentCategoryService>();
 builder.Services.AddScoped<ContentTaxonomyService>();
 builder.Services.AddScoped<INotificationInboxService, NotificationInboxService>();
 builder.Services.Configure<FirebasePushOptions>(

@@ -5,10 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Services;
 
-/// <summary>
-/// Slug generation and the tag/category link management shared by the item editor and the category
-/// editor. Categories are stored as reserved tags, so both editors must agree on that format.
-/// </summary>
+/// <summary>Public slug generation and free-form tag management.</summary>
 public sealed class ContentTaxonomyService
 {
     private readonly ECertDbContext _db;
@@ -30,25 +27,13 @@ public sealed class ContentTaxonomyService
         return slug;
     }
 
-    public async Task ApplyTaxonomyAsync(
-        ContentItem item, int? categoryId, IReadOnlyCollection<int> selectedTagIds,
+    public async Task ApplyTagsAsync(
+        ContentItem item, IReadOnlyCollection<int> selectedTagIds,
         string? newTags, CancellationToken ct = default)
     {
         var links = await _db.ContentItemTags
             .Where(t => t.ContentItemId == item.Id)
-            .Include(t => t.ContentTag)
             .ToListAsync(ct);
-
-        var categoryLinks = links.Where(l => ContentCategoryTags.IsCategoryTag(l.ContentTag)).ToList();
-        var tagLinks = links.Where(l => !ContentCategoryTags.IsCategoryTag(l.ContentTag)).ToList();
-
-        foreach (var link in categoryLinks) _db.ContentItemTags.Remove(link);
-        if (categoryId is int cid)
-        {
-            var categoryTag = await EnsureCategoryTagAsync(cid, ct);
-            if (categoryTag is not null)
-                _db.ContentItemTags.Add(new ContentItemTag { ContentItemId = item.Id, ContentTagId = categoryTag.Id });
-        }
 
         var finalTagIds = new HashSet<int>(selectedTagIds);
         foreach (var name in ParseNewTags(newTags))
@@ -57,42 +42,13 @@ public sealed class ContentTaxonomyService
             if (tag is not null) finalTagIds.Add(tag.Id);
         }
 
-        var reservedIds = await _db.ContentTags.AsNoTracking()
-            .Where(t => t.Slug != null && t.Slug.StartsWith(ContentCategoryTags.SlugPrefix))
-            .Select(t => t.Id)
-            .ToListAsync(ct);
-        finalTagIds.ExceptWith(reservedIds);
-
-        var currentTagIds = tagLinks.Select(l => l.ContentTagId).ToHashSet();
-        foreach (var link in tagLinks.Where(l => !finalTagIds.Contains(l.ContentTagId)))
+        var currentTagIds = links.Select(l => l.ContentTagId).ToHashSet();
+        foreach (var link in links.Where(l => !finalTagIds.Contains(l.ContentTagId)))
             _db.ContentItemTags.Remove(link);
         foreach (var tagId in finalTagIds.Where(id => !currentTagIds.Contains(id)))
             _db.ContentItemTags.Add(new ContentItemTag { ContentItemId = item.Id, ContentTagId = tagId });
 
         await _db.SaveChangesAsync();
-    }
-
-    public async Task<ContentTag?> EnsureCategoryTagAsync(int categoryId, CancellationToken ct = default)
-    {
-        var category = await _db.ContentCategories.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == categoryId, ct);
-        if (category is null) return null;
-
-        var slug = ContentCategoryTags.Slug(categoryId);
-        var tag = await _db.ContentTags.FirstOrDefaultAsync(t => t.Slug == slug, ct);
-        if (tag is null)
-        {
-            tag = new ContentTag { Name = ContentCategoryTags.Name(category.Name), Slug = slug };
-            _db.ContentTags.Add(tag);
-            await _db.SaveChangesAsync();
-        }
-        else if (tag.Name != ContentCategoryTags.Name(category.Name))
-        {
-            tag.Name = ContentCategoryTags.Name(category.Name);
-            await _db.SaveChangesAsync();
-        }
-
-        return tag;
     }
 
     public static string NormalizeSlug(string? value)
@@ -120,7 +76,7 @@ public sealed class ContentTaxonomyService
         if (existing is not null) return existing;
 
         var slug = NormalizeSlug(trimmed);
-        if (string.IsNullOrEmpty(slug) || slug.StartsWith(ContentCategoryTags.SlugPrefix))
+        if (string.IsNullOrEmpty(slug))
             slug = $"tag-{Guid.NewGuid():N}"[..12];
         slug = await EnsureUniqueTagSlugAsync(slug, null, ct);
 

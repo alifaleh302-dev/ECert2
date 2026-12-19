@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ECert.Controllers;
 
 /// <summary>
-/// The single editorial workspace. It owns the content lifecycle, the category/tag taxonomy and the
+/// The single editorial workspace. It owns the content lifecycle, tags and the
 /// audit trail for every status change.
 /// </summary>
 [Authorize]
@@ -48,19 +48,16 @@ public class ContentController : Controller
 
     [HttpGet("")]
     public async Task<IActionResult> Index(
-        string? search, string? type, string? status, string? audienceType,
-        int? categoryId, bool? isPinned, DateTime? from, DateTime? to,
+        string? search, string? status, bool? isPinned, DateTime? from, DateTime? to,
         int page = 1, int pageSize = PagedResult<ContentItem>.DefaultPageSize,
         CancellationToken ct = default)
     {
         if (!CanView) return Forbid();
 
-        var query = new ContentQuery(
-            Search: search, Type: type, Status: status, AudienceType: audienceType,
-            CategoryId: categoryId, IsPinned: isPinned, From: from, To: to);
+        var query = new ContentQuery(Search: search, Status: status, IsPinned: isPinned, From: from, To: to);
 
         var size = PagedResult<ContentItem>.NormalizePageSize(pageSize);
-        var total = await CountAdminItemsAsync(query, ct);
+        var total = await _content.CountAdminItemsAsync(query, ct);
         var totalPages = PagedResult<ContentItem>.TotalPagesFor(total, size);
         var current = PagedResult<ContentItem>.NormalizePage(page);
         if (totalPages > 0 && current > totalPages) current = totalPages;
@@ -73,64 +70,12 @@ public class ContentController : Controller
         {
             Items = items,
             Search = search,
-            Type = type,
             Status = status,
-            AudienceType = audienceType,
-            CategoryId = categoryId,
             IsPinned = isPinned,
             From = from,
             To = to,
             CanManage = CanManage
         });
-    }
-
-    /// <summary>
-    /// Mirrors <see cref="IContentQueryService.GetAdminItemsAsync"/>'s filters to count the result
-    /// set; the read-side contract exposes no count yet.
-    /// </summary>
-    private async Task<int> CountAdminItemsAsync(ContentQuery query, CancellationToken ct)
-    {
-        var items = _db.ContentItems.AsNoTracking().AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = query.Search.Trim();
-            items = items.Where(c => c.Title.Contains(term) ||
-                                     (c.Summary != null && c.Summary.Contains(term)) ||
-                                     (c.Body != null && c.Body.Contains(term)));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Type))
-            items = items.Where(c => c.Type == query.Type);
-
-        if (!string.IsNullOrWhiteSpace(query.Status))
-            items = items.Where(c => c.Status == query.Status);
-
-        if (!string.IsNullOrWhiteSpace(query.AudienceType))
-            items = items.Where(c => c.AudienceType == query.AudienceType);
-
-        if (query.AudienceId is not null)
-            items = items.Where(c => c.AudienceId == query.AudienceId);
-
-        if (query.IsPinned is not null)
-            items = items.Where(c => c.IsPinned == query.IsPinned);
-
-        if (query.CategoryId is int categoryId)
-        {
-            var categorySlug = ContentCategoryTags.Slug(categoryId);
-            items = items.Where(c => c.Tags.Any(t => t.ContentTag != null && t.ContentTag.Slug == categorySlug));
-        }
-
-        if (query.From is DateTime from)
-            items = items.Where(c => c.CreatedAt >= from.Date);
-
-        if (query.To is DateTime to)
-        {
-            var exclusive = to.Date.AddDays(1);
-            items = items.Where(c => c.CreatedAt < exclusive);
-        }
-
-        return await items.CountAsync(ct);
     }
 
     [HttpGet("Analytics")]
@@ -140,7 +85,7 @@ public class ContentController : Controller
 
         ViewData["Title"] = "تحليلات المحتوى";
         ViewData["PageIcon"] = "bi-bar-chart-line";
-        ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً وتوزّع الجمهور";
+        ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً";
 
         return View(await _content.GetAnalyticsAsync(ct));
     }
@@ -160,7 +105,6 @@ public class ContentController : Controller
     {
         if (!CanManage) return Forbid();
         var model = new ContentEditViewModel();
-        await FillOptionsAsync(model, ct);
         return View(model);
     }
 
@@ -174,42 +118,33 @@ public class ContentController : Controller
         if (model.MediaComposer)
         {
             // New composer posts are public and need no editorial metadata from the browser.
-            model.Type = ContentTypes.Announcement;
-            model.AudienceType = ContentAudienceTypes.All;
-            model.Priority = ContentPriorities.Normal;
             model.IsPinned = false;
             model.Slug = null;
             model.Summary = null;
             model.CoverImageUrl = null;
-            model.CategoryId = null;
             model.TagIds.Clear();
             model.NewTags = null;
             model.PublishAt = null;
             model.ExpireAt = null;
         }
 
-        await ValidateFormAsync(model, ct);
+        ValidateForm(model);
         var coverError = ValidateCover(cover);
         if (coverError is not null) ModelState.AddModelError(nameof(model.CoverImageUrl), coverError);
         if (!ModelState.IsValid)
         {
-            await FillOptionsAsync(model, ct);
             return View(model);
         }
 
         var item = new ContentItem
         {
-            Type = model.Type,
             Title = model.Title.Trim(),
             Summary = string.IsNullOrWhiteSpace(model.Summary) ? null : model.Summary.Trim(),
             Body = model.Body,
             BodyMarkup = model.BodyMarkup,
             CoverImageUrl = string.IsNullOrWhiteSpace(model.CoverImageUrl) ? null : model.CoverImageUrl.Trim(),
             Status = ContentStatuses.Draft,
-            Priority = model.Priority,
             IsPinned = model.IsPinned,
-            AudienceType = model.AudienceType,
-            AudienceId = ResolveAudienceId(model),
             PublishAt = model.PublishAt,
             ExpireAt = model.ExpireAt,
             Author = UserName,
@@ -224,7 +159,7 @@ public class ContentController : Controller
         _db.ContentItems.Add(item);
         await _db.SaveChangesAsync();
 
-        await _taxonomy.ApplyTaxonomyAsync(item, model.CategoryId, model.TagIds, model.NewTags, ct);
+        await _taxonomy.ApplyTagsAsync(item, model.TagIds, model.NewTags, ct);
         await _audit.LogAsync(UserName, "Create", "ContentItem", item.Id, null, item.Status);
 
         if (string.Equals(submitAction, "review", StringComparison.Ordinal))
@@ -249,7 +184,6 @@ public class ContentController : Controller
         if (item is null) return NotFound();
 
         var model = ToEditModel(item);
-        await FillOptionsAsync(model, ct);
         return View(model);
     }
 
@@ -268,15 +202,13 @@ public class ContentController : Controller
         if (model.MediaComposer)
         {
             model.Status = item.Status;
-            model.AudienceType = item.AudienceType;
             model.CoverImageUrl = model.RemoveCover ? null : item.CoverImageUrl;
         }
-        await ValidateFormAsync(model, ct);
+        ValidateForm(model);
         var coverError = ValidateCover(cover);
         if (coverError is not null) ModelState.AddModelError(nameof(model.CoverImageUrl), coverError);
         if (!ModelState.IsValid)
         {
-            await FillOptionsAsync(model, ct);
             return View(model);
         }
 
@@ -293,19 +225,15 @@ public class ContentController : Controller
         else if (!model.MediaComposer)
             item.CoverImageUrl = string.IsNullOrWhiteSpace(model.CoverImageUrl) ? null : model.CoverImageUrl.Trim();
 
-        // The simplified editor cannot change legacy metadata, audience or public permalink.
+        // The simplified editor preserves legacy tags, summary, and the public permalink.
         if (!model.MediaComposer)
         {
-            item.Type = model.Type;
             item.Summary = string.IsNullOrWhiteSpace(model.Summary) ? null : model.Summary.Trim();
-            item.Priority = model.Priority;
             item.IsPinned = model.IsPinned;
-            item.AudienceType = model.AudienceType;
-            item.AudienceId = ResolveAudienceId(model);
             item.PublishAt = model.PublishAt;
             item.ExpireAt = model.ExpireAt;
             item.Slug = await _taxonomy.EnsureUniqueContentSlugAsync(model.Slug, item.Title, item.Id, ct);
-            await _taxonomy.ApplyTaxonomyAsync(item, model.CategoryId, model.TagIds, model.NewTags, ct);
+            await _taxonomy.ApplyTagsAsync(item, model.TagIds, model.NewTags, ct);
         }
 
         await _db.SaveChangesAsync();
@@ -405,7 +333,7 @@ public class ContentController : Controller
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    private async Task ValidateFormAsync(ContentEditViewModel model, CancellationToken ct)
+    private void ValidateForm(ContentEditViewModel model)
     {
         if (!string.IsNullOrEmpty(model.BodyMarkup))
         {
@@ -418,114 +346,24 @@ public class ContentController : Controller
                 model.BodyMarkup = formatted.Markup;
             }
         }
-        if (model.MediaComposer) return;
-
-        if (!ContentTypes.Values.Contains(model.Type))
-            ModelState.AddModelError(nameof(model.Type), "نوع المحتوى غير صالح.");
-        if (!ContentPriorities.Values.Contains(model.Priority))
-            ModelState.AddModelError(nameof(model.Priority), "الأولوية غير صالحة.");
-        if (!ContentAudienceTypes.Values.Contains(model.AudienceType))
-            ModelState.AddModelError(nameof(model.AudienceType), "نوع الجمهور غير صالح.");
-
-        if (model.PublishAt.HasValue && model.ExpireAt.HasValue && model.ExpireAt <= model.PublishAt)
+        if (!model.MediaComposer && model.PublishAt.HasValue && model.ExpireAt.HasValue && model.ExpireAt <= model.PublishAt)
             ModelState.AddModelError(nameof(model.ExpireAt), "تاريخ الانتهاء يجب أن يكون بعد تاريخ النشر.");
-
-        if (model.CategoryId is int categoryId &&
-            !await _db.ContentCategories.AnyAsync(c => c.Id == categoryId, ct))
-            ModelState.AddModelError(nameof(model.CategoryId), "الفئة المحددة غير موجودة.");
-
-        if (ContentAudienceTypes.IsTargeted(model.AudienceType) && ResolveAudienceId(model) is int audienceId)
-        {
-            var exists = model.AudienceType switch
-            {
-                ContentAudienceTypes.Category => await _db.ContentCategories.AnyAsync(c => c.Id == audienceId, ct),
-                ContentAudienceTypes.Course => await _db.Courses.AnyAsync(c => c.CourseId == audienceId, ct),
-                ContentAudienceTypes.Batch => await _db.CourseBatches.AnyAsync(b => b.BatchId == audienceId, ct),
-                _ => false
-            };
-            if (!exists) ModelState.AddModelError(nameof(model.AudienceType), "جهة الاستهداف المحددة غير موجودة.");
-        }
     }
 
-    private async Task FillOptionsAsync(ContentEditViewModel model, CancellationToken ct)
+    private static ContentEditViewModel ToEditModel(ContentItem item) => new()
     {
-        model.CategoryOptions = await _db.ContentCategories.AsNoTracking()
-            .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
-            .Select(c => new LookupOption(c.Id, c.Name))
-            .ToListAsync(ct);
-
-        model.TagOptions = await _db.ContentTags.AsNoTracking()
-            .Where(t => t.Slug == null || !t.Slug.StartsWith(ContentCategoryTags.SlugPrefix))
-            .OrderBy(t => t.Name)
-            .Select(t => new LookupOption(t.Id, t.Name))
-            .ToListAsync(ct);
-
-        model.CourseOptions = await _db.Courses.AsNoTracking()
-            .OrderBy(c => c.CourseNameArabic)
-            .ThenBy(c => c.CourseId)
-            .Select(c => new LookupOption(
-                c.CourseId,
-                c.CourseNameArabic != null ? c.CourseNameArabic :
-                c.CourseName != null ? c.CourseName : $"دورة #{c.CourseId}"))
-            .ToListAsync(ct);
-
-        model.BatchOptions = await _db.CourseBatches.AsNoTracking()
-            .OrderByDescending(b => b.BatchId)
-            .Select(b => new LookupOption(
-                b.BatchId,
-                b.BatchCode + (b.Course != null && b.Course.CourseNameArabic != null
-                    ? " — " + b.Course.CourseNameArabic : string.Empty)))
-            .ToListAsync(ct);
-    }
-
-    private ContentEditViewModel ToEditModel(ContentItem item)
-    {
-        var categoryLink = item.Tags.FirstOrDefault(t => ContentCategoryTags.IsCategoryTag(t.ContentTag));
-        var model = new ContentEditViewModel
-        {
-            Id = item.Id,
-            Type = item.Type,
-            Title = item.Title,
-            Slug = item.Slug,
-            Summary = item.Summary,
-            Body = item.Body,
-            BodyMarkup = item.BodyMarkup,
-            CoverImageUrl = item.CoverImageUrl,
-            CategoryId = ContentCategoryTags.CategoryId(categoryLink?.ContentTag?.Slug) ?? item.CategoryId,
-            TagIds = item.Tags
-                .Where(t => !ContentCategoryTags.IsCategoryTag(t.ContentTag))
-                .Select(t => t.ContentTagId)
-                .ToList(),
-            AudienceType = item.AudienceType,
-            Priority = item.Priority,
-            IsPinned = item.IsPinned,
-            PublishAt = item.PublishAt,
-            ExpireAt = item.ExpireAt,
-            Status = item.Status
-        };
-
-        switch (item.AudienceType)
-        {
-            case ContentAudienceTypes.Category:
-                model.AudienceCategoryId = item.AudienceId;
-                break;
-            case ContentAudienceTypes.Course:
-                model.AudienceCourseId = item.AudienceId;
-                break;
-            case ContentAudienceTypes.Batch:
-                model.AudienceBatchId = item.AudienceId;
-                break;
-        }
-
-        return model;
-    }
-
-    private static int? ResolveAudienceId(ContentEditViewModel model) => model.AudienceType switch
-    {
-        ContentAudienceTypes.Category => model.AudienceCategoryId,
-        ContentAudienceTypes.Course => model.AudienceCourseId,
-        ContentAudienceTypes.Batch => model.AudienceBatchId,
-        _ => null
+        Id = item.Id,
+        Title = item.Title,
+        Slug = item.Slug,
+        Summary = item.Summary,
+        Body = item.Body,
+        BodyMarkup = item.BodyMarkup,
+        CoverImageUrl = item.CoverImageUrl,
+        TagIds = item.Tags.Select(t => t.ContentTagId).ToList(),
+        IsPinned = item.IsPinned,
+        PublishAt = item.PublishAt,
+        ExpireAt = item.ExpireAt,
+        Status = item.Status
     };
 
     private static string? ValidateCover(IFormFile? cover)

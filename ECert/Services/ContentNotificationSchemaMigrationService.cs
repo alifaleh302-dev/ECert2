@@ -7,7 +7,7 @@ namespace ECert.Services;
 
 /// <summary>
 /// Creates the structured content and notification tables, then mirrors legacy <c>Posts</c> into
-/// <c>ContentItems</c>. Every statement is additive and safe to re-run: the backfill is keyed by the
+/// <c>ContentItems</c>. The setup is safe to re-run: the backfill is keyed by the
 /// unique <c>LegacyPostId</c>, so a second startup never duplicates a row and the original
 /// <c>Posts</c> table is never touched or dropped.
 /// </summary>
@@ -20,6 +20,9 @@ public sealed class ContentNotificationSchemaMigrationService
     public async Task EnsureAsync()
     {
         await EnsureContentTablesAsync();
+        // Existing installs without EF history reach this path before the baseline is recorded.
+        await _db.Database.ExecuteSqlRawAsync(EditorialMetadataRemovalSchema.RetireRestrictedPosts);
+        await _db.Database.ExecuteSqlRawAsync(EditorialMetadataRemovalSchema.DropMetadata);
         await EnsureNotificationTablesAsync();
         await _db.Database.ExecuteSqlRawAsync(NotificationRoutingSchema.CreateRules);
         await _db.Database.ExecuteSqlRawAsync(NotificationRoutingSchema.AddVisibility("InAppNotifications"));
@@ -30,17 +33,6 @@ public sealed class ContentNotificationSchemaMigrationService
 
     private async Task EnsureContentTablesAsync()
     {
-        await _db.Database.ExecuteSqlRawAsync(@"
-CREATE TABLE IF NOT EXISTS `ContentCategories` (
-    `Id` INT NOT NULL AUTO_INCREMENT,
-    `Name` VARCHAR(120) NOT NULL,
-    `Slug` VARCHAR(200) NULL,
-    `SortOrder` INT NOT NULL DEFAULT 0,
-    `IsActive` TINYINT(1) NOT NULL DEFAULT 1,
-    PRIMARY KEY (`Id`),
-    UNIQUE KEY `UX_ContentCategories_Slug` (`Slug`)
-) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
-
         await _db.Database.ExecuteSqlRawAsync(@"
 CREATE TABLE IF NOT EXISTS `ContentTags` (
     `Id` INT NOT NULL AUTO_INCREMENT,
@@ -53,7 +45,6 @@ CREATE TABLE IF NOT EXISTS `ContentTags` (
         await _db.Database.ExecuteSqlRawAsync(@"
 CREATE TABLE IF NOT EXISTS `ContentItems` (
     `Id` INT NOT NULL AUTO_INCREMENT,
-    `Type` VARCHAR(40) NOT NULL,
     `Title` VARCHAR(300) NOT NULL,
     `Slug` VARCHAR(200) NULL,
     `Summary` VARCHAR(1000) NULL,
@@ -63,10 +54,7 @@ CREATE TABLE IF NOT EXISTS `ContentItems` (
     `Status` VARCHAR(40) NOT NULL,
     `PublishAt` DATETIME(6) NULL,
     `ExpireAt` DATETIME(6) NULL,
-    `Priority` VARCHAR(20) NOT NULL,
     `IsPinned` TINYINT(1) NOT NULL DEFAULT 0,
-    `AudienceType` VARCHAR(30) NOT NULL,
-    `AudienceId` INT NULL,
     `Author` VARCHAR(120) NULL,
     `Reviewer` VARCHAR(120) NULL,
     `PublishedBy` VARCHAR(120) NULL,
@@ -76,8 +64,7 @@ CREATE TABLE IF NOT EXISTS `ContentItems` (
     PRIMARY KEY (`Id`),
     UNIQUE KEY `UX_ContentItems_Slug` (`Slug`),
     UNIQUE KEY `UX_ContentItems_LegacyPostId` (`LegacyPostId`),
-    KEY `IX_ContentItems_Status_PublishAt` (`Status`, `PublishAt`),
-    KEY `IX_ContentItems_AudienceType_AudienceId` (`AudienceType`, `AudienceId`)
+    KEY `IX_ContentItems_Status_PublishAt` (`Status`, `PublishAt`)
 ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
 
         if (!await BodyMarkupColumnExistsAsync())
@@ -179,11 +166,10 @@ CREATE TABLE IF NOT EXISTS `InAppNotifications` (
 
         await _db.Database.ExecuteSqlRawAsync(@"
 INSERT INTO `ContentItems`
-    (`Type`, `Title`, `Slug`, `Summary`, `Body`, `CoverImageUrl`, `Status`,
-     `PublishAt`, `ExpireAt`, `Priority`, `IsPinned`, `AudienceType`, `AudienceId`,
+    (`Title`, `Slug`, `Summary`, `Body`, `CoverImageUrl`, `Status`,
+     `PublishAt`, `ExpireAt`, `IsPinned`,
      `Author`, `Reviewer`, `PublishedBy`, `CreatedAt`, `UpdatedAt`, `LegacyPostId`)
 SELECT
-    CASE WHEN p.`PostType` = 'News' THEN 'News' ELSE 'Announcement' END,
     p.`Title`,
     NULL,
     NULL,
@@ -196,10 +182,7 @@ SELECT
     END,
     p.`PublishedAt`,
     NULL,
-    'Normal',
     0,
-    'All',
-    NULL,
     p.`Author`,
     NULL,
     NULL,

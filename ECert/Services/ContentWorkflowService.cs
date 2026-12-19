@@ -97,7 +97,7 @@ public sealed class ContentWorkflowService
 
         if (target == ContentStatuses.Published)
         {
-            var publishError = await ValidatePublishAsync(item, ct);
+            var publishError = ValidatePublish(item);
             if (publishError is not null) return publishError;
             if (item.Status == ContentStatuses.Scheduled &&
                 item.PublishAt.HasValue && item.PublishAt.Value > DateTime.Now)
@@ -109,7 +109,7 @@ public sealed class ContentWorkflowService
         {
             if (item.PublishAt is null || item.PublishAt <= DateTime.Now)
                 return "حدد موعد نشر مستقبلي قبل الجدولة.";
-            var publishError = await ValidatePublishAsync(item, ct);
+            var publishError = ValidatePublish(item);
             if (publishError is not null) return publishError;
         }
         else if (target == ContentStatuses.Draft &&
@@ -127,35 +127,14 @@ public sealed class ContentWorkflowService
         return null;
     }
 
-    private async Task<string?> ValidatePublishAsync(ContentItem item, CancellationToken ct)
+    private static string? ValidatePublish(ContentItem item)
     {
         if (string.IsNullOrWhiteSpace(item.Title))
             return "العنوان مطلوب قبل النشر.";
         if (string.IsNullOrWhiteSpace(item.Body))
             return "نص المحتوى مطلوب قبل النشر.";
-        if (!ContentTypes.Values.Contains(item.Type))
-            return "نوع المحتوى غير صالح.";
-        if (!ContentAudienceTypes.Values.Contains(item.AudienceType))
-            return "نوع الجمهور غير صالح.";
         if (item.ExpireAt.HasValue && item.ExpireAt.Value <= DateTime.Now)
             return "لا يمكن نشر محتوى انتهت صلاحيته.";
-
-        if (!ContentAudienceTypes.IsTargeted(item.AudienceType))
-        {
-            item.AudienceId = null;
-            return null;
-        }
-
-        if (item.AudienceId is not int audienceId)
-            return "اختر جهة الاستهداف قبل النشر.";
-
-        var exists = item.AudienceType switch
-        {
-            ContentAudienceTypes.Category => await _db.ContentCategories.AnyAsync(c => c.Id == audienceId, ct),
-            ContentAudienceTypes.Course => await _db.Courses.AnyAsync(c => c.CourseId == audienceId, ct),
-            ContentAudienceTypes.Batch => await _db.CourseBatches.AnyAsync(b => b.BatchId == audienceId, ct),
-            _ => false
-        };
-        return exists ? null : "جهة الاستهداف المحددة غير موجودة.";
+        return null;
     }
 }

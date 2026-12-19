@@ -3,7 +3,7 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "تحليلات المحتوى";
     ViewData["PageIcon"] = "bi-bar-chart-line";
-    ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً وتوزّع الجمهور";
+    ViewData["PageDesc"] = "القراءات ومعدل القراءة وأكثر المحتوى تفاعلاً";
 
     string ProgressClass(int percent) => percent >= 50 ? "bg-success" : percent > 0 ? "bg-warning" : "bg-secondary";
 }
@@ -56,7 +56,7 @@
 </div>
 
 <div class="row g-3">
-    <div class="col-lg-7">
+    <div class="col-12">
         <div class="a-card h-100">
             <div class="a-card__header">
                 <h2 class="a-card__title"><i class="bi bi-trophy" aria-hidden="true"></i> أكثر المحتوى قراءة</h2>
@@ -74,7 +74,6 @@
                             <thead>
                                 <tr>
                                     <th scope="col">المحتوى</th>
-                                    <th scope="col">النوع</th>
                                     <th scope="col">القراءات</th>
                                 </tr>
                             </thead>
@@ -85,111 +84,7 @@
                                         <th scope="row" class="fw-semibold">
                                             <a asp-action="Details" asp-route-id="@row.ContentItemId">@row.Title</a>
                                         </th>
-                                        <td>@row.TypeLabel</td>
                                         <td><span class="badge bg-light text-dark border">@row.ReadCount قراءة</span></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-5">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-diagram-3" aria-hidden="true"></i> حسب النوع</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                <div class="a-table-wrap">
-                    <table class="table a-table align-middle mb-0">
-                        <caption class="visually-hidden">توزّع المحتوى المنشور والقراءات حسب النوع</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">النوع</th>
-                                <th scope="col">منشور</th>
-                                <th scope="col">قراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in Model.ByType)
-                            {
-                                <tr>
-                                    <th scope="row" class="fw-normal">@row.Label</th>
-                                    <td>@row.Count</td>
-                                    <td>@row.Reads</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row g-3 mt-0">
-    <div class="col-lg-6">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-people" aria-hidden="true"></i> حسب الجمهور</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                <div class="a-table-wrap">
-                    <table class="table a-table align-middle mb-0">
-                        <caption class="visually-hidden">توزّع المحتوى المنشور والقراءات حسب الجمهور</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">الجمهور</th>
-                                <th scope="col">منشور</th>
-                                <th scope="col">قراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in Model.ByAudience)
-                            {
-                                <tr>
-                                    <th scope="row" class="fw-normal">@row.Label</th>
-                                    <td>@row.Count</td>
-                                    <td>@row.Reads</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="a-card h-100">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-tags" aria-hidden="true"></i> حسب الفئة</h2>
-            </div>
-            <div class="a-card__body a-card__body--flush">
-                @if (Model.ByCategory.Count == 0)
-                {
-                    <p class="text-muted p-3 mb-0">لا توجد فئات مرتبطة بالمحتوى بعد.</p>
-                }
-                else
-                {
-                    <div class="a-table-wrap">
-                        <table class="table a-table align-middle mb-0">
-                            <caption class="visually-hidden">توزّع المحتوى المنشور والقراءات حسب الفئة</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">الفئة</th>
-                                    <th scope="col">منشور</th>
-                                    <th scope="col">قراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var row in Model.ByCategory)
-                                {
-                                    <tr>
-                                        <th scope="row" class="fw-normal">@row.Label</th>
-                                        <td>@row.Count</td>
-                                        <td>@row.Reads</td>
                                     </tr>
                                 }
                             </tbody>

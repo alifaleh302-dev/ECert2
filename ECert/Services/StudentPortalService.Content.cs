@@ -17,10 +17,7 @@ public partial class StudentPortalService
     /// <summary>The content read model; the portal never applies its own visibility or ranking rules.</summary>
     private IContentQueryService ContentQuery => new ContentQueryService(_db);
 
-    /// <summary>
-    /// Published content addressed to the student, already ranked by the shared content service:
-    /// pinned, then priority, then audience match, then recency.
-    /// </summary>
+    /// <summary>Public posts ordered by pin, publication date, and stable id.</summary>
     public async Task<IReadOnlyList<PortalNotice>> GetNewsAsync(
         int studentId, CancellationToken ct = default, int take = 30)
     {
@@ -36,7 +33,7 @@ public partial class StudentPortalService
 
     private async Task<List<PortalNotice>> BuildNewsAsync(int studentId, CancellationToken ct)
     {
-        var feed = await ContentQuery.GetPortalFeedAsync(studentId, take: 100, ct: ct);
+        var feed = await ContentQuery.GetPublicAsync(take: 100, ct: ct);
         var contentIds = feed.Where(item => item.Id > 0).Select(item => item.Id).ToList();
         var readIds = await ContentQuery.GetReadContentIdsAsync(studentId, contentIds, ct);
         return feed.Select(item => ToPortalNotice(item, readIds.Contains(item.Id))).ToList();
@@ -44,7 +41,6 @@ public partial class StudentPortalService
 
     private static PortalNotice ToPortalNotice(ContentItem item, bool isRead)
     {
-        var weight = ContentPriorities.Weight(item.Priority);
         var url = item.LegacyPostId is int legacyPostId
             ? $"/Posts/Details/{legacyPostId}"
             : !string.IsNullOrWhiteSpace(item.Slug)
@@ -53,15 +49,13 @@ public partial class StudentPortalService
 
         return new PortalNotice(
             item.LegacyPostId is int id ? $"p:{id}" : $"c:{item.Id}",
-            ContentTypes.PortalKind(item.Type),
-            ContentTypes.Label(item.Type),
+            "news",
+            "خبر",
             item.Title,
             item.Summary ?? item.Body ?? string.Empty,
             url,
             item.PublishAt ?? item.CreatedAt,
-            item.IsPinned || weight >= 2,
-            weight * 10,
-            item.AudienceLabel ?? ContentAudienceTypes.Label(item.AudienceType),
+            item.IsPinned,
             isRead,
             item.Id);
     }
@@ -75,19 +69,13 @@ public partial class StudentPortalService
         return new PortalEventsPage(news, courses, scope.CategoryIds.Count > 0, feed);
     }
 
-    /// <summary>
-    /// The «مخصص لك» feed. Candidates are targeted content, important/unread notifications and
-    /// recommended courses that are not already enrolled or under a live application. The order is
-    /// explicit: alert bucket, audience match (course &gt; category &gt; batch &gt; all), interest
-    /// match (enrolled categories and recent reads), priority, then recency.
-    /// </summary>
+    /// <summary>Public posts, operational notifications, and courses relevant to the student.</summary>
     public async Task<IReadOnlyList<PortalFeedCard>> GetPersonalizedFeedAsync(
         int studentId, CancellationToken ct = default, int take = 12)
     {
         var scope = await LoadEnrollmentScopeAsync(studentId, ct);
-        var interest = await LoadInterestScopeAsync(studentId, scope, ct);
 
-        var content = await ContentQuery.GetPortalFeedAsync(studentId, take: 60, ct: ct);
+        var content = await ContentQuery.GetPublicAsync(take: 60, ct: ct);
         var contentIds = content.Where(item => item.Id > 0).Select(item => item.Id).ToList();
         var readIds = await ContentQuery.GetReadContentIdsAsync(studentId, contentIds, ct);
 
@@ -98,16 +86,6 @@ public partial class StudentPortalService
 
         foreach (var item in content)
         {
-            var weight = ContentPriorities.Weight(item.Priority);
-            var audienceRank = item.AudienceType switch
-            {
-                ContentAudienceTypes.Course => 3,
-                ContentAudienceTypes.Category => 2,
-                ContentAudienceTypes.Batch => 1,
-                _ => 0
-            };
-            var interestMatch = interest.MatchesContent(item);
-            var isAlert = item.IsPinned || (item.Type == ContentTypes.Alert && weight >= 2);
             var url = item.Id > 0
                 ? $"/portal/content/{item.Id}"
                 : item.LegacyPostId is int legacyPostId
@@ -116,21 +94,19 @@ public partial class StudentPortalService
 
             cards.Add(new PortalFeedCard(
                 item.LegacyPostId is int legacyId ? $"p:{legacyId}" : $"c:{item.Id}",
-                ContentTypes.PortalKind(item.Type),
-                ContentTypes.Label(item.Type),
+                "news",
+                "خبر",
                 item.Title,
                 item.Summary ?? item.Body,
                 url,
                 item.PublishAt ?? item.CreatedAt,
-                isAlert,
+                item.IsPinned,
                 item.Id > 0 && readIds.Contains(item.Id),
-                weight * 10,
-                item.CategoryName,
-                ContentReason(item, interestMatch),
-                item.AudienceType,
-                audienceRank,
-                interestMatch,
-                isAlert));
+                0,
+                null,
+                null,
+                false,
+                false));
         }
 
         foreach (var notification in notifications.Where(n => !n.IsRead).Take(10))
@@ -150,15 +126,13 @@ public partial class StudentPortalService
                 ContentPriorities.Weight(NotificationTypes.Priority(notification.Type)) * 10,
                 null,
                 NotificationReason(notification.Type),
-                "Notification",
-                0,
                 true,
                 isAlert));
         }
 
         foreach (var course in courses)
         {
-            var interestMatch = interest.MatchesCourse(course.CategoryId);
+            var interestMatch = course.CategoryId is int id && scope.CategoryIds.Contains(id);
             cards.Add(new PortalFeedCard(
                 $"course:{course.CourseId}",
                 "course",
@@ -172,32 +146,20 @@ public partial class StudentPortalService
                 10,
                 course.CategoryName,
                 course.Reason,
-                "Course",
-                0,
                 interestMatch,
                 false));
         }
 
         return cards
             .OrderByDescending(card => card.IsPriorityAlert)
-            .ThenByDescending(card => card.AudienceRank)
             .ThenByDescending(card => card.InterestMatch)
             .ThenByDescending(card => card.Priority)
+            .ThenByDescending(card => card.Kind == "news" && card.IsImportant)
             .ThenByDescending(card => card.PublishedAt)
             .ThenBy(card => card.Id, StringComparer.Ordinal)
             .Take(Math.Clamp(take, 1, 50))
             .ToList();
     }
-
-    private static string ContentReason(ContentItem item, bool interestMatch) => item.AudienceType switch
-    {
-        ContentAudienceTypes.Course => $"محتوى مخصص لـ{item.AudienceLabel}",
-        ContentAudienceTypes.Category => $"لأنك مهتم بـ{item.AudienceLabel}",
-        ContentAudienceTypes.Batch => $"محتوى مخصص لـ{item.AudienceLabel}",
-        _ when item.IsPinned => "مثبت من المركز",
-        _ when interestMatch => "مقترح بناءً على اهتماماتك",
-        _ => "إعلان عام من المركز"
-    };
 
     private static string NotificationReason(string type) =>
         NotificationTypes.IsSecurityCritical(type)
@@ -205,61 +167,6 @@ public partial class StudentPortalService
             : type is NotificationTypes.PaymentReminder or NotificationTypes.PaymentReceipt
                 ? "تنبيه دفع يحتاج انتباهك"
                 : "إشعار جديد بانتظارك";
-
-    private async Task<InterestScope> LoadInterestScopeAsync(
-        int studentId, EnrollmentScope scope, CancellationToken ct)
-    {
-        var courseCategoryIds = new HashSet<int>(scope.CategoryIds);
-        var courseCategoryNames = courseCategoryIds.Count == 0
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : (await _db.Categories.AsNoTracking()
-                .Where(c => courseCategoryIds.Contains(c.CategoryId))
-                .Select(c => c.CategoryName)
-                .ToListAsync(ct))
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .ToHashSet(StringComparer.Ordinal);
-
-        var readContentCategoryIds = new HashSet<int>();
-        var recentReadIds = await _db.ContentReads.AsNoTracking()
-            .Where(r => r.StudentId == studentId)
-            .OrderByDescending(r => r.ReadAt)
-            .Select(r => r.ContentItemId)
-            .Take(50)
-            .ToListAsync(ct);
-
-        if (recentReadIds.Count > 0)
-        {
-            var slugs = await _db.ContentItemTags.AsNoTracking()
-                .Where(t => recentReadIds.Contains(t.ContentItemId) &&
-                            t.ContentTag != null && t.ContentTag.Slug != null &&
-                            t.ContentTag.Slug.StartsWith(ContentCategoryTags.SlugPrefix))
-                .Select(t => t.ContentTag!.Slug)
-                .ToListAsync(ct);
-
-            foreach (var slug in slugs)
-            {
-                var categoryId = ContentCategoryTags.CategoryId(slug);
-                if (categoryId.HasValue) readContentCategoryIds.Add(categoryId.Value);
-            }
-        }
-
-        return new InterestScope(courseCategoryIds, courseCategoryNames, readContentCategoryIds);
-    }
-
-    private sealed record InterestScope(
-        HashSet<int> CourseCategoryIds,
-        HashSet<string> CourseCategoryNames,
-        HashSet<int> ReadContentCategoryIds)
-    {
-        /// <summary>A content item matches when its editorial category matches an enrolled course
-        /// category by name, or when it belongs to a category the student recently read.</summary>
-        public bool MatchesContent(ContentItem item) =>
-            (item.CategoryId is int id && ReadContentCategoryIds.Contains(id)) ||
-            (!string.IsNullOrWhiteSpace(item.CategoryName) && CourseCategoryNames.Contains(item.CategoryName));
-
-        public bool MatchesCourse(int? categoryId) =>
-            categoryId is int id && CourseCategoryIds.Contains(id);
-    }
 
     /// <summary>
     /// Courses from the categories the student already studies, excluding what they are enrolled in.

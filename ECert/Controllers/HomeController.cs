@@ -53,8 +53,8 @@ public class HomeController : Controller
             .OrderByDescending(c => c.CreatedAt).Take(6).ToListAsync();
 
         // Latest news
-        ViewBag.LatestNews = await _db.Posts
-            .Where(p => p.Status == "Published" && p.PostType == "News")
+        ViewBag.LatestNews = await _db.PublicLegacyPosts(DateTime.Now)
+            .Where(p => p.PostType == "News")
             .OrderByDescending(p => p.PublishedAt).Take(3).ToListAsync();
 
         // Instructors

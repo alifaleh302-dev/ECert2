@@ -28,21 +28,24 @@ public class ContentNotificationFoundationTests
 
         var tables = new[]
         {
-            "ContentItems", "ContentCategories", "ContentTags", "ContentItemTags", "ContentReads",
+            "ContentItems", "ContentTags", "ContentItemTags", "ContentReads",
             "NotificationTemplates", "NotificationPreferences", "InAppNotifications"
         };
         foreach (var table in tables)
             Assert.True(await factory.TableExistsAsync(table), $"missing table {table}");
 
+        Assert.False(await factory.TableExistsAsync("ContentCategories"));
+        foreach (var removed in new[] { "Type", "Priority", "AudienceType", "AudienceId" })
+            Assert.False(await factory.ColumnExistsAsync("ContentItems", removed));
+
         var columns = new Dictionary<string, string[]>
         {
             ["ContentItems"] = new[]
             {
-                "Id", "Type", "Title", "Slug", "Summary", "Body", "CoverImageUrl", "Status",
-                "PublishAt", "ExpireAt", "Priority", "IsPinned", "AudienceType", "AudienceId",
+                "Id", "Title", "Slug", "Summary", "Body", "CoverImageUrl", "Status",
+                "PublishAt", "ExpireAt", "IsPinned",
                 "Author", "Reviewer", "PublishedBy", "CreatedAt", "UpdatedAt", "LegacyPostId"
             },
-            ["ContentCategories"] = new[] { "Id", "Name", "Slug", "SortOrder", "IsActive" },
             ["ContentTags"] = new[] { "Id", "Name", "Slug" },
             ["ContentItemTags"] = new[] { "ContentItemId", "ContentTagId" },
             ["ContentReads"] = new[] { "StudentId", "ContentItemId", "ReadAt" },
@@ -108,7 +111,6 @@ public class ContentNotificationFoundationTests
         Assert.Equal(2, rows.Count);
 
         var migratedNews = rows.Single(r => r.LegacyPostId == newsId);
-        Assert.Equal(ContentTypes.News, migratedNews.Type);
         Assert.Equal($"خبر ترحيل {marker}", migratedNews.Title);
         Assert.Equal("محتوى الخبر المُرحّل", migratedNews.Body);
         Assert.Equal(ContentStatuses.Published, migratedNews.Status);
@@ -116,19 +118,12 @@ public class ContentNotificationFoundationTests
         Assert.NotNull(migratedNews.PublishAt);
 
         var migratedPost = rows.Single(r => r.LegacyPostId == postId);
-        Assert.Equal(ContentTypes.Announcement, migratedPost.Type);
         Assert.Equal(ContentStatuses.Draft, migratedPost.Status);
     }
 
     [Fact]
     public void Content_constants_expose_the_expected_values()
     {
-        Assert.Equal("News", ContentTypes.News);
-        Assert.Equal("Announcement", ContentTypes.Announcement);
-        Assert.Equal("Alert", ContentTypes.Alert);
-        Assert.Equal("Article", ContentTypes.Article);
-        Assert.Equal("Event", ContentTypes.Event);
-        Assert.Equal(5, ContentTypes.Values.Count);
 
         Assert.Equal(new[] { "Draft", "InReview", "Scheduled", "Published", "Expired", "Archived" },
             ContentStatuses.Values);
@@ -143,9 +138,6 @@ public class ContentNotificationFoundationTests
         Assert.True(ContentPriorities.Weight(ContentPriorities.High)
             > ContentPriorities.Weight(ContentPriorities.Normal));
 
-        Assert.Equal(new[] { "All", "Students", "Category", "Course", "Batch" },
-            ContentAudienceTypes.Values);
-        Assert.Equal("All", ContentAudienceTypes.All);
     }
 
     [Fact]
