@@ -94,6 +94,7 @@ public class StudentPortalController : Controller
         if (studentId is null) return await SignOutAndRedirectAsync();
 
         var certificates = await _portal.GetCertificatesAsync(studentId.Value, ct);
+        ViewData["CertificateBlockReason"] = await _portal.GetCertificateBlockReasonAsync(studentId.Value, ct);
         return View(certificates);
     }
 
@@ -104,6 +105,7 @@ public class StudentPortalController : Controller
         if (studentId is null) return await SignOutAndRedirectAsync();
 
         ViewData["Invoices"] = await _portal.GetInvoicesAsync(studentId.Value, ct);
+        ViewData["Refunds"] = await _portal.GetRefundsAsync(studentId.Value, ct);
         return View(await _portal.GetPaymentsAsync(studentId.Value, ct));
     }
 

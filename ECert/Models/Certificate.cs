@@ -41,6 +41,11 @@ public class Certificate
     [Display(Name = "اسم المتدرب بالإنجليزية")]
     public string? TraineeNameEnglish { get; set; }
 
+    /// <summary>Snapshot of the trainee's gender at issuance ("Male"/"Female"); reprints stay stable.</summary>
+    [StringLength(10)]
+    [Display(Name = "جنس المتدرب")]
+    public string? TraineeGender { get; set; }
+
     [StringLength(200)]
     [Display(Name = "اسم الدورة القديم")]
     public string CourseName { get; set; } = string.Empty;

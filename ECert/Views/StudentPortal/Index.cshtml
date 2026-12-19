@@ -230,11 +230,25 @@
                             <span class="pt-chip @ChipClass(course.Status)">@course.StatusLabel</span>
                             @if (course.Due > 0)
                             {
-                                <span class="pt-money is-due">@course.Due.ToString("N0") @Currency.Symbol</span>
+                                <span class="d-flex flex-column align-items-end">
+                                    <span class="pt-money is-due">@course.Due.ToString("N0") @Currency.Symbol</span>
+                                    @if (course.Exemption > 0)
+                                    {
+                                        <span class="pt-row__sub">بعد إعفاء @course.Exemption.ToString("N0")</span>
+                                    }
+                                </span>
+                            }
+                            else if (course.Exemption > 0)
+                            {
+                                <span class="pt-money is-paid">معفى من الرسوم</span>
+                            }
+                            else if (course.Total > 0)
+                            {
+                                <span class="pt-money is-paid">مسددة</span>
                             }
                             else
                             {
-                                <span class="pt-money is-paid">مسددة</span>
+                                <span class="pt-money is-paid">مجانية</span>
                             }
                         </div>
                     </div>

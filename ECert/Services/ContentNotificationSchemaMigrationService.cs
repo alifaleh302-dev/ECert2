@@ -21,6 +21,10 @@ public sealed class ContentNotificationSchemaMigrationService
     {
         await EnsureContentTablesAsync();
         await EnsureNotificationTablesAsync();
+        await _db.Database.ExecuteSqlRawAsync(NotificationRoutingSchema.CreateRules);
+        await _db.Database.ExecuteSqlRawAsync(NotificationRoutingSchema.AddVisibility("InAppNotifications"));
+        if (await TableExistsAsync("Notifications"))
+            await _db.Database.ExecuteSqlRawAsync(NotificationRoutingSchema.AddVisibility("Notifications"));
         await BackfillPostsAsync();
     }
 

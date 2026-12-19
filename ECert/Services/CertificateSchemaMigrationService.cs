@@ -26,6 +26,7 @@ public class CertificateSchemaMigrationService
         await EnsureColumnAsync("SignatureVersion", "INT NOT NULL DEFAULT 1");
         await EnsureColumnAsync("TraineeNameArabic", "VARCHAR(150) NULL");
         await EnsureColumnAsync("TraineeNameEnglish", "VARCHAR(150) NULL");
+        await EnsureColumnAsync("TraineeGender", "VARCHAR(10) NULL");
         await EnsureColumnAsync("Source", "VARCHAR(20) NOT NULL DEFAULT 'New'");
         await EnsureColumnAsync("CertificatePrefix", "VARCHAR(12) NULL");
         await EnsureColumnAsync("BatchId", "INT NULL");

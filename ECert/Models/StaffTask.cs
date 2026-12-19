@@ -84,11 +84,17 @@ public static class StaffTaskTypes
 {
     public const string ExemptionRequest = "ExemptionRequest";
     public const string ExemptionDecision = "ExemptionDecision";
+    public const string RefundRequest = "RefundRequest";
+    public const string RefundCertificateReview = "RefundCertificateReview";
+    public const string RefundExpired = "RefundExpired";
 
     public static string Label(string? type) => type switch
     {
         ExemptionRequest => "طلب إعفاء",
         ExemptionDecision => "قرار إعفاء",
+        RefundRequest => "طلب استرداد بانتظار الاعتماد",
+        RefundCertificateReview => "مراجعة شهادة بعد استرداد",
+        RefundExpired => "انتهاء مهلة استرداد",
         _ => type ?? "—"
     };
 }

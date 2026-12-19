@@ -146,6 +146,8 @@ builder.Services.AddSingleton<IValidateOptions<AllowedHostsOptions>, AllowedHost
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<NotificationRoutingService>();
+builder.Services.AddScoped<AutomaticNotificationChannelCatalog>();
 builder.Services.AddScoped<ApplicationMessagingPolicy>();
 builder.Services.AddScoped<ApplicationMessagingService>();
 builder.Services.AddScoped<SiteLayoutDataFilter>();
@@ -239,6 +241,7 @@ builder.Services.AddScoped<EnrollmentSchemaMigrationService>();
 builder.Services.AddScoped<GuestApplicationSchemaMigrationService>();
 builder.Services.AddScoped<NumberSequenceSchemaMigrationService>();
 builder.Services.AddHostedService<SeatHoldSweeperService>();
+builder.Services.AddHostedService<RefundExpirySweeperService>();
 builder.Services.AddHostedService<TrashCleanupService>();
 
 // Student portal: one-time-code sign-in, its own cookie, and a mobile-ready JSON surface.

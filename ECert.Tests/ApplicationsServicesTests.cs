@@ -259,6 +259,7 @@ public class ApplicationsServicesTests
                 Capacity = capacity,
                 Status = status,
                 DeliveryMode = DeliveryModes.InPerson,
+                Price = 500m,
                 SeatHoldHours = 72,
                 PaymentPolicy = PaymentPolicies.AnyPayment,
                 StartDate = DateTime.Today.AddDays(40),

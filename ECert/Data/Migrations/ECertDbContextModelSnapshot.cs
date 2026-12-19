@@ -160,6 +160,11 @@ namespace ECert.Data.Migrations
                     b.Property<DateTime?>("SentAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<bool>("ShowInPortal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2073,6 +2078,11 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("varchar(80)");
 
+                    b.Property<bool>("ShowInPortal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("StudentId")
                         .HasColumnType("int");
 
@@ -2366,6 +2376,24 @@ namespace ECert.Data.Migrations
                     b.HasKey("StudentId", "NotificationType", "Channel");
 
                     b.ToTable("NotificationPreferences");
+                });
+
+            modelBuilder.Entity("ECert.Models.NotificationRoutingRule", b =>
+                {
+                    b.Property<string>("EventKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("EventKey", "Channel");
+
+                    b.ToTable("NotificationRoutingRules");
                 });
 
             modelBuilder.Entity("ECert.Models.NotificationTemplate", b =>

@@ -65,6 +65,8 @@ public class GuestApplicationService
     private readonly GuestApplicationOtpService _otp;
     private readonly EnrollmentWorkflowService _workflow;
     private readonly IStudentMessageSender _messages;
+    private readonly NotificationRoutingService _routing;
+    private readonly NotificationService _notificationTemplates;
     private readonly IDataProtector _draftProtector;
     private readonly ILogger<GuestApplicationService> _logger;
 
@@ -77,6 +79,8 @@ public class GuestApplicationService
         GuestApplicationOtpService otp,
         EnrollmentWorkflowService workflow,
         IStudentMessageSender messages,
+        NotificationRoutingService routing,
+        NotificationService notificationTemplates,
         IDataProtectionProvider dataProtection,
         ILogger<GuestApplicationService> logger)
     {
@@ -88,6 +92,8 @@ public class GuestApplicationService
         _otp = otp;
         _workflow = workflow;
         _messages = messages;
+        _routing = routing;
+        _notificationTemplates = notificationTemplates;
         _draftProtector = dataProtection.CreateProtector(DraftProtectorPurpose);
         _logger = logger;
     }
@@ -263,9 +269,14 @@ public class GuestApplicationService
     private async Task TryNotifyAsync(Application application, CourseBatch batch, string message, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(application.SubmittedPhone)) return;
+        const string type = NotificationRoutingService.GuestApplicationSubmitted;
+        const string channel = NotificationChannels.WhatsApp;
         try
         {
-            await _messages.SendTextAsync(application.SubmittedPhone, message, "WhatsApp", ct);
+            if (!await _routing.IsEnabledAsync(type, channel, ct)) return;
+            var rendered = await _notificationTemplates.RenderEventAsync(application.SubmittedFullNameArabic ?? "", message,
+                type, channel, "Application", application.ApplicationId, null, ct);
+            await _messages.SendTextAsync(application.SubmittedPhone, rendered.Body, channel, ct);
         }
         catch (Exception ex)
         {

@@ -24,14 +24,21 @@ public class FinancialService
     private readonly FinancialLedgerService _ledger;
     private readonly SystemSettingsService _settings;
     private readonly PeriodLockService _periods;
+    private readonly StaffTaskService _staffTasks;
+    private readonly NotificationService _notifications;
+    private readonly ApplicationMessagingPolicy _messagingPolicy;
 
     public FinancialService(ECertDbContext db, FinancialLedgerService ledger, SystemSettingsService settings,
-        PeriodLockService periods)
+        PeriodLockService periods, StaffTaskService staffTasks, NotificationService notifications,
+        ApplicationMessagingPolicy messagingPolicy)
     {
         _db = db;
         _ledger = ledger;
         _settings = settings;
         _periods = periods;
+        _staffTasks = staffTasks;
+        _notifications = notifications;
+        _messagingPolicy = messagingPolicy;
     }
 
     /// <summary>
@@ -186,6 +193,24 @@ public class FinancialService
                 referenceType: nameof(Refund), referenceId: refund.RefundId, referenceNumber: refund.ReceiptNumber,
                 details: $"طلب استرداد بانتظار الاعتماد على الفاتورة {invoice.InvoiceNumber}: {refund.Reason}");
             await _db.SaveChangesAsync();
+
+            var courseId = invoice.Registration?.CourseId
+                ?? await _db.Registrations.Where(r => r.RegistrationId == invoice.RegistrationId)
+                    .Select(r => r.CourseId).FirstOrDefaultAsync();
+            var recipientIds = await _staffTasks.FindEligibleApproverIdsAsync(courseId, performingUserId);
+            if (recipientIds.Count == 0)
+                recipientIds = await _staffTasks.FindSuperAdminIdsAsync(performingUserId);
+
+            var currency = await _settings.GetCurrencySymbolAsync();
+            var body = $"الطالب: {invoice.TraineeName} • الدورة: {invoice.CourseName} • المبلغ: {amount:N2} {currency} • السبب: {refund.Reason}";
+            foreach (var userId in recipientIds)
+            {
+                await _staffTasks.CreateAsync(userId, StaffTaskTypes.RefundRequest,
+                    "طلب استرداد بانتظار الاعتماد", body,
+                    nameof(Refund), refund.RefundId, "/Refunds",
+                    ContentPriorities.High, $"refund-request:{refund.RefundId}");
+            }
+
             return new RefundResult(true,
                 $"تم تسجيل طلب استرداد بقيمة {amount:N2} {await _settings.GetCurrencySymbolAsync()} وهو بانتظار اعتماد مدير النظام.", refund, PendingApproval: true);
         }
@@ -210,12 +235,12 @@ public class FinancialService
     /// must all disappear with it. Deleting the row is what makes the link stop resolving. The caller
     /// must already be inside a transaction; this method saves but does not commit.
     /// </summary>
-    public async Task<RefundResult> CancelRefundAsync(Refund refund, int userId, string actor)
+    public async Task<RefundResult> CancelRefundAsync(Refund refund, int userId, string actor, bool canCancelAny = false)
     {
         if (refund.Status != RefundStatus.PendingApproval)
             return new RefundResult(false, "لا يمكن إلغاء استرداد تمت مراجعته مسبقاً.");
 
-        if (refund.RequestedByUserId != userId)
+        if (!canCancelAny && refund.RequestedByUserId != userId)
             return new RefundResult(false, "يمكن لمقدّم الطلب فقط إلغاء الاسترداد قبل الاعتماد.");
 
         _ledger.AddAudit(actor, FinancialActionTypes.Cancel, refund.Amount,
@@ -234,10 +259,14 @@ public class FinancialService
     /// lowers the invoice balance, exactly as a direct refund would have. The caller must already be
     /// inside a transaction; this method saves but does not commit.
     /// </summary>
-    public async Task<RefundResult> ApproveRefundAsync(Refund refund, int performingUserId, string approver)
+    public async Task<RefundResult> ApproveRefundAsync(Refund refund, int performingUserId, string approver,
+        string? enrollmentOutcome = null)
     {
         if (refund.Status != RefundStatus.PendingApproval)
             return new RefundResult(false, "هذا الاسترداد ليس بانتظار الاعتماد.");
+
+        if (await _periods.IsLockedAsync(DateTime.Now))
+            return new RefundResult(false, (await _periods.BlockedMessageAsync(DateTime.Now))!);
 
         var invoice = await _db.Invoices.FirstOrDefaultAsync(i => i.InvoiceId == refund.InvoiceId);
         if (invoice == null)
@@ -275,7 +304,108 @@ public class FinancialService
         await RecomputeInvoiceAsync(invoice);
         await _db.SaveChangesAsync();
 
+        var now = DateTime.Now;
+        var enrollment = await _db.Registrations
+            .Include(r => r.Batch)
+            .Include(r => r.Course)
+            .Include(r => r.Student)
+            .Include(r => r.Certificate)
+            .FirstOrDefaultAsync(r => r.RegistrationId == refund.RegistrationId);
+
+        var courseName = enrollment?.Course?.CourseNameArabic ?? enrollment?.Course?.CourseName
+            ?? invoice.CourseNameArabic ?? invoice.CourseName;
+
+        // A refund that drops the invoice below the batch's activation rule means the enrollment can no
+        // longer stay active: the approver chooses between cancelling it and returning it to a hold.
+        if (enrollment is { Status: EnrollmentStatuses.Accepted })
+        {
+            var policy = enrollment.Batch?.PaymentPolicy ?? PaymentPolicies.AnyPayment;
+            if (!EnrollmentWorkflowService.IsActivationSatisfied(invoice, policy))
+            {
+                var application = await _db.Applications
+                    .FirstOrDefaultAsync(a => a.EnrollmentId == enrollment.RegistrationId);
+                var cancel = string.Equals(enrollmentOutcome, "cancel", StringComparison.OrdinalIgnoreCase);
+
+                if (cancel)
+                {
+                    enrollment.Status = EnrollmentStatuses.Cancelled;
+                    enrollment.WithdrawnAt = now;
+                    enrollment.WithdrawalReason = "استرداد كامل للرسوم.";
+                    if (application != null)
+                    {
+                        application.Stage = ApplicationStages.Cancelled;
+                        application.DecisionNote = "استرداد كامل للرسوم.";
+                    }
+
+                    invoice.Status = "Cancelled";
+                    invoice.CancelledAt = now;
+                    invoice.CancelledBy = approver;
+
+                    _ledger.AddAudit(approver, FinancialActionTypes.Cancel, refund.Amount,
+                        referenceType: nameof(Refund), referenceId: refund.RefundId,
+                        referenceNumber: refund.ReceiptNumber,
+                        details: $"إلغاء القيد بعد استرداد كامل للرسوم: {refund.Reason}");
+                }
+                else
+                {
+                    var seatHeldUntil = now.AddHours(Math.Max(1, enrollment.Batch?.SeatHoldHours ?? 72));
+                    enrollment.Status = EnrollmentStatuses.PendingPayment;
+                    enrollment.AcceptedDate = null;
+                    enrollment.ProcessedBy = approver;
+                    if (application != null)
+                    {
+                        application.Stage = ApplicationStages.Approved;
+                        application.SeatHeldUntil = seatHeldUntil;
+                    }
+
+                    _ledger.AddAudit(approver, FinancialActionTypes.Refund, refund.Amount,
+                        referenceType: nameof(Refund), referenceId: refund.RefundId,
+                        referenceNumber: refund.ReceiptNumber,
+                        details: $"إعادة القيد إلى بانتظار السداد بعد استرداد: {refund.Reason} — حتى {seatHeldUntil:yyyy-MM-dd HH:mm}");
+                }
+
+                await _db.SaveChangesAsync();
+            }
+        }
+
+        // A certificate is never revoked automatically: staff review it instead.
+        if (invoice.OriginalAmount > 0 && invoice.PaidAmount <= 0 &&
+            enrollment?.Certificate is { Status: "Valid" } certificate)
+        {
+            var symbol = await _settings.GetCurrencySymbolAsync();
+            var body = $"الطالب: {enrollment.FullNameArabic ?? enrollment.FullName} • الدورة: {courseName}" +
+                       $" • الشهادة: {certificate.CertificateNumber} • المبلغ المسترد: {refund.Amount:N2} {symbol}";
+            foreach (var userId in await _staffTasks.FindSuperAdminIdsAsync(null))
+            {
+                await _staffTasks.CreateAsync(userId, StaffTaskTypes.RefundCertificateReview,
+                    "مراجعة شهادة بعد استرداد كامل", body, nameof(Refund), refund.RefundId,
+                    $"/Certificates?search={Uri.EscapeDataString(certificate.CertificateNumber)}",
+                    ContentPriorities.High, $"refund-certificate-review:{refund.RefundId}");
+            }
+        }
+
+        await NotifyRefundApprovedAsync(enrollment?.Student, refund, invoice, courseName, enrollmentOutcome,
+            now, enrollment?.Batch?.SeatHoldHours ?? 72);
+
         return new RefundResult(true, $"تم اعتماد الاسترداد بقيمة {refund.Amount:N2} {await _settings.GetCurrencySymbolAsync()} بنجاح.", refund);
+    }
+
+    private async Task NotifyRefundApprovedAsync(Student? student, Refund refund, Invoice invoice,
+        string? courseName, string? enrollmentOutcome, DateTime now, int seatHoldHours)
+    {
+        if (!_messagingPolicy.ShouldSendAutomaticNotifications(student)) return;
+
+        var symbol = await _settings.GetCurrencySymbolAsync();
+        var name = string.IsNullOrWhiteSpace(courseName) ? "الدورة" : courseName;
+        var message = invoice.PaidAmount > 0
+            ? $"تم استرداد {refund.Amount:N2} {symbol} من رسوم دورة «{name}». المتبقي عليك {invoice.RemainingAmount:N2} {symbol}."
+            : string.Equals(enrollmentOutcome, "cancel", StringComparison.OrdinalIgnoreCase)
+                ? $"تم استرداد كامل رسوم دورة «{name}»، وأُلغي القيد."
+                : $"تم استرداد كامل رسوم دورة «{name}». أُعيد قيدك إلى بانتظار السداد حتى {now.AddHours(Math.Max(1, seatHoldHours)):yyyy-MM-dd HH:mm}.";
+
+        await _notifications.SendAsync(student!.FullName, student.Phone, student.Email,
+            NotificationTypes.RefundIssued, message, "WhatsApp", nameof(Refund), refund.RefundId,
+            studentId: student.StudentId);
     }
 
     /// <summary>

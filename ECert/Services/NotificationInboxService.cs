@@ -16,7 +16,7 @@ public sealed class NotificationInboxService : INotificationInboxService
         int studentId, int take = 100, CancellationToken ct = default)
     {
         return await _db.InAppNotifications.AsNoTracking()
-            .Where(n => n.StudentId == studentId)
+            .Where(n => n.StudentId == studentId && n.ShowInPortal)
             .OrderByDescending(n => n.CreatedAt)
             .ThenByDescending(n => n.Id)
             .Take(Math.Clamp(take, 1, 200))
@@ -24,13 +24,13 @@ public sealed class NotificationInboxService : INotificationInboxService
     }
 
     public Task<int> GetUnreadCountAsync(int studentId, CancellationToken ct = default) =>
-        _db.InAppNotifications.CountAsync(n => n.StudentId == studentId && n.ReadAt == null, ct);
+        _db.InAppNotifications.CountAsync(n => n.StudentId == studentId && n.ShowInPortal && n.ReadAt == null, ct);
 
     public async Task<bool> MarkReadAsync(
         int studentId, int notificationId, CancellationToken ct = default)
     {
         var notification = await _db.InAppNotifications
-            .FirstOrDefaultAsync(n => n.Id == notificationId && n.StudentId == studentId, ct);
+            .FirstOrDefaultAsync(n => n.Id == notificationId && n.StudentId == studentId && n.ShowInPortal, ct);
         if (notification is null) return false;
 
         if (notification.ReadAt is null)
@@ -46,7 +46,7 @@ public sealed class NotificationInboxService : INotificationInboxService
     {
         var now = DateTime.Now;
         return _db.InAppNotifications
-            .Where(n => n.StudentId == studentId && n.ReadAt == null)
+            .Where(n => n.StudentId == studentId && n.ShowInPortal && n.ReadAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
     }
 
@@ -74,6 +74,7 @@ public sealed class NotificationInboxService : INotificationInboxService
             Priority = request.Priority,
             DedupeKey = dedupeKey,
             RelatedEntityType = request.RelatedEntityType,
+            ShowInPortal = request.ShowInPortal,
             RelatedEntityId = request.RelatedEntityId,
             CreatedAt = DateTime.Now
         };
@@ -166,8 +167,8 @@ public sealed class NotificationInboxService : INotificationInboxService
 
     public async Task<NotificationEngagementSnapshot> GetEngagementAsync(CancellationToken ct = default)
     {
-        var inAppTotal = await _db.InAppNotifications.AsNoTracking().CountAsync(ct);
-        var inAppRead = await _db.InAppNotifications.AsNoTracking().CountAsync(n => n.ReadAt != null, ct);
+        var inAppTotal = await _db.InAppNotifications.AsNoTracking().CountAsync(n => n.ShowInPortal, ct);
+        var inAppRead = await _db.InAppNotifications.AsNoTracking().CountAsync(n => n.ShowInPortal && n.ReadAt != null, ct);
         var readRate = inAppTotal == 0
             ? 0m
             : Math.Round(inAppRead / (decimal)inAppTotal, 4);
@@ -198,7 +199,7 @@ public sealed class NotificationInboxService : INotificationInboxService
             .ThenBy(c => c.Channel, StringComparer.Ordinal)
             .ToList();
 
-        var typeRows = await _db.InAppNotifications.AsNoTracking()
+        var typeRows = await _db.InAppNotifications.AsNoTracking().Where(n => n.ShowInPortal)
             .GroupBy(n => n.NotificationType)
             .Select(g => new { Type = g.Key, Count = g.Count() })
             .OrderByDescending(r => r.Count)

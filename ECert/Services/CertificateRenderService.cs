@@ -69,7 +69,9 @@ public sealed class CertificateRenderService
                     ElementType = e.ElementType,
                     Content = string.Equals(e.ElementType, "field", StringComparison.OrdinalIgnoreCase)
                         ? CertificateDesignService.ResolveFieldValue(e.FieldKey, certificate, verificationUrl)
-                        : e.Content,
+                        : string.Equals(e.ElementType, "text", StringComparison.OrdinalIgnoreCase)
+                            ? CertificateDesignService.ResolveGenderText(e.Content, certificate.TraineeGender)
+                            : e.Content,
                     EncodedValue = encoded,
                     ImageSrc = isQr
                         ? _qr.BuildDataUri(encoded!, QrModulePixels(e))

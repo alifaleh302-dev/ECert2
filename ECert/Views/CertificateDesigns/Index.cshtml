@@ -145,7 +145,16 @@
             <button type="button" class="ped-tbtn" id="zoomSelection" title="تكبير على التحديد (Shift+2)"><i class="bi bi-bounding-box-circles"></i></button>
         </div>
 
-        <div class="tb-group" style="margin-inline-start:auto;">
+        <div class="tb-group" style="margin-inline-start:auto;gap:.4rem;">
+            <span style="color:var(--ped-muted);font-size:.72rem;white-space:nowrap;">صيغة الجنس:</span>
+            <div class="ped-seg" id="genderSeg" role="group" aria-label="صيغة الجنس" style="min-width:120px;">
+                <button type="button" data-gender="male" class="on" aria-pressed="true">ذكر</button>
+                <button type="button" data-gender="female" aria-pressed="false">أنثى</button>
+            </div>
+        </div>
+
+        <div class="tb-group">
+            <span id="saveWarning" role="status" aria-live="polite" style="display:none;color:#f5b942;font-size:.72rem;max-width:240px;line-height:1.5;"></span>
             <button type="button" class="ped-btn-ghost" id="previewToggle" title="معاينة الشهادة النهائية"><i class="bi bi-eye"></i><span class="txt">معاينة</span></button>
             <button type="button" class="ped-btn-primary" id="saveDraftBtn"><i class="bi bi-save2"></i><span class="txt">حفظ كمسودة</span></button>
             <button type="button" class="ped-btn-success" id="publishBtn"><i class="bi bi-broadcast"></i><span class="txt">حفظ ونشر</span></button>
@@ -210,6 +219,21 @@
                     <div class="ped-guide g-y" id="guideY"></div>
                     <div class="ped-inline-edit" id="inlineEditWrap" style="display:none;">
                         <textarea class="ped-inline-input" id="inlineEdit" rows="1"></textarea>
+                        <div id="genderInsertBar" style="position:absolute;bottom:calc(100% + 6px);inset-inline-start:0;z-index:10002;">
+                            <button type="button" id="genderInsertBtn" class="ped-btn-ghost" style="padding:.28rem .6rem;font-size:.72rem;white-space:nowrap;"><i class="bi bi-gender-ambiguous"></i> كلمة حسب الجنس</button>
+                        </div>
+                        <div id="genderPopover" style="display:none;position:absolute;bottom:calc(100% + 42px);inset-inline-start:0;z-index:10003;min-width:220px;background:#0e1524;border:1px solid var(--ped-line);border-radius:6px;padding:.55rem;box-shadow:0 10px 28px rgba(0,0,0,.45);text-align:start;">
+                            <label style="display:block;font-size:.7rem;color:var(--ped-muted);">للمذكر
+                                <input type="text" id="genderMaleInput" class="ped-input" style="margin-top:2px;" />
+                            </label>
+                            <label style="display:block;font-size:.7rem;color:var(--ped-muted);margin-top:.35rem;">للمؤنث
+                                <input type="text" id="genderFemaleInput" class="ped-input" style="margin-top:2px;" />
+                            </label>
+                            <div style="display:flex;gap:6px;margin-top:.45rem;">
+                                <button type="button" id="genderInsertConfirm" class="ped-btn-primary" style="flex:1;justify-content:center;padding:.3rem .5rem;font-size:.72rem;">إدراج</button>
+                                <button type="button" id="genderInsertCancel" class="ped-btn-ghost" style="flex:1;justify-content:center;padding:.3rem .5rem;font-size:.72rem;">إلغاء</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -279,10 +303,7 @@
                     <span class="ped-badge" id="elTypeBadge">نص</span>
                     <span class="small text-muted" id="elIndexLabel"></span>
                 </div>
-                <div class="ped-prop d-none" id="contentWrap">
-                    <label for="selectedContent">النص الثابت</label>
-                    <textarea class="ped-textarea" id="selectedContent" rows="2" maxlength="1000"></textarea>
-                </div>
+                <p class="ped-help d-none" id="textHint" style="margin:0 0 .6rem;">عدّل النص بالنقر المزدوج عليه في اللوحة</p>
                 <div class="ped-prop d-none" id="fieldWrap">
                     <label for="selectedFieldKey">الحقل الديناميكي</label>
                     <select class="ped-select" id="selectedFieldKey">
@@ -451,6 +472,10 @@
     const cmdk = document.getElementById('cmdk');
     const inlineEdit = document.getElementById('inlineEdit');
     const inlineEditWrap = document.getElementById('inlineEditWrap');
+    const genderInsertBar = document.getElementById('genderInsertBar');
+    const genderPopover = document.getElementById('genderPopover');
+    const genderMaleInput = document.getElementById('genderMaleInput');
+    const genderFemaleInput = document.getElementById('genderFemaleInput');
 
     let canvasW = @Model.Design.CanvasWidth;
     let canvasH = @Model.Design.CanvasHeight;
@@ -470,7 +495,11 @@
     let clipboard = [];
     let dirty = false;
     let previewMode = false;
+    // The designer previews one gender at a time; the raw token is what actually gets saved.
+    let previewGender = 'male';
     let panning = false;
+    // Last press on an element, used to detect a double press when a drag swallows dblclick.
+    let lastPress = null;
     let backgroundImageUrl = @Html.Raw(JsonSerializer.Serialize(Model.Design.BackgroundImageUrl));
     let elements = @Html.Raw(templateJson);
     if (!Array.isArray(elements)) elements = [];
@@ -482,14 +511,7 @@
         course_name_arabic: 'القيادة الاستراتيجية وإدارة فرق العمل', course_name_english: 'Strategic Leadership and Team Management'
     };
 
-    const FIELD_LABELS = {};
-    @foreach (var group in fieldGroups)
-    {
-        @foreach (var key in group.Keys.Where(key => Model.FieldLabels.ContainsKey(key)))
-        {
-            <text>FIELD_LABELS['@key'] = '@Model.FieldLabels[key]';</text>
-        }
-    }
+    const FIELD_LABELS = @Html.Raw(JsonSerializer.Serialize(Model.FieldLabels));
     const BARCODE_LABELS = {};
     @foreach (var source in ECert.Services.CertificateDesignService.BarcodeSources)
     {
@@ -566,8 +588,24 @@
         return scaleCache;
     }
     function invalidateScale() { scaleCache = null; }
+    // On the design canvas a dynamic field shows its own label so the template reads as a layout;
+    // preview mode keeps the sample values so the certificate still looks filled in.
+    function fieldText(el, previewFallback) {
+        if (previewMode) return sampleValues[el.fieldKey] || previewFallback;
+        return FIELD_LABELS[el.fieldKey] || BARCODE_LABELS[el.fieldKey] || 'بيان ديناميكي';
+    }
+    // Mirrors CertificateDesignService.ResolveGenderText so the canvas never shows raw {{…}} tokens.
+    function applyGender(text, gender) {
+        if (!text || text.indexOf('{{') < 0) return text || '';
+        return text.replace(/\{\{([^{}|]*)\|([^{}|]*)(?:\|([^{}|]*))?\}\}/g, (m, masculine, feminine, neutral) => {
+            const value = String(gender || '').trim().toLowerCase();
+            if (value === 'female') return feminine;
+            if (value === 'male') return masculine;
+            return neutral !== undefined ? neutral : masculine;
+        });
+    }
     function contentFor(el) {
-        if (el.elementType === 'field') return sampleValues[el.fieldKey] || 'بيان ديناميكي';
+        if (el.elementType === 'field') return fieldText(el, 'بيان ديناميكي');
         if (el.elementType === 'divider') return '';
         if (el.elementType === 'qr') return '';
         // Artwork placeholders are drawn by CSS, so keep the node text empty.
@@ -575,8 +613,8 @@
         if (el.elementType === 'partner_signature') return '';
         if (el.elementType === 'instructor_signature') return '';
         if (el.elementType === 'image') return '';
-        if (el.elementType === 'barcode') return sampleValues[el.fieldKey] || 'EC-2026-0042';
-        return el.content || 'نص جديد';
+        if (el.elementType === 'barcode') return fieldText(el, 'EC-2026-0042');
+        return applyGender(el.content || 'نص جديد', previewGender);
     }
     function labelFor(el) {
         if (el.elementType === 'field') return FIELD_LABELS[el.fieldKey] || el.fieldKey || 'بيان';
@@ -820,6 +858,10 @@
         clearMeasures();
         canvasEl.appendChild(measureLayer);
         canvasEl.appendChild(marqueeBox);
+        // render() empties the canvas, so the inline editor has to be re-attached or it is orphaned
+        // (and invisible) the first time the canvas repaints.
+        canvasEl.appendChild(inlineEditWrap);
+        if (inlineEditIndex >= 0) positionInlineEdit();
 
         // order by array position (zIndex normalized)
         const ordered = elements.map((el, i) => ({ el, i })).filter(o => o.el.isVisible);
@@ -895,6 +937,17 @@
         // A locked element ignores direct manipulation; it is still selectable from the layers panel.
         if (elements[index] && elements[index].isLocked) return;
         e.preventDefault();
+        // The press starts a drag, which can swallow the native dblclick, so a second press on the
+        // same element inside the double-click window opens the in-place editor instead.
+        const pressAt = Date.now();
+        const doublePress = lastPress && lastPress.index === index && pressAt - lastPress.time < 450 && !lastPress.moved;
+        if (doublePress && elements[index].elementType === 'text') {
+            lastPress = null;
+            select(index);
+            beginInlineEdit(index);
+            return;
+        }
+        lastPress = { index, time: pressAt, moved: false };
         const additive = e.shiftKey;
         // Shift toggles membership; a plain click on an unselected element selects just it, while a
         // plain click inside an existing multi-selection keeps the group so it can be dragged whole.
@@ -956,13 +1009,16 @@
             renderSelectionOverlays();
             showCursorTag(ev, elements[group[0]].x, elements[group[0]].y);
         };
+        let dragged = false;
         const move = ev => {
+            if (Math.abs(ev.clientX - startX) > 3 || Math.abs(ev.clientY - startY) > 3) dragged = true;
             lastEv = ev;
             if (rafPending) return;
             rafPending = true;
             requestAnimationFrame(paint);
         };
         const up = () => {
+            if (lastPress && lastPress.index === index) lastPress.moved = dragged;
             // Flush any move that arrived after the last frame so the final position is applied.
             if (rafPending) { cancelAnimationFrame(rafPending); paint(); }
             window.removeEventListener('pointermove', move);
@@ -1756,29 +1812,53 @@
     // Double-clicking a text element on the canvas edits it in place, the way a designer expects,
     // instead of forcing a trip to the properties panel.
     let inlineEditIndex = -1;
-    function beginInlineEdit(index) {
-        const el = elements[index];
-        if (!el || el.elementType !== 'text' || el.isLocked || previewMode) return;
-        inlineEditIndex = index;
+    // The editor lives inside the scaled canvas, so canvas coordinates plus the element's own
+    // transform are enough: zoom and rotation are inherited from the canvas.
+    function positionInlineEdit() {
+        const el = elements[inlineEditIndex];
+        if (!el) return;
+        if (inlineEditWrap.parentNode !== canvasEl) canvasEl.appendChild(inlineEditWrap);
+        inlineEditWrap.style.display = 'block';
         const s = styleFor(el);
+        // The editor's own 1.5px border sits outside the element box, so its content box — and
+        // therefore the text position — matches the element's exactly.
+        const B = 1.5;
         Object.assign(inlineEditWrap.style, {
-            left: el.x + 'px',
-            top: el.y + 'px',
-            width: el.width + 'px',
-            height: (el.elementType === 'divider' ? 4 : el.height) + 'px',
+            left: (el.x - B) + 'px',
+            top: (el.y - B) + 'px',
+            width: (el.width + B * 2) + 'px',
+            height: (el.height + B * 2) + 'px',
             transform: 'rotate(' + (el.rotation || 0) + 'deg)',
             transformOrigin: 'center',
             zIndex: 10001
         });
         Object.assign(inlineEdit.style, {
             fontSize: s.fontSize,
+            lineHeight: String(s.lineHeight),
+            letterSpacing: s.letterSpacing,
             color: s.color,
             fontFamily: s.fontFamily,
             fontWeight: s.fontWeight,
-            textAlign: el.textAlign || 'center'
+            fontStyle: s.fontStyle,
+            textAlign: s.textAlign || 'center',
+            direction: 'rtl',
+            wordBreak: 'break-word',
+            paddingTop: '6px'
         });
+        // The element centres its text with flexbox, which a textarea cannot do, so the top padding
+        // is balanced against the measured text height to keep the caret on the same line.
+        inlineEdit.style.height = 'auto';
+        const textHeight = inlineEdit.scrollHeight - 12; // minus the 6px padding above and below
+        inlineEdit.style.height = '100%';
+        inlineEdit.style.paddingTop = Math.max(6, Math.round((el.height - textHeight) / 2)) + 'px';
+    }
+    function beginInlineEdit(index) {
+        const el = elements[index];
+        if (!el || el.elementType !== 'text' || el.isLocked || previewMode) return;
+        inlineEditIndex = index;
+        closeGenderPopover();
         inlineEdit.value = el.content || '';
-        inlineEditWrap.style.display = 'block';
+        positionInlineEdit();
         inlineEdit.focus();
         inlineEdit.select();
     }
@@ -1787,6 +1867,7 @@
         const el = elements[inlineEditIndex];
         const index = inlineEditIndex;
         inlineEditIndex = -1;
+        closeGenderPopover();
         inlineEditWrap.style.display = 'none';
         if (apply && el && inlineEdit.value !== el.content) {
             pushHistory();
@@ -1797,12 +1878,55 @@
         }
         inlineEdit.blur();
     }
+    // The gender helper inserts a raw {{masculine|feminine}} token; the canvas then renders the
+    // selected preview form while the stored content stays a token.
+    let genderSelection = { start: 0, end: 0 };
+    function openGenderPopover() {
+        if (inlineEditIndex < 0) return;
+        genderSelection = { start: inlineEdit.selectionStart, end: inlineEdit.selectionEnd };
+        const selected = inlineEdit.value.slice(genderSelection.start, genderSelection.end);
+        genderMaleInput.value = selected;
+        genderFemaleInput.value = selected && !selected.endsWith('ة') ? selected + 'ة' : selected;
+        genderPopover.style.display = 'block';
+        genderMaleInput.focus();
+        genderMaleInput.select();
+    }
+    function closeGenderPopover() {
+        genderPopover.style.display = 'none';
+    }
+    function insertGenderWord() {
+        if (inlineEditIndex < 0) return;
+        const token = '{{' + genderMaleInput.value + '|' + genderFemaleInput.value + '}}';
+        const value = inlineEdit.value;
+        const { start, end } = genderSelection;
+        inlineEdit.value = value.slice(0, start) + token + value.slice(end);
+        const caret = start + token.length;
+        closeGenderPopover();
+        inlineEdit.focus();
+        inlineEdit.setSelectionRange(caret, caret);
+    }
     inlineEdit.addEventListener('keydown', e => {
         e.stopPropagation();
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitInlineEdit(true); }
         if (e.key === 'Escape') { e.preventDefault(); commitInlineEdit(false); }
     });
-    inlineEdit.addEventListener('blur', () => { if (inlineEditIndex >= 0) commitInlineEdit(true); });
+    inlineEdit.addEventListener('blur', e => {
+        if (inlineEditIndex < 0) return;
+        // Moving focus into the gender helper must not commit (and close) the in-place editor.
+        if (e.relatedTarget && (genderInsertBar.contains(e.relatedTarget) || genderPopover.contains(e.relatedTarget))) return;
+        commitInlineEdit(true);
+    });
+    document.getElementById('genderInsertBtn').addEventListener('mousedown', e => e.preventDefault());
+    document.getElementById('genderInsertBtn').addEventListener('click', openGenderPopover);
+    document.getElementById('genderInsertCancel').addEventListener('mousedown', e => e.preventDefault());
+    document.getElementById('genderInsertCancel').addEventListener('click', () => { closeGenderPopover(); inlineEdit.focus(); });
+    document.getElementById('genderInsertConfirm').addEventListener('mousedown', e => e.preventDefault());
+    document.getElementById('genderInsertConfirm').addEventListener('click', insertGenderWord);
+    genderPopover.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); closeGenderPopover(); inlineEdit.focus(); }
+        if (e.key === 'Enter') { e.preventDefault(); insertGenderWord(); }
+    });
 
     // ---------- Properties Panel ----------
     function refreshPropsPanel() {
@@ -1816,13 +1940,12 @@
         if (!el) return;
         $('elTypeBadge').textContent = el.elementType === 'field' ? 'بيان ديناميكي' : el.elementType === 'divider' ? 'فاصل بصري' : el.elementType === 'qr' ? 'رمز QR' : el.elementType === 'barcode' ? 'باركود' : el.elementType === 'partner_logo' ? 'شعار الشريك' : el.elementType === 'partner_signature' ? 'توقيع الشريك' : el.elementType === 'instructor_signature' ? 'توقيع المدرب' : el.elementType === 'image' ? 'صورة ثابتة' : 'نص ثابت';
         $('elIndexLabel').textContent = 'العنصر #' + (selected + 1) + ' من ' + elements.length;
-        $('contentWrap').classList.toggle('d-none', el.elementType !== 'text');
+        $('textHint').classList.toggle('d-none', el.elementType !== 'text');
         $('fieldWrap').classList.toggle('d-none', el.elementType !== 'field');
         $('barcodeWrap').classList.toggle('d-none', el.elementType !== 'barcode');
         $('partnerSlotWrap').classList.toggle('d-none', !isPartnerSlot(el.elementType));
         if (isPartnerSlot(el.elementType)) buildPartnerSlotOptions(el);
         $('imageWrap').classList.toggle('d-none', el.elementType !== 'image');
-        if (el.elementType === 'text') $('selectedContent').value = el.content || '';
         if (el.elementType === 'field') $('selectedFieldKey').value = el.fieldKey || 'trainee_name';
         if (el.elementType === 'barcode') $('selectedBarcodeSource').value = el.fieldKey || 'certificate_number';
         $('selectedFontFamily').value = el.fontFamily || 'Tajawal';
@@ -1943,6 +2066,25 @@
     }
 
     // ---------- Save ----------
+    // Token mistakes must not stop a save — just tell the designer which elements to revisit.
+    function warnMalformedGenderTokens() {
+        const bad = elements.filter(el => {
+            if (el.elementType !== 'text' || !el.content) return false;
+            if (el.content.indexOf('{{') < 0 && el.content.indexOf('}}') < 0) return false;
+            const opens = (el.content.match(/\{\{/g) || []).length;
+            const closes = (el.content.match(/\}\}/g) || []).length;
+            if (opens !== closes) return true;
+            return (el.content.match(/\{\{[^{}]*\}\}/g) || []).some(token => token.indexOf('|') < 0);
+        }).length;
+        const warning = $('saveWarning');
+        if (!bad) { warning.style.display = 'none'; warning.textContent = ''; sessionStorage.removeItem('pedGenderWarning'); return; }
+        warning.textContent = 'تنبيه: ' + bad + ' عنصر نصي يحتوي صيغة جنس غير مكتملة. تم الحفظ رغم ذلك.';
+        warning.style.display = 'inline-block';
+        // The form navigates on save, so carry the warning across the reload to keep it visible.
+        sessionStorage.setItem('pedGenderWarning', warning.textContent);
+        setTimeout(() => { warning.style.display = 'none'; }, 9000);
+    }
+
     function submitForm(publish) {
         ['hfCanvasWidth', 'hfCanvasHeight', 'hfBackgroundColor', 'hfBorderColor', 'hfBorderWidth', 'hfBorderRadius'].forEach(id => {
             const el = $(id);
@@ -1954,6 +2096,7 @@
             if (id === 'hfBorderRadius') el.value = cProps.borderRadius;
         });
         publishInput.value = publish ? 'true' : 'false';
+        warnMalformedGenderTokens();
         elementsInput.value = JSON.stringify(elements.map((el, i) => ({ ...el, sortOrder: i })));
         dirty = false;
         form.submit();
@@ -2397,6 +2540,19 @@
     $('zoomLabel').addEventListener('click', resetZoom);
     $('previewToggle').addEventListener('click', () => setPreview(!previewMode));
 
+    // Gender preview toggle works in both design and preview modes.
+    document.querySelectorAll('#genderSeg button').forEach(btn => {
+        btn.addEventListener('click', () => {
+            previewGender = btn.dataset.gender;
+            document.querySelectorAll('#genderSeg button').forEach(b => {
+                const on = b === btn;
+                b.classList.toggle('on', on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            render();
+        });
+    });
+
     // The cached canvas scale is only valid for the current layout box; a viewport change or a
     // fullscreen toggle invalidates it.
     window.addEventListener('resize', () => { invalidateScale(); if (rulersOn) renderRulers(); });
@@ -2523,7 +2679,6 @@
     $('publishBtn').addEventListener('click', () => submitForm(true));
 
     // element property inputs
-    $('selectedContent').addEventListener('change', e => updateSelected('content', e.target.value, true));
     $('selectedFieldKey').addEventListener('change', e => { updateSelected('fieldKey', e.target.value, true); refreshPropsPanel(); });
     $('selectedBarcodeSource').addEventListener('change', e => { updateSelected('fieldKey', e.target.value, true); refreshLayers(); });
     $('selectedPartnerSlot').addEventListener('change', e => { updateSelected('fieldKey', e.target.value, true); refreshLayers(); refreshPropsPanel(); });
@@ -2706,6 +2861,15 @@
     document.getElementById('pedApp').classList.toggle('grid-on', gridOn);
     document.getElementById('pedApp').classList.toggle('rulers-on', rulersOn);
     renderRulers();
+    // Surface a malformed-token warning carried over from the save that just reloaded the editor.
+    const carriedWarning = sessionStorage.getItem('pedGenderWarning');
+    if (carriedWarning) {
+        sessionStorage.removeItem('pedGenderWarning');
+        const warning = $('saveWarning');
+        warning.textContent = carriedWarning;
+        warning.style.display = 'inline-block';
+        setTimeout(() => { warning.style.display = 'none'; }, 9000);
+    }
     // The initial pushHistory above is the baseline, not a user edit.
     dirty = false;
 })();
