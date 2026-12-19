@@ -342,20 +342,19 @@ public class NotificationCenterTests
 
             Assert.Empty(await inbox.GetInboxAsync(student.StudentId));
             Assert.DoesNotContain(await portal.GetNotificationsAsync(student.StudentId), n => n.Type == type);
-            Assert.Single(push.Calls);
-            Assert.Equal("إشعار القيد: نص أساسي", Assert.Single(push.Bodies));
+            Assert.Empty(push.Calls);
             Assert.Equal("إشعار القيد: نص أساسي", await db.Notifications.Where(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId).Select(n => n.Message).SingleAsync());
             Assert.False(await db.Notifications.Where(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId)
                 .Select(n => n.ShowInPortal).SingleAsync());
 
             await routes.SetEnabledAsync(item, NotificationChannels.InApp, true, ct);
             await routes.SetEnabledAsync(item, NotificationChannels.WhatsApp, false, ct);
-            await routes.SetEnabledAsync(item, NotificationChannels.Push, false, ct);
             await service.SendAsync("طالب توجيه", "", email, type, "رسالة البوابة", NotificationChannels.WhatsApp,
                 entityType: "RoutingTest", entityId: firstId + 1, studentId: student.StudentId);
             var portalRow = Assert.Single(await inbox.GetInboxAsync(student.StudentId));
             Assert.Equal("إشعار القيد: رسالة البوابة", portalRow.Body);
             Assert.Single(push.Calls);
+            Assert.Equal("إشعار القيد: رسالة البوابة", Assert.Single(push.Bodies));
             Assert.False(await db.Notifications.AnyAsync(n => n.RelatedEntityType == "RoutingTest" && n.RelatedEntityId == firstId + 1));
         }
         finally
@@ -383,7 +382,7 @@ public class NotificationCenterTests
             await routing.SetEnabledAsync(item, NotificationChannels.InApp, true, CancellationToken.None);
             Assert.True(await routing.HasAnyEnabledChannelAsync(item.Key));
             Assert.False(await routing.IsEnabledAsync(item.Key, NotificationChannels.WhatsApp));
-            Assert.False(await routing.IsEnabledAsync(item.Key, NotificationChannels.Push));
+            Assert.True(await routing.IsEnabledAsync(item.Key, NotificationChannels.Push));
         }
         finally
         {
@@ -394,7 +393,7 @@ public class NotificationCenterTests
     }
 
     [Fact]
-    public async Task Unverified_push_can_be_released_when_inbox_and_whatsapp_are_off()
+    public async Task Portal_push_preserves_original_body_when_released_after_verification_with_whatsapp_off()
     {
         var seed = await Factory.SeedPortalStudentAsync(NewPhone(), fullName: "طالب تحقق");
         var item = NotificationRoutingService.Find(NotificationTypes.ApplicationCancelled)!;
@@ -409,14 +408,14 @@ public class NotificationCenterTests
         try
         {
             await routing.SaveSharedTemplateAsync(item.Key, "عنوان وقت الحدث", "وقت الحدث: {{message}}", true, CancellationToken.None);
-            await routing.SetEnabledAsync(item, NotificationChannels.InApp, false, CancellationToken.None);
+            await routing.SetEnabledAsync(item, NotificationChannels.InApp, true, CancellationToken.None);
             await routing.SetEnabledAsync(item, NotificationChannels.WhatsApp, false, CancellationToken.None);
             var id = Random.Shared.Next(1, int.MaxValue);
             await service.SendAsync("طالب تحقق", "", null, item.Key, "نص الإلغاء", NotificationChannels.WhatsApp,
-                entityType: "IndependentPushRelease", entityId: id, studentId: seed.StudentId);
+                entityType: "PortalPushRelease", entityId: id, studentId: seed.StudentId);
             Assert.Empty(push.Calls);
-            Assert.Empty(await inbox.GetInboxAsync(seed.StudentId));
-            var pending = await db.Notifications.SingleAsync(n => n.RelatedEntityType == "IndependentPushRelease" && n.RelatedEntityId == id);
+            Assert.Single(await inbox.GetInboxAsync(seed.StudentId));
+            var pending = await db.Notifications.SingleAsync(n => n.RelatedEntityType == "PortalPushRelease" && n.RelatedEntityId == id);
             Assert.Equal("AwaitingVerification", pending.Status);
             Assert.Equal(NotificationChannels.Push, pending.Channel);
 
@@ -427,7 +426,7 @@ public class NotificationCenterTests
             Assert.Equal(1, await service.ReleaseAwaitingVerificationAsync(seed.StudentId));
             Assert.Single(push.Calls);
             Assert.Equal("وقت الحدث: نص الإلغاء", Assert.Single(push.Bodies));
-            Assert.Empty(await inbox.GetInboxAsync(seed.StudentId));
+            Assert.Single(await inbox.GetInboxAsync(seed.StudentId));
             Assert.Equal(0, await service.ReleaseAwaitingVerificationAsync(seed.StudentId));
         }
         finally
@@ -490,9 +489,9 @@ public class NotificationCenterTests
         var db = sp.GetRequiredService<ECert.Data.ECertDbContext>();
         var wa = sp.GetRequiredService<WhatsAppSettingsService>();
         var inbox = sp.GetRequiredService<INotificationInboxService>();
-        var push = sp.GetRequiredService<IPushNotificationSender>();
         var plugin = new CapturingAdditionalSender();
-        var catalog = new AutomaticNotificationChannelCatalog(wa, push, [plugin]);
+        var catalog = new AutomaticNotificationChannelCatalog(wa, [plugin]);
+        var push = sp.GetRequiredService<IPushNotificationSender>();
         var routes = new NotificationRoutingService(db, wa, catalog);
         var workflow = new NotificationService(db, sp.GetRequiredService<IWhatsAppQueue>(), wa,
             sp.GetRequiredService<IConfiguration>(), inbox, push, routes, catalog);

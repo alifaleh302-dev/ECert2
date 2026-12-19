@@ -63,6 +63,8 @@ public class NotificationsAdminController : Controller
         return View(model);
     }
 
+    private bool IsAutomaticPanelRequest => Request.Headers["X-Notification-Panel"] == "1";
+
     [HttpGet]
     public async Task<IActionResult> Automatic(CancellationToken ct)
     {
@@ -101,6 +103,7 @@ public class NotificationsAdminController : Controller
         if (previous != enabled.Value)
             await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "AutomaticNotificationChannel",
                 null, $"{item.Key}/{canonical}: {previous}", $"{item.Key}/{canonical}: {enabled.Value}");
+        if (IsAutomaticPanelRequest) return Json(new { enabled = enabled.Value });
         TempData["Success"] = enabled.Value ? "تم تفعيل القناة لهذا الحدث." : "تم إيقاف القناة لهذا الحدث.";
         return RedirectToAction(nameof(Automatic), null, null, $"event-{item.Key}");
     }
@@ -119,7 +122,7 @@ public class NotificationsAdminController : Controller
             model.Subject = existing.Subject;
             model.Body = existing.Body;
         }
-        return View(model);
+        return IsAutomaticPanelRequest ? PartialView("_AutomaticTemplateForm", model) : View(model);
     }
 
     [HttpPost]
@@ -134,6 +137,11 @@ public class NotificationsAdminController : Controller
         if (!ModelState.IsValid)
         {
             FillAutomaticTemplate(model, item, existing);
+            if (IsAutomaticPanelRequest)
+            {
+                Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+                return PartialView("_AutomaticTemplateForm", model);
+            }
             return View(model);
         }
 
@@ -141,7 +149,9 @@ public class NotificationsAdminController : Controller
         await _routing.SaveSharedTemplateAsync(item.Key, subject, model.Body.Trim(), true, ct);
         await _audit.LogAsync(User.Identity?.Name ?? "", "Update", "NotificationTemplate", null,
             null, $"{item.Key}/{NotificationRoutingService.SharedTemplateChannel}/{DefaultLanguage}");
-        TempData["Success"] = "تم حفظ القالب المشترك دون إرسال أي إشعار.";
+        const string message = "تم حفظ القالب المشترك دون إرسال أي إشعار.";
+        if (IsAutomaticPanelRequest) return Json(new { message, customized = true });
+        TempData["Success"] = message;
         return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = item.Key });
     }
 
@@ -155,7 +165,9 @@ public class NotificationsAdminController : Controller
         await _routing.SaveSharedTemplateAsync(item.Key, null, "{{message}}", false, ct);
         await _audit.LogAsync(User.Identity?.Name ?? "", "Reset", "NotificationTemplate", null,
             null, $"{item.Key}/{NotificationRoutingService.SharedTemplateChannel}/{DefaultLanguage}");
-        TempData["Success"] = "عاد هذا الحدث إلى النص الافتراضي لكل قنواته.";
+        const string message = "عاد هذا الحدث إلى النص الافتراضي لكل قنواته.";
+        if (IsAutomaticPanelRequest) return Json(new { message, customized = false });
+        TempData["Success"] = message;
         return RedirectToAction(nameof(AutomaticTemplate), new { eventKey = item.Key });
     }
 

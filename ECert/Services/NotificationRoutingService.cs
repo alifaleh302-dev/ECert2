@@ -58,7 +58,10 @@ public sealed class NotificationRoutingService(ECertDbContext db, WhatsAppSettin
     public async Task<bool> IsEnabledAsync(string? key, string? channel, CancellationToken ct = default)
     {
         var item = Find(key);
-        var definition = catalog.Find(item, channel);
+        // Firebase delivery is part of the Portal policy for routine student events only.
+        var policyChannel = string.Equals(channel, NotificationChannels.Push, StringComparison.OrdinalIgnoreCase)
+            ? NotificationChannels.InApp : channel;
+        var definition = catalog.Find(item, policyChannel);
         if (item is null || definition is null) return true;
         var over = await db.NotificationRoutingRules.AsNoTracking()
             .Where(r => r.EventKey == item.Key && r.Channel == definition.Key)

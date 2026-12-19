@@ -96,6 +96,9 @@ public class NotificationTemplateAdminTests
         var html = Decode(await admin.GetStringAsync(screen));
         Assert.Contains("استلام طلب زائر موثّق", html);
         Assert.Contains("الأمان والتحقق", html);
+        Assert.Contains("بوابة الطالب", html);
+        Assert.DoesNotContain("تنبيه على الهاتف", html);
+        Assert.Contains("data-an-dialog", html);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "href=\"[^\"]*AutomaticTemplate\\?eventKey=GuestApplicationSubmitted\"").Cast<System.Text.RegularExpressions.Match>());
         var fields = new Dictionary<string, string>
         {
@@ -114,6 +117,9 @@ public class NotificationTemplateAdminTests
             Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
 
             var form = $"{editor}?eventKey={key}";
+            var editorHtml = Decode(await admin.GetStringAsync(form));
+            Assert.Contains("data-auto-template", editorHtml);
+            Assert.DoesNotContain("معاينة الرسالة", editorHtml);
             var edit = new Dictionary<string, string>(fields) { ["Body"] = "أهلاً {{studentName}}، استلمنا طلبك." };
             (await admin.PostFormAsync(form, editor, edit)).EnsureSuccessStatusCode();
             Assert.Contains("استلمنا طلبك", Decode(await admin.GetStringAsync(form)));

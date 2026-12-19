@@ -1,6 +1,8 @@
 # Automatic notification channels
 
-The settings page renders the channels provided by `AutomaticNotificationChannelCatalog`, one shared Arabic template per event and a separate switch for each eligible channel. The student inbox is one stored feed shown on web and in the app. Phone alerts are Firebase pushes to registered devices. WhatsApp uses the shared body without a separate title.
+The settings page renders the channels provided by `AutomaticNotificationChannelCatalog`, one shared Arabic template per event and a separate switch for each eligible channel. Today the only registered options are **بوابة الطالب** and **واتساب**. The Portal switch controls its web/app inbox and gates Firebase push, including push waiting for contact verification. Device permission, push readiness and the student’s own push preference still apply. Guest receipts are WhatsApp-only. WhatsApp uses the shared body without a separate title. Protected account and verification alerts do not use these event switches.
+
+The settings table exposes one template action per event. It opens a keyboard-accessible dialog on desktop and a bottom sheet on mobile, both using the same form as the direct template page. Saving and resetting write settings only.
 
 ## Add a student channel
 

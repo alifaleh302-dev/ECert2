@@ -26,25 +26,23 @@ public sealed class AutomaticNotificationChannelCatalog
 {
     private static readonly AutomaticNotificationChannel[] Native =
     [
-        new(NotificationChannels.InApp, "داخل حساب الطالب", "bi-inbox", true),
-        new(NotificationChannels.WhatsApp, "واتساب", "bi-whatsapp", EnabledByDefault: true, UsesSubject: false),
-        new(NotificationChannels.Push, "تنبيه على الهاتف", "bi-phone", true)
+        new(NotificationChannels.InApp, "بوابة الطالب", "bi-window", true),
+        new(NotificationChannels.WhatsApp, "واتساب", "bi-whatsapp", EnabledByDefault: true, UsesSubject: false)
     ];
 
     private readonly WhatsAppSettingsService _whatsApp;
-    private readonly IPushNotificationSender _push;
     private readonly ILogger<AutomaticNotificationChannelCatalog> _logger;
     private readonly IReadOnlyDictionary<string, IAutomaticNotificationSender> _additional;
     private readonly IReadOnlyList<AutomaticNotificationChannel> _channels;
 
-    public AutomaticNotificationChannelCatalog(WhatsAppSettingsService whatsApp, IPushNotificationSender push,
+    public AutomaticNotificationChannelCatalog(WhatsAppSettingsService whatsApp,
         IEnumerable<IAutomaticNotificationSender> additional, ILogger<AutomaticNotificationChannelCatalog>? logger = null)
     {
         _whatsApp = whatsApp;
-        _push = push;
         _logger = logger ?? NullLogger<AutomaticNotificationChannelCatalog>.Instance;
         _additional = additional.ToDictionary(sender => sender.Definition.Key, StringComparer.OrdinalIgnoreCase);
-        if (_additional.Keys.Any(key => Native.Any(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase))))
+        if (_additional.Keys.Any(key => Native.Any(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase)) ||
+            string.Equals(key, NotificationChannels.Push, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("A notification sender cannot replace a native channel.");
         _channels = Native.Concat(_additional.Values.Select(sender => sender.Definition with { EnabledByDefault = false })).ToArray();
     }
@@ -61,8 +59,7 @@ public sealed class AutomaticNotificationChannelCatalog
         var readiness = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
         {
             [NotificationChannels.InApp] = true,
-            [NotificationChannels.WhatsApp] = (await _whatsApp.ResolveAsync(ct)).CanSend,
-            [NotificationChannels.Push] = _push.IsConfigured
+            [NotificationChannels.WhatsApp] = (await _whatsApp.ResolveAsync(ct)).CanSend
         };
         foreach (var sender in _additional.Values) readiness[sender.Definition.Key] = sender.IsConfigured;
         return readiness;

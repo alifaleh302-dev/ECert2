@@ -4,79 +4,101 @@
     ViewData["Title"] = "الإشعارات التلقائية";
     ViewData["BreadcrumbParent"] = "الإشعارات";
     ViewData["BreadcrumbParentController"] = "NotificationsAdmin";
+    var routes = Model.Events.SelectMany(item => item.Channels).DistinctBy(route => route.Channel).ToArray();
+    var icons = new[] { "inbox", "person-check", "check-circle", "x-circle", "slash-circle", "arrow-left-right", "lightning", "receipt", "award" };
+    var active = routes.Length > 1 ? routes[1].Channel : routes.FirstOrDefault()?.Channel;
+    var rowNumber = 0;
 }
 @section Styles { <link href="~/css/automatic-notifications.css" rel="stylesheet" asp-append-version="true" /> }
 @section Scripts { <script src="~/js/automatic-notifications.js" asp-append-version="true" defer></script> }
 
 <div class="an-workspace" data-auto-notifications>
     <div class="an-heading">
-        <div>
-            <span class="an-kicker"><i class="bi bi-bell" aria-hidden="true"></i> مركز الإشعارات</span>
-            <h1>الإشعارات التلقائية</h1>
-            <p>قالب واحد لكل حدث. اختَر القنوات التي ترسل هذا القالب.</p>
-        </div>
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> الإشعارات</a>
+        <span class="an-kicker"><i class="bi bi-bell" aria-hidden="true"></i> مركز الإشعارات</span>
+        <h1>الإشعارات التلقائية</h1>
+        <p>راجع التفعيل بسرعة، وعدّل نص الحدث وقت ما تحتاج.</p>
     </div>
+    <button class="an-mobile-search" type="button" data-an-search-toggle aria-label="البحث عن حدث" aria-expanded="false" aria-controls="autoNotificationSearch"><i class="bi bi-search" aria-hidden="true"></i></button>
     <div class="an-toolbar">
         <label class="an-search" for="autoNotificationSearch"><i class="bi bi-search" aria-hidden="true"></i>
             <span class="visually-hidden">البحث عن حدث</span>
-            <input id="autoNotificationSearch" type="search" placeholder="ابحث عن حدث، مثل قبول الطلب" data-auto-search />
+            <input id="autoNotificationSearch" type="search" placeholder="ابحث عن حدث…" data-auto-search />
         </label>
         <span class="an-count" data-auto-count aria-live="polite">@Model.Events.Count أحداث</span>
     </div>
-    @foreach (var group in Model.Events.GroupBy(row => row.Group))
-    {
-        <section class="an-group" data-auto-group aria-label="@group.Key">
-            <h2>@group.Key</h2>
-            @foreach (var item in group)
+    <div class="an-segments" role="group" aria-label="قنوات الإرسال">
+        @foreach (var route in routes)
+        {
+            <button type="button" data-an-channel="@route.Channel" aria-pressed="@(route.Channel == active ? "true" : "false")">
+                <i class="bi @route.Icon" aria-hidden="true"></i> @route.Label
+            </button>
+        }
+    </div>
+    <p class="an-notice an-notice--floating" aria-live="polite" data-an-notice hidden></p>
+    <div class="an-matrix-wrap">
+        <table class="an-matrix" role="table" aria-label="الأحداث وقنوات الإرسال">
+            <thead>
+                <tr>
+                    <th scope="col">الحدث</th>
+                    @foreach (var route in routes)
+                    {
+                        <th scope="col"><i class="bi @route.Icon" aria-hidden="true"></i> @route.Label</th>
+                    }
+                    <th scope="col"><span class="visually-hidden">القالب المشترك</span></th>
+                </tr>
+            </thead>
+            @foreach (var group in Model.Events.GroupBy(item => item.Group))
             {
-                <article class="an-event" data-auto-event id="event-@item.Key">
-                    <div class="an-event__heading">
-                        <h3>@item.Name</h3>
-                        <a asp-action="AutomaticTemplate" asp-route-eventKey="@item.Key" class="an-template" aria-label="@(Model.CanManage ? "تحرير قالب" : "عرض قالب") @item.Name">
-                            <i class="bi @(item.HasTemplate ? "bi-file-earmark-check" : "bi-file-earmark-text")" aria-hidden="true"></i>
-                            @(Model.CanManage ? "تحرير القالب" : "عرض القالب")
-                            <span class="an-template__state">@(item.HasTemplate ? "مخصص" : "افتراضي")</span>
-                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
-                        </a>
-                    </div>
-                    <div class="an-channels @(item.Channels.Count == 1 ? "an-channels--single" : "")">
-                        @foreach (var route in item.Channels)
-                        {
-                            var label = route.Label;
-                            <div class="an-channel">
-                                <div class="an-channel__name"><i class="bi @route.Icon" aria-hidden="true"></i><strong>@label</strong></div>
-                                @if (Model.CanManage)
-                                {
-                                    <form asp-action="SetAutomaticChannel" method="post" class="an-channel__switch">
-                                        <input type="hidden" name="eventKey" value="@item.Key" />
-                                        <input type="hidden" name="channel" value="@route.Channel" />
-                                        <input type="hidden" name="enabled" value="@(route.Enabled ? "false" : "true")" />
-                                        <button type="submit" class="an-switch" role="switch" aria-checked="@(route.Enabled ? "true" : "false")" aria-label="@item.Name، @label">
-                                            <span aria-hidden="true"></span>
-                                        </button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <span class="an-channel__switch an-static-state">@(route.Enabled ? "مفعّل" : "متوقف")</span>
-                                }
-                                <div class="an-channel__status">@(!route.Enabled ? "متوقف" : !route.Configured ? "مفعّل · تنتظر إعداد القناة" : "مفعّل")</div>
-                            </div>
-                        }
-                        @if (item.Channels.Count == 1)
-                        {
-                            <div class="an-channel an-channel--note">يُرسل فقط للزائر الذي تحقّق من رقمه.</div>
-                        }
-                    </div>
-                </article>
+                <tbody data-auto-group data-group-name="@group.Key">
+                    <tr class="an-group-strip"><th colspan="@(routes.Length + 2)" scope="rowgroup">@group.Key</th></tr>
+                    @foreach (var item in group)
+                    {
+                        var icon = rowNumber < icons.Length ? icons[rowNumber] : "bell";
+                        rowNumber++;
+                        <tr class="an-event" data-auto-event data-event-name="@item.Name" id="event-@item.Key">
+                            <th scope="row" class="an-event__name"><span class="an-event-icon"><i class="bi bi-@icon" aria-hidden="true"></i></span><span>@item.Name</span></th>
+                            @foreach (var route in routes)
+                            {
+                                var rule = item.Channels.FirstOrDefault(candidate => candidate.Channel == route.Channel);
+                                <td class="an-route @(route.Channel == active ? "is-active" : "")" data-an-route="@route.Channel">
+                                    @if (rule is null)
+                                    {
+                                        <span class="an-state">غير متاح<span class="visually-hidden">: @route.Label</span></span>
+                                    }
+                                    else
+                                    {
+                                        <div class="an-route-controls" data-configured="@(rule.Configured ? "true" : "false")">
+                                            @if (Model.CanManage)
+                                            {
+                                                <form asp-action="SetAutomaticChannel" method="post" data-an-toggle>
+                                                    <input type="hidden" name="eventKey" value="@item.Key" />
+                                                    <input type="hidden" name="channel" value="@route.Channel" />
+                                                    <input type="hidden" name="enabled" value="@(rule.Enabled ? "false" : "true")" />
+                                                    <button type="submit" class="an-switch" role="switch" aria-checked="@(rule.Enabled ? "true" : "false")" aria-label="@item.Name، @route.Label"><span aria-hidden="true"></span></button>
+                                                </form>
+                                            }
+                                            <span class="an-state @(rule.Enabled ? "is-on" : "")" data-an-state>@(!rule.Enabled ? "متوقف" : !rule.Configured ? "بانتظار الإعداد" : "مفعّل")</span>
+                                        </div>
+                                    }
+                                </td>
+                            }
+                            <td class="an-event-action">
+                                <button type="button" class="an-more" aria-expanded="false" aria-controls="template-@item.Key" aria-label="خيارات @item.Name" data-an-more><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+                                <div class="an-row-details" id="template-@item.Key">
+                                    <span class="an-mobile-hint"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> @(item.Channels.Count > 1 ? "القالب مشترك بين القنوات" : "قالب الحدث")</span>
+                                    <a asp-action="AutomaticTemplate" asp-route-eventKey="@item.Key" class="an-template" data-an-editor aria-label="@(Model.CanManage ? "تحرير قالب" : "عرض قالب") @item.Name" title="@(Model.CanManage ? "تحرير القالب المشترك" : "عرض القالب المشترك")">
+                                        <i class="bi @(Model.CanManage ? "bi-pencil" : "bi-file-earmark-text")" aria-hidden="true"></i>
+                                        <span class="an-desktop-label">القالب</span><span class="an-mobile-label">@(Model.CanManage ? "تحرير القالب" : "عرض القالب")</span>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
             }
-        </section>
-    }
-    <p class="an-empty" data-auto-empty hidden>ما في أحداث تطابق البحث.</p>
-    <aside class="an-protected">
-        <i class="bi bi-shield-lock" aria-hidden="true"></i>
-        <div><strong>الأمان والتحقق</strong><p>رموز التحقق وتنبيهات تغيير بيانات الدخول والتنبيهات الأمنية للطلبات تبقى محمية، ولا تتأثر بهذه الإعدادات. إرسال SMS والبريد غير متاح للأحداث المعروضة هنا.</p></div>
-    </aside>
-    <p class="an-footnote">داخل حساب الطالب: يظهر في الموقع والتطبيق. تنبيه الهاتف: يظهر على جهاز الطالب إذا سمح به. تغيير المفتاح لا يرسل أي رسالة.</p>
+        </table>
+        <p class="an-empty" data-auto-empty hidden>ما في أحداث تطابق البحث.</p>
+    </div>
+    <details class="an-protected"><summary><i class="bi bi-shield-lock" aria-hidden="true"></i> الأمان والتحقق</summary><p>رموز التحقق وتنبيهات تغيير بيانات الدخول والتنبيهات الأمنية للطلبات لا تتأثر هنا. تغيير المفتاح لا يرسل رسالة. تنبيه الهاتف يتبع بوابة الطالب إذا سمح به الطالب وكان الإرسال مهيأً.</p></details>
+    <dialog class="an-dialog" data-an-dialog aria-labelledby="an-editor-heading"><div data-an-dialog-content></div></dialog>
 </div>

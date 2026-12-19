@@ -87,7 +87,7 @@ public class NotificationService
         _configuration = configuration;
         _inbox = inbox;
         _push = push;
-        _catalog = catalog ?? new AutomaticNotificationChannelCatalog(whatsAppSettings, push, []);
+        _catalog = catalog ?? new AutomaticNotificationChannelCatalog(whatsAppSettings, []);
         _routing = routing ?? new NotificationRoutingService(db, whatsAppSettings, _catalog);
     }
 
@@ -117,7 +117,7 @@ public class NotificationService
         var showInPortal = !blocked.Contains(NotificationChannels.InApp);
         var allowExternal = !blocked.Contains(channel);
         var external = await RenderEventAsync(recipient, message, type, channel, entityType, entityId, student, ct);
-        var allowPush = student is not null && !blocked.Contains(NotificationChannels.Push) && _push.IsConfigured &&
+        var allowPush = student is not null && showInPortal && _push.IsConfigured &&
             await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct);
         if (student is not null && (showInPortal || (allowPush && (isVerified || managed))))
         {
