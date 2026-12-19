@@ -106,6 +106,20 @@ public class IdentityReviewController : Controller
         return View(model);
     }
 
+    [HttpGet]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+    public async Task<IActionResult> QueueReview(int id, CancellationToken cancellationToken)
+    {
+        if (!CanView) return Forbid();
+
+        var model = await _identity.GetDetailsAsync(id, User.AllowedCourseIds(), null, cancellationToken);
+        if (model is null) return NotFound();
+
+        ViewBag.CanManage = CanManageApplication;
+        ViewBag.CanManageStudents = CanManageStudents;
+        return PartialView("_QueueReview", model);
+    }
+
     public async Task<IActionResult> Quick(int? afterId, string? studentSearch, string? returnUrl = null)
     {
         if (!CanView) return Forbid();

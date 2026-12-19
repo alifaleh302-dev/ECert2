@@ -1,0 +1,191 @@
+@model ECert.Services.IdentityReviewDetails
+@using ECert.Models
+@{
+    var app = Model.Application;
+    var canManage = ViewBag.CanManage as bool? ?? false;
+    var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
+    var matches = Model.Suggestions;
+    var activeMatches = matches.Where(m => m.IsActive && m.StudentId.HasValue).ToList();
+    var canLink = app.IsIdentityUnresolved && canManage && activeMatches.Count > 0;
+    var canCreate = app.IsIdentityUnresolved && canManageStudents && matches.Count == 0;
+    var phoneLabel = Model.PhoneVerification?.Channel switch
+    {
+        ApplicationPhoneVerification.ChannelStaff => "تحقّق سجّله الموظف",
+        ApplicationPhoneVerification.ChannelWhatsApp => "متحقّق برمز",
+        null => "غير متحقّق",
+        _ => "تحقّق مسجّل"
+    };
+    var course = app.Course?.CourseNameArabic ?? app.Course?.CourseName ?? "—";
+    var fullName = app.SubmittedFullNameArabic ?? app.SubmittedFullNameEnglish ?? "—";
+}
+
+<section class="identity-review-content" data-identity-review="@app.ApplicationId">
+    <header class="identity-review-heading">
+        <span class="identity-review-mark" aria-hidden="true"><i class="bi bi-person-badge"></i></span>
+        <div class="identity-review-heading__text">
+            <h2 data-review-heading tabindex="-1">مراجعة هوية الطلب</h2>
+            <p><bdi dir="ltr">@app.ApplicationNumber</bdi> · @course</p>
+        </div>
+        <button type="button" class="identity-review-close" data-review-close aria-label="إغلاق المراجعة">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+    </header>
+
+    <div class="identity-review-body">
+        <div class="identity-review-name">
+            <div>
+                <span class="identity-review-label">الاسم الكامل</span>
+                <strong>@fullName</strong>
+            </div>
+            <span class="a-badge @(app.Student is null ? "a-badge--neutral" : "a-badge--success")">
+                @(app.Student is null ? "لا يوجد طالب مرتبط" : "طالب مرتبط")
+            </span>
+        </div>
+        <div class="identity-review-contact">
+            <div class="identity-review-contact__label">
+                <span class="identity-review-label"><i class="bi bi-telephone" aria-hidden="true"></i> الهاتف</span>
+                @if (!string.IsNullOrWhiteSpace(app.SubmittedPhone))
+                {
+                    <span class="a-badge @(Model.PhoneVerification is null ? "a-badge--warning" : "a-badge--success")">@phoneLabel</span>
+                }
+            </div>
+            <strong><bdi dir="ltr">@(app.SubmittedPhone ?? "—")</bdi></strong>
+        </div>
+        <div class="identity-review-contact">
+            <span class="identity-review-label"><i class="bi bi-envelope" aria-hidden="true"></i> البريد المُدخل</span>
+            <strong><bdi dir="ltr">@(app.SubmittedEmail ?? "—")</bdi></strong>
+        </div>
+        <details class="identity-review-disclosure">
+            <summary>بيانات الطلب الأخرى</summary>
+            <dl>
+                @if (!string.IsNullOrWhiteSpace(app.SubmittedFullNameEnglish))
+                {
+                    <div><dt>الاسم بالإنجليزية</dt><dd><bdi dir="ltr">@app.SubmittedFullNameEnglish</bdi></dd></div>
+                }
+                <div><dt>الدفعة</dt><dd><bdi>@(app.Batch?.BatchCode ?? "—")</bdi></dd></div>
+                <div><dt>حالة الطلب</dt><dd>@ApplicationStages.Label(app.Stage)</dd></div>
+                <div><dt>حالة الهوية</dt><dd>@ApplicationIdentityStatuses.Label(app.IdentityStatus)</dd></div>
+                <div><dt>الجنس</dt><dd>@(app.SubmittedGender == "Female" ? "أنثى" : app.SubmittedGender == "Male" ? "ذكر" : "—")</dd></div>
+                <div><dt>تاريخ التقديم</dt><dd><bdi dir="ltr">@app.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></dd></div>
+            </dl>
+        </details>
+
+        @if (Model.Conflicts.Count > 0)
+        {
+            <div class="alert alert-warning" role="note">
+                <ul class="mb-0">
+                    @foreach (var conflict in Model.Conflicts)
+                    {
+                        <li>@conflict.Message</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (app.Student is not null)
+        {
+            <a asp-controller="Students" asp-action="Details" asp-route-id="@app.Student.StudentId"
+               class="btn btn-sm btn-outline-primary mb-3">ملف الطالب المرتبط</a>
+        }
+        @if (app.IsIdentityUnresolved && matches.Count > 0)
+        {
+            <fieldset class="identity-review-matches">
+                <legend>مطابقات الهاتف أو البريد</legend>
+                @foreach (var match in matches)
+                {
+                    var isSelectable = canLink && match.IsActive && match.StudentId.HasValue;
+                    <div class="identity-review-match">
+                        @if (isSelectable)
+                        {
+                            <input type="radio" class="form-check-input" form="queueIdentityDecision" name="studentId"
+                                   id="queueMatch-@match.StudentId" value="@match.StudentId" required
+                                   checked="@(activeMatches.Count == 1)" />
+                        }
+                        <div>
+                            @if (isSelectable)
+                            {
+                                <label for="queueMatch-@match.StudentId" class="fw-semibold">@match.FullName</label>
+                            }
+                            else
+                            {
+                                <strong>@match.FullName</strong>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(match.StudentNumber) || !string.IsNullOrWhiteSpace(match.Phone))
+                            {
+                                <div><bdi dir="ltr">@match.StudentNumber @match.Phone</bdi></div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(match.Email))
+                            {
+                                <div><bdi dir="ltr">@match.Email</bdi></div>
+                            }
+                            <div>@match.Reason</div>
+                            @if (!match.IsActive && match.StudentId is int studentId)
+                            {
+                                <div class="text-warning-emphasis">سجل الطالب غير معتمد، لا يمكن الربط.</div>
+                                <a asp-controller="Students" asp-action="Details" asp-route-id="@studentId">مراجعة ملف الطالب</a>
+                            }
+                        </div>
+                    </div>
+                }
+            </fieldset>
+        }
+
+        @if (app.IsIdentityUnresolved && canManage)
+        {
+            <details class="identity-review-disclosure identity-review-delete">
+                <summary>إجراءات أخرى</summary>
+                <form asp-action="Delete" method="post" data-review-form data-review-confirm="نقل الطلب إلى سلة المهملات؟">
+                    <input type="hidden" name="id" value="@app.ApplicationId" />
+                    <input type="hidden" name="reason" value="حذف من مراجعة الهوية" />
+                    <input type="hidden" name="returnUrl" value="@Url.Action("Index")" />
+                    <p class="small text-muted">ينقل الطلب إلى سلة المهملات، وتُنظف السلة تلقائيًا بعد 30 يومًا.</p>
+                    <button type="submit" class="btn btn-sm btn-outline-danger">حذف إلى المهملات</button>
+                </form>
+            </details>
+        }
+    </div>
+
+    <footer class="identity-review-footer">
+        @if (canCreate || canLink)
+        {
+            <h3>@(canCreate ? "إنشاء ملف طالب جديد" : "ربط الطلب بطالب موجود")</h3>
+            @if (canCreate)
+            {
+                <p>لا يوجد طالب مطابق. الاعتماد ينشئ ملف طالب ويربطه بالطلب، ولا يحجز مقعدًا.</p>
+            }
+            else if (activeMatches.Count > 1)
+            {
+                <p>اختر الطالب المطابق أولًا. ربط الهوية لا يحجز مقعدًا.</p>
+            }
+            @if (Model.PhoneVerification is null)
+            {
+                <p>اعتمد فقط بعد التحقّق من الهاتف مع المتقدّم. يُسجّل الاعتماد هذا التحقّق باسمك، دون إرسال رمز.</p>
+            }
+            <form asp-action="@(canCreate ? "CreateStudent" : "Link")" method="post" id="queueIdentityDecision" data-review-form>
+                <input type="hidden" name="id" value="@app.ApplicationId" />
+                <input type="hidden" name="phoneVerified" value="true" />
+                <input type="hidden" name="returnUrl" value="@Url.Action("Index")" />
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-check2" aria-hidden="true"></i>
+                    @(canCreate ? "اعتماد الهوية وإنشاء الملف" : "اعتماد الهوية وربط الطالب")
+                </button>
+            </form>
+        }
+        else if (!app.IsIdentityUnresolved)
+        {
+            <p><i class="bi bi-check-circle" aria-hidden="true"></i> تمت مراجعة هوية هذا الطلب.</p>
+        }
+        else if (!canManage && !canManageStudents)
+        {
+            <p>لديك صلاحية العرض فقط.</p>
+        }
+        else if (matches.Count > 0 && activeMatches.Count == 0)
+        {
+            <p>راجع السجل المطابق أولًا. لا يمكن ربطه أو إنشاء ملف بديل من هنا.</p>
+        }
+        else
+        {
+            <p>@(matches.Count > 0 ? "ليس لديك صلاحية لربط الطلبات." : "ليس لديك صلاحية لإنشاء الطلاب.")</p>
+        }
+    </footer>
+</section>

@@ -143,6 +143,7 @@
     <partial name="_KpiCard" model="@(new KpiCard { Label = "معلّقة أكثر من 3 أيام", Value = staleCount.ToString(), Icon = "bi-hourglass-split", Tone = "warning", Href = Url.Action("Index", new { staleOnly = "true" }), Hint = "تحتاج متابعة" })" />
 </section>
 
+<div class="identity-queue-controls" id="identityQueueControls">
 <nav class="a-segmented mb-3" aria-label="تصفية سريعة لطلبات الهوية">
     @foreach (var qf in quickFilters)
     {
@@ -291,6 +292,8 @@
     </div>
 }
 
+</div>
+
 @if (canManage)
 {
     <form asp-action="BulkDelete" method="post" id="bulkDeleteForm" class="d-none">
@@ -344,18 +347,23 @@
     </div>
 </div>
 
+<div class="identity-queue-panes" id="identityQueuePanes">
+<div class="identity-queue-results">
 <div class="identity-mobile-list" aria-label="طلبات الهوية">
     @foreach (var application in Model.Page.Items)
     {
         var isNewAccount = !matchedIds.Contains(application.ApplicationId);
         var phoneVerified = verifiedIds.Contains(application.ApplicationId);
         var accountVerified = verifiedAccountIds.Contains(application.ApplicationId);
-        <article class="identity-mobile-card">
+        <article class="identity-mobile-card" data-review-row="@application.ApplicationId">
             <div class="identity-mobile-card__top">
                 <div class="identity-mobile-card__identity">
                     <span class="identity-mobile-card__avatar">@(application.SubmittedFullNameArabic?.Substring(0, Math.Min(2, application.SubmittedFullNameArabic.Length)) ?? "؟")</span>
                     <div>
-                        <b>@(application.SubmittedFullNameArabic ?? "—")</b>
+                        <b><a asp-action="Details" asp-route-id="@application.ApplicationId" class="identity-review-link"
+                              data-review-url="@Url.Action("QueueReview", new { id = application.ApplicationId })">
+                            <span class="visually-hidden">مراجعة هوية </span>@(application.SubmittedFullNameArabic ?? application.SubmittedFullNameEnglish ?? application.ApplicationNumber)
+                        </a></b>
                         <small dir="ltr">@application.ApplicationNumber</small>
                     </div>
                 </div>
@@ -397,9 +405,7 @@
             </div>
             <div class="identity-mobile-card__footer">
                 <span class="identity-mobile-card__date"><i class="bi bi-clock" aria-hidden="true"></i> @application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</span>
-                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-primary">
-                    مراجعة <i class="bi bi-arrow-left" aria-hidden="true"></i>
-                </a>
+                <i class="bi bi-chevron-left identity-row-cue" aria-hidden="true"></i>
             </div>
         </article>
     }
@@ -415,7 +421,7 @@
 
 <div class="a-card identity-table-card">
     <div class="a-card__body a-card__body--flush">
-        <div class="a-table-wrap">
+        <div class="a-table-wrap" id="identityQueueList" role="region" aria-label="قائمة طلبات الهوية" tabindex="0">
             <table class="table a-table table-hover align-middle">
                 <caption class="visually-hidden">قائمة طلبات الهوية مع أدوات التحديد والإجراءات الجماعية</caption>
                 <thead>
@@ -426,19 +432,18 @@
                         </th>
                         <th scope="col">الطلب</th>
                         <th scope="col">الاسم المُدخل</th>
-                        <th scope="col" class="d-none d-lg-table-cell">الهاتف / البريد</th>
-                        <th scope="col" class="d-none d-md-table-cell">الدورة والدفعة</th>
+                        <th scope="col" class="d-none d-lg-table-cell identity-queue-extra">الهاتف / البريد</th>
+                        <th scope="col" class="d-none d-md-table-cell identity-queue-extra">الدورة والدفعة</th>
                         <th scope="col">الحالة</th>
                         <th scope="col" class="d-none d-md-table-cell">تصنيف الحساب</th>
-                        <th scope="col" class="d-none d-lg-table-cell">تاريخ التقديم</th>
-                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+                        <th scope="col" class="d-none d-lg-table-cell identity-queue-extra">تاريخ التقديم</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.Page.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="9" class="p-0">
+                            <td colspan="8" class="p-0">
                                 <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState {
                                     Icon = "bi-person-badge",
                                     Title = "لا توجد طلبات هوية",
@@ -452,23 +457,28 @@
                         var isNewAccount = !matchedIds.Contains(application.ApplicationId);
                         var phoneVerified = verifiedIds.Contains(application.ApplicationId);
                         var createEligible = isNewAccount && phoneVerified;
-                        <tr>
+                        <tr data-review-row="@application.ApplicationId">
                             <td>
                                 <input type="checkbox" class="form-check-input identity-checkbox"
                                        value="@application.ApplicationId"
                                        data-create-eligible="@(createEligible ? "true" : "false")"
                                        aria-label="تحديد الطلب @application.ApplicationNumber" />
                             </td>
-                            <td class="fw-semibold" dir="ltr">@application.ApplicationNumber</td>
+                            <td class="fw-semibold">
+                                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="identity-review-link"
+                                   data-review-url="@Url.Action("QueueReview", new { id = application.ApplicationId })">
+                                    <span class="visually-hidden">مراجعة هوية الطلب </span><bdi dir="ltr">@application.ApplicationNumber</bdi>
+                                </a>
+                            </td>
                             <td>
                                 <div>@(application.SubmittedFullNameArabic ?? "—")</div>
                                 <div class="text-muted small" dir="ltr">@application.SubmittedFullNameEnglish</div>
                             </td>
-                            <td class="small d-none d-lg-table-cell">
+                            <td class="small d-none d-lg-table-cell identity-queue-extra">
                                 <div dir="ltr">@application.SubmittedPhone</div>
                                 <div class="text-muted" dir="ltr">@application.SubmittedEmail</div>
                             </td>
-                            <td class="small d-none d-md-table-cell">
+                            <td class="small d-none d-md-table-cell identity-queue-extra">
                                 <div>@(application.Course?.CourseNameArabic ?? application.Course?.CourseName)</div>
                                 <div class="text-muted">@application.Batch?.BatchCode</div>
                             </td>
@@ -494,12 +504,7 @@
                                     @(phoneVerified ? "الهاتف موثّق" : "الهاتف غير موثّق")
                                 </div>
                             </td>
-                            <td class="small d-none d-lg-table-cell">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
-                            <td class="text-end">
-                                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-primary">
-                                    مراجعة
-                                </a>
-                            </td>
+                            <td class="small d-none d-lg-table-cell identity-queue-extra">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
                         </tr>
                     }
                 </tbody>
@@ -508,7 +513,30 @@
     </div>
 </div>
 
-<partial name="_Pagination" model="@(new PaginationViewModel(Model.Page, "page", "ترقيم طلبات الهوية"))" />
+<div class="identity-queue-pagination">
+    <partial name="_Pagination" model="@(new PaginationViewModel(Model.Page, "page", "ترقيم طلبات الهوية"))" />
+</div>
+</div>
+<aside class="identity-review-dock" id="identityReviewDock" aria-label="معاينة مراجعة الهوية" hidden></aside>
+</div>
+
+<dialog class="identity-review-dialog" id="identityReviewDialog" aria-label="مراجعة هوية الطلب"></dialog>
+<template id="identityReviewFeedback">
+    <section class="identity-review-content">
+        <header class="identity-review-heading">
+            <span class="identity-review-mark" aria-hidden="true"><i class="bi bi-person-badge"></i></span>
+            <div class="identity-review-heading__text"><h2 data-review-heading tabindex="-1">مراجعة هوية الطلب</h2></div>
+            <button type="button" class="identity-review-close" data-review-close aria-label="إغلاق المراجعة" autofocus>
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </header>
+        <div class="identity-review-body identity-review-feedback">
+            <p data-review-message role="status">جارٍ تحميل بيانات الطلب…</p>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-review-retry hidden>حاول مرة أخرى</button>
+            <a class="btn btn-link btn-sm" data-review-fallback hidden>فتح صفحة المراجعة</a>
+        </div>
+    </section>
+</template>
 
 @if (!canManage && !canManageStudents)
 {
@@ -558,6 +586,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/identity-queue-review.js" asp-append-version="true" defer></script>
     <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const filterForm = document.getElementById('identityFilterForm');

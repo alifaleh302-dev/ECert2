@@ -497,6 +497,71 @@ public class GuestApplicationIdentityTests
     }
 
     [Fact]
+    public async Task Queue_preview_respects_authentication_course_scope_and_action_permissions()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var otherCourseId = await Factory.WithDbAsync(db => db.Courses.Where(c => c.CourseId != courseId)
+            .Select(c => c.CourseId).FirstAsync());
+        var app = await SubmitGuestAsync(courseId);
+        var fragmentPath = $"/IdentityReview/QueueReview/{app.ApplicationId}";
+        Assert.True(await AppClient.Create(Factory).IsDeniedAsync(fragmentPath));
+
+        var outside = await Factory.CreateStaffUserAsync("other-review", new[] { AdminPermissions.ViewApplications }, otherCourseId);
+        var outsideClient = AppClient.Create(Factory);
+        await outsideClient.LoginAsync(outside.Username, TestAppFactory.AdminPassword);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsideClient.GetAsync(fragmentPath)).StatusCode);
+
+        var viewer = await Factory.CreateStaffUserAsync("view-review", new[] { AdminPermissions.ViewApplications }, courseId);
+        var viewerClient = AppClient.Create(Factory);
+        await viewerClient.LoginAsync(viewer.Username, TestAppFactory.AdminPassword);
+        using var fragment = await viewerClient.GetAsync(fragmentPath);
+        fragment.EnsureSuccessStatusCode();
+        Assert.True(fragment.Headers.CacheControl?.NoStore == true);
+        var html = WebUtility.HtmlDecode(await fragment.Content.ReadAsStringAsync());
+        Assert.Contains(app.ApplicationNumber, html);
+        Assert.Contains("لديك صلاحية العرض فقط.", html);
+        Assert.DoesNotContain("data-review-form", html);
+    }
+
+    [Fact]
+    public async Task Queue_preview_approval_uses_existing_staff_verification_and_returns_to_filtered_queue()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+        var fragmentPath = $"/IdentityReview/QueueReview/{app.ApplicationId}";
+        var html = WebUtility.HtmlDecode(await admin.GetStringAsync(fragmentPath));
+        Assert.Contains("action=\"/IdentityReview/CreateStudent\"", html);
+        Assert.Contains("name=\"phoneVerified\" value=\"true\"", html);
+        Assert.Contains("اعتمد فقط بعد التحقّق من الهاتف مع المتقدّم.", html);
+        Assert.DoesNotContain("/IdentityReview/ConfirmPhone", html);
+
+        var queue = $"/IdentityReview?courseId={courseId}&sort=oldest&page=1";
+        using var response = await admin.PostFormAsync(fragmentPath, "/IdentityReview/CreateStudent", new Dictionary<string, string>
+        {
+            ["id"] = app.ApplicationId.ToString(),
+            ["phoneVerified"] = "true",
+            ["returnUrl"] = queue
+        });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(queue, response.RequestMessage?.RequestUri?.PathAndQuery);
+        Assert.DoesNotContain(app.ApplicationNumber, await response.Content.ReadAsStringAsync());
+
+        var saved = await Factory.WithDbAsync(db => db.Applications.Include(a => a.Student)
+            .SingleAsync(a => a.ApplicationId == app.ApplicationId));
+        Assert.Equal(ApplicationIdentityStatuses.Created, saved.IdentityStatus);
+        Assert.Equal(ApplicationStages.UnderReview, saved.Stage);
+        Assert.Null(saved.EnrollmentId);
+        Assert.Null(saved.SeatHeldUntil);
+        Assert.NotNull(saved.Student?.PhoneVerifiedAt);
+        Assert.Null(saved.Student!.EmailVerifiedAt);
+        Assert.Equal(ApplicationPhoneVerification.ChannelStaff,
+            await Factory.WithDbAsync(db => db.ApplicationPhoneVerifications
+                .Where(v => v.ApplicationId == app.ApplicationId).Select(v => v.Channel).SingleAsync()));
+        Assert.Null(Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(app.Phone)!));
+    }
+
+    [Fact]
     public async Task New_account_filter_excludes_applications_matching_an_existing_student()
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
