@@ -94,8 +94,21 @@ public class PortalAccessibilityTests
     }
 
     [Fact]
-    public async Task Analytics_views_are_rtl_with_one_h1_live_regions_and_captioned_tables()
+    public async Task Analytics_views_are_rtl_with_one_h1_live_regions_and_appropriate_data_semantics()
     {
+        var courseId = await Factory.CreateCourseAsync(ContentTestSupport.Unique("دورة قراءات اللوحة"));
+        var student = await Factory.SeedPortalStudentAsync(ContentTestSupport.NewPhone(), courseId: courseId);
+        var contentId = await ContentTestSupport.InsertContentAsync(Factory, ContentTestSupport.Unique("قراءات اللوحة"));
+        await Factory.WithDbAsync(async db =>
+        {
+            db.ContentReads.Add(new ECert.Models.ContentRead
+            {
+                StudentId = student.StudentId, ContentItemId = contentId, ReadAt = DateTime.Now.AddMinutes(-1)
+            });
+            await db.SaveChangesAsync();
+            return true;
+        });
+
         var contentViewer = await ContentTestSupport.CreateUserWithRoleAsync(_fixture, AdminPermissions.ViewContent);
         var contentClient = await ContentTestSupport.SignInAsync(
             _fixture, contentViewer.Username, contentViewer.Password);
@@ -104,11 +117,11 @@ public class PortalAccessibilityTests
             await contentClient.GetStringAsync("/Content/Analytics"));
         Assert.Equal(1, CountHeadings(contentHtml, "h1"));
         Assert.Contains("dir=\"rtl\"", contentHtml);
-        Assert.Contains("aria-live", contentHtml);
-        Assert.Contains("<table", contentHtml);
-        Assert.Contains("<caption", contentHtml);
-        Assert.Contains("role=\"progressbar\"", contentHtml);
-        Assert.Contains("aria-valuenow", contentHtml);
+        Assert.Contains("aria-labelledby=\"co-recent-title\"", contentHtml);
+        Assert.Contains("id=\"co-rank-title\"", contentHtml);
+        Assert.Contains("role=\"status\" aria-live=\"polite\"", contentHtml);
+        Assert.Contains("<ol class=\"co-ranked-posts\" role=\"list\" aria-labelledby=\"co-rank-title\"", contentHtml);
+        Assert.Contains("عدد القراءات:", contentHtml);
 
         var notificationViewer = await ContentTestSupport.CreateUserWithRoleAsync(
             _fixture, AdminPermissions.ViewNotifications);

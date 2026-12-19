@@ -69,10 +69,16 @@ public class ContentAnalyticsTests
         Assert.True(await viewerClient.CanOpenAsync("/Content/Analytics"));
 
         var html = System.Net.WebUtility.HtmlDecode(await viewerClient.GetStringAsync("/Content/Analytics"));
-        Assert.Contains("تحليلات المحتوى", html);
-        Assert.Contains("معدل القراءة", html);
-        Assert.Contains("aria-live", html);
-        Assert.Contains("<caption", html);
+        Assert.Contains("نظرة عامة على المحتوى", html);
+        Assert.Contains("الأكثر قراءة", html);
+        Assert.Contains("قراءات الطلاب في البوابة", html);
+        Assert.DoesNotContain("/Content/Create", html);
+        Assert.DoesNotContain("معدل القراءة", html);
+
+        var editor = await ContentTestSupport.SignInAdminAsync(_fixture);
+        var editorHtml = System.Net.WebUtility.HtmlDecode(await editor.GetStringAsync("/Content/Analytics"));
+        Assert.Contains("منشور جديد", editorHtml);
+        Assert.Contains("/Content/Create", editorHtml);
 
         var outsider = await ContentTestSupport.CreateUserWithRoleAsync(_fixture, AdminPermissions.ManageUsers);
         var outsiderClient = await ContentTestSupport.SignInAsync(_fixture, outsider.Username, outsider.Password);

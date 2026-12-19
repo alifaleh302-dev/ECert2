@@ -5,8 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Services;
 
-/// <summary>Shared public and portal publication rules, plus the admin content read side.</summary>
-public sealed class ContentQueryService : IContentQueryService
+/// <summary>
+/// EF-backed implementation of <see cref="IContentQueryService"/>. Portal scoping is resolved from
+/// the student's live registrations, so a targeted item only reaches students it actually concerns.
+/// Legacy posts that have not been mirrored yet are still readable, which keeps old links and the
+/// portal feed working while <c>Posts</c> remains in place.
+/// </summary>
+public sealed partial class ContentQueryService : IContentQueryService
 {
     private readonly ECertDbContext _db;
 

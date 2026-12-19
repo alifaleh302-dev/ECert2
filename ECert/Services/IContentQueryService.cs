@@ -48,6 +48,9 @@ public interface IContentQueryService
     /// <summary>Number of distinct students who read an item.</summary>
     Task<int> GetReadCountAsync(int contentItemId, CancellationToken ct = default);
 
+    /// <summary>Editorial overview with current drafts, live posts and recent student reads.</summary>
+    Task<ContentOverviewSnapshot> GetOverviewAsync(CancellationToken ct = default);
+
     /// <summary>Aggregated content engagement, computed with capped SQL aggregates (no new tables).</summary>
     Task<ContentAnalyticsSnapshot> GetAnalyticsAsync(CancellationToken ct = default);
 }
