@@ -34,8 +34,10 @@ public sealed partial class ContentQueryService : IContentQueryService
         if (!string.IsNullOrWhiteSpace(query.Type))
             items = items.Where(c => c.Type == query.Type);
 
-        if (!string.IsNullOrWhiteSpace(query.Status))
-            items = items.Where(c => c.Status == query.Status);
+        if (query.Status == ContentStatuses.Published)
+            items = items.Where(c => c.Status == ContentStatuses.Published);
+        else if (query.Status == ContentStatuses.Draft)
+            items = items.Where(c => c.Status != ContentStatuses.Published);
 
         if (!string.IsNullOrWhiteSpace(query.AudienceType))
             items = items.Where(c => c.AudienceType == query.AudienceType);
@@ -88,8 +90,7 @@ public sealed partial class ContentQueryService : IContentQueryService
         var query = _db.ContentItems.AsNoTracking()
             .Include(c => c.Tags).ThenInclude(t => t.ContentTag)
             .Where(c => c.AudienceType == ContentAudienceTypes.All &&
-                        (c.Status == ContentStatuses.Published ||
-                         (c.Status == ContentStatuses.Scheduled && c.PublishAt != null)) &&
+                        c.Status == ContentStatuses.Published &&
                         (c.PublishAt == null || c.PublishAt <= now) &&
                         (c.ExpireAt == null || c.ExpireAt >= now));
 
@@ -137,8 +138,7 @@ public sealed partial class ContentQueryService : IContentQueryService
 
         var items = await _db.ContentItems.AsNoTracking()
             .Include(c => c.Tags).ThenInclude(t => t.ContentTag)
-            .Where(c => (c.Status == ContentStatuses.Published ||
-                         (c.Status == ContentStatuses.Scheduled && c.PublishAt != null)) &&
+            .Where(c => c.Status == ContentStatuses.Published &&
                         (c.PublishAt == null || c.PublishAt <= now) &&
                         (c.ExpireAt == null || c.ExpireAt >= now) &&
                         (c.AudienceType == ContentAudienceTypes.All ||
@@ -283,8 +283,7 @@ public sealed partial class ContentQueryService : IContentQueryService
     {
         var now = DateTime.Now;
         var published = _db.ContentItems.AsNoTracking().Where(c =>
-            (c.Status == ContentStatuses.Published ||
-             (c.Status == ContentStatuses.Scheduled && c.PublishAt != null)) &&
+            c.Status == ContentStatuses.Published &&
             (c.PublishAt == null || c.PublishAt <= now) &&
             (c.ExpireAt == null || c.ExpireAt >= now));
 

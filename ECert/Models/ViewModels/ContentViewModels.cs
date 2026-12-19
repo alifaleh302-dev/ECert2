@@ -85,9 +85,6 @@ public class ContentEditViewModel
     [Display(Name = "مثبت")]
     public bool IsPinned { get; set; }
 
-    [Display(Name = "تاريخ النشر")]
-    public DateTime? PublishAt { get; set; }
-
     [Display(Name = "تاريخ الانتهاء")]
     public DateTime? ExpireAt { get; set; }
 
