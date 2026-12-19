@@ -7,9 +7,9 @@ namespace ECert.Services;
 
 /// <summary>
 /// Creates the structured content and notification tables, then mirrors legacy <c>Posts</c> into
-/// <c>ContentItems</c>. Every statement is additive and safe to re-run: the backfill is keyed by the
-/// unique <c>LegacyPostId</c>, so a second startup never duplicates a row and the original
-/// <c>Posts</c> table is never touched or dropped.
+/// <c>ContentItems</c>. The backfill is keyed by the unique <c>LegacyPostId</c>, so a second
+/// startup never duplicates a row and the original <c>Posts</c> table is not modified.
+/// Legacy unpublished and scheduled states are normalized to draft without deleting any records.
 /// </summary>
 public sealed class ContentNotificationSchemaMigrationService
 {
@@ -26,6 +26,14 @@ public sealed class ContentNotificationSchemaMigrationService
         if (await TableExistsAsync("Notifications"))
             await _db.Database.ExecuteSqlRawAsync(NotificationRoutingSchema.AddVisibility("Notifications"));
         await BackfillPostsAsync();
+        // A legacy form could also assign a future date to a published row. Cancel both kinds
+        // of pending publication, without changing the dates or making any row public.
+        var now = DateTime.Now;
+        await _db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE `ContentItems` SET `Status` = 'Draft'
+            WHERE `Status` IN ('InReview', 'Archived', 'Scheduled', 'Expired')
+               OR (`Status` = 'Published' AND `PublishAt` > {now});
+            """);
     }
 
     private async Task EnsureContentTablesAsync()
@@ -191,7 +199,6 @@ SELECT
     p.`ImageUrl`,
     CASE
         WHEN p.`Status` = 'Published' THEN 'Published'
-        WHEN p.`Status` = 'Archived' THEN 'Archived'
         ELSE 'Draft'
     END,
     p.`PublishedAt`,

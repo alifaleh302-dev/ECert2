@@ -120,6 +120,35 @@ public class ContentNotificationFoundationTests
         Assert.Equal(ContentStatuses.Draft, migratedPost.Status);
     }
 
+    [Theory]
+    [InlineData("InReview", -1)]
+    [InlineData("Archived", -1)]
+    [InlineData("Expired", -1)]
+    [InlineData("Scheduled", -1)]
+    [InlineData("Scheduled", 1)]
+    [InlineData("Published", 1)]
+    public async Task Legacy_unpublished_and_scheduled_states_become_private_drafts_without_losing_data(string legacyStatus, int days)
+    {
+        var id = await ContentTestSupport.InsertContentAsync(_fixture.Factory, ContentTestSupport.Unique("محتوى قديم"), item =>
+        {
+            item.Status = legacyStatus;
+            item.PublishAt = DateTime.Now.AddDays(days);
+            item.Reviewer = "former-reviewer";
+        });
+        var before = await _fixture.Factory.WithDbAsync(db => db.ContentItems.AsNoTracking().SingleAsync(c => c.Id == id));
+
+        await RunContentMigrationAsync();
+        await RunContentMigrationAsync();
+
+        var after = await _fixture.Factory.WithDbAsync(db => db.ContentItems.AsNoTracking().SingleAsync(c => c.Id == id));
+        Assert.Equal(ContentStatuses.Draft, after.Status);
+        Assert.False(ContentStatuses.IsLive(after.Status, after.PublishAt, after.ExpireAt, DateTime.Now));
+        Assert.Equal(before.PublishAt, after.PublishAt);
+        Assert.Equal(before.Reviewer, after.Reviewer);
+        Assert.Equal(before.Body, after.Body);
+        Assert.Equal(before.Slug, after.Slug);
+    }
+
     [Fact]
     public void Content_constants_expose_the_expected_values()
     {
@@ -130,12 +159,12 @@ public class ContentNotificationFoundationTests
         Assert.Equal("Event", ContentTypes.Event);
         Assert.Equal(5, ContentTypes.Values.Count);
 
-        Assert.Equal(new[] { "Draft", "InReview", "Scheduled", "Published", "Expired", "Archived" },
+        Assert.Equal(new[] { "Draft", "Published" },
             ContentStatuses.Values);
         Assert.True(ContentStatuses.IsVisible(ContentStatuses.Published));
-        Assert.True(ContentStatuses.IsVisible(ContentStatuses.Scheduled));
+        Assert.False(ContentStatuses.IsVisible("Scheduled"));
         Assert.False(ContentStatuses.IsVisible(ContentStatuses.Draft));
-        Assert.False(ContentStatuses.IsVisible(ContentStatuses.Archived));
+        Assert.False(ContentStatuses.IsVisible("Archived"));
 
         Assert.Equal(new[] { "Normal", "High", "Urgent" }, ContentPriorities.Values);
         Assert.True(ContentPriorities.Weight(ContentPriorities.Urgent)

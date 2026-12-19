@@ -131,7 +131,7 @@
                                 <td>@(string.IsNullOrWhiteSpace(item.AudienceLabel) ? ContentAudienceTypes.Label(item.AudienceType) : item.AudienceLabel)</td>
                                 <td><span class="badge @ContentPriorities.BadgeClass(item.Priority)">@ContentPriorities.Label(item.Priority)</span></td>
                                 <td><span class="badge @ContentStatuses.BadgeClass(item.Status)">@ContentStatuses.Label(item.Status)</span></td>
-                                <td class="small">@((item.PublishAt ?? item.CreatedAt).ToString("yyyy-MM-dd HH:mm"))</td>
+                                <td class="small">@((ContentStatuses.IsVisible(item.Status) ? item.PublishAt ?? item.CreatedAt : item.CreatedAt).ToString("yyyy-MM-dd HH:mm"))</td>
                                 <td class="text-end text-nowrap">
                                     <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary">عرض</a>
                                     @if (Model.CanManage)

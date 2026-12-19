@@ -9,13 +9,11 @@
     const area = find('[data-editor-area]');
     const formats = find('[data-format]');
     const toggle = find('[data-format-toggle]');
-    const title = find('#Title');
     const channelMenu = find('[data-channels]');
     const channelClose = find('[data-channel-close]');
     const linkDialog = find('[data-link-dialog]');
     const linkInput = find('[data-link-input]');
     const linkError = find('[data-link-error]');
-    const reviewDialog = find('[data-review-dialog]');
     const fileInput = find('#coverFile');
     const coverCard = find('[data-cover-card]');
     const coverImage = find('[data-cover-image]');
@@ -209,7 +207,6 @@
     form.classList.add('is-enhanced');
     syncCover();
 
-    if (reviewDialog) find('[data-review-close]').addEventListener('click', () => reviewDialog.close());
     form.addEventListener('submit', (event) => {
         syncEditor();
         if (!plain.value.trim() && !editor.hidden) {
@@ -218,11 +215,6 @@
             find('#mc-body-error').textContent = 'نص المحتوى مطلوب';
             editor.focus();
             return;
-        }
-        if (event.submitter?.matches('[data-review-trigger]') && typeof reviewDialog?.showModal === 'function') {
-            event.preventDefault();
-            find('[data-review-title]').textContent = title.value.trim();
-            reviewDialog.showModal();
         }
     });
 })();

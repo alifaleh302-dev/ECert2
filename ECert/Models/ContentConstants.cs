@@ -49,73 +49,26 @@ public static class ContentTypes
 public static class ContentStatuses
 {
     public const string Draft = "Draft";
-    public const string InReview = "InReview";
-    public const string Scheduled = "Scheduled";
     public const string Published = "Published";
-    public const string Expired = "Expired";
-    public const string Archived = "Archived";
 
-    public static readonly IReadOnlyList<string> Values = new[]
-    {
-        Draft, InReview, Scheduled, Published, Expired, Archived
-    };
+    public static readonly IReadOnlyList<string> Values = new[] { Draft, Published };
 
-    public static bool IsVisible(string? status) => status is Published or Scheduled;
+    // Be conservative while an older database is being upgraded: only Published is public.
+    public static bool IsVisible(string? status) => status == Published;
 
-    public static string Label(string? status) => status switch
-    {
-        Draft => "مسودة",
-        InReview => "قيد المراجعة",
-        Scheduled => "مجدول",
-        Published => "منشور",
-        Expired => "منتهي",
-        Archived => "مؤرشف",
-        _ => status ?? "—"
-    };
+    public static string Label(string? status) => IsVisible(status) ? "منشور" : "مسودة";
 
-    public static string BadgeClass(string? status) => status switch
-    {
-        Draft => "bg-secondary-subtle text-secondary-emphasis",
-        InReview => "bg-warning-subtle text-warning-emphasis",
-        Scheduled => "bg-info-subtle text-info-emphasis",
-        Published => "bg-success-subtle text-success-emphasis",
-        Expired => "bg-dark-subtle text-dark-emphasis",
-        Archived => "bg-light text-muted border",
-        _ => "bg-secondary-subtle text-secondary-emphasis"
-    };
+    public static string BadgeClass(string? status) => IsVisible(status)
+        ? "bg-success-subtle text-success-emphasis"
+        : "bg-secondary-subtle text-secondary-emphasis";
 
-    /// <summary>Editorial transitions. Publishing a scheduled item before its time is guarded by the action.</summary>
-    public static bool CanTransition(string? from, string? to) => (from, to) switch
-    {
-        (Draft, InReview) => true,
-        (Draft, Scheduled) => true,
-        (Draft, Published) => true,
-        (Draft, Archived) => true,
-        (InReview, Draft) => true,
-        (InReview, Scheduled) => true,
-        (InReview, Published) => true,
-        (InReview, Archived) => true,
-        (Scheduled, Draft) => true,
-        (Scheduled, Published) => true,
-        (Scheduled, Archived) => true,
-        (Published, Draft) => true,
-        (Published, Archived) => true,
-        (Expired, Draft) => true,
-        (Expired, Archived) => true,
-        (Archived, Draft) => true,
-        _ => false
-    };
+    public static bool CanTransition(string? from, string? to) => IsVisible(from)
+        ? to == Draft
+        : to == Published;
 
     /// <summary>True when the item should be visible on the public site or portal at <paramref name="now"/>.</summary>
-    public static bool IsLive(string? status, DateTime? publishAt, DateTime? expireAt, DateTime now)
-    {
-        if (status == Archived || status == Draft || status == InReview) return false;
-        if (status != Published && status != Scheduled) return false;
-        if (status == Scheduled && !publishAt.HasValue) return false;
-        if (publishAt.HasValue && publishAt.Value > now) return false;
-        if (expireAt.HasValue && expireAt.Value < now) return false;
-        return true;
-    }
+    public static bool IsLive(string? status, DateTime? publishAt, DateTime? expireAt, DateTime now) =>
+        IsVisible(status) && (publishAt is null || publishAt <= now) && (expireAt is null || expireAt >= now);
 }
 
 /// <summary>Editorial weight of a content item or an in-app notification.</summary>
