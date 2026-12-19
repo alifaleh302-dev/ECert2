@@ -64,6 +64,17 @@ public sealed class WhatsAppBackgroundService : BackgroundService
 
         var notification = await db.Notifications.FindAsync([job.NotificationId], cancellationToken);
         if (notification == null) return;
+        var routing = scope.ServiceProvider.GetRequiredService<NotificationRoutingService>();
+        async Task<bool> MaySendAsync()
+        {
+            if (await routing.IsEnabledAsync(notification.NotificationType, notification.Channel, cancellationToken)) return true;
+            notification.Status = NotificationRoutingService.StoppedStatus;
+            notification.ErrorMessage = "التسليم معطّل لهذا الحدث وهذه القناة.";
+            await db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+        if (!await MaySendAsync()) return;
+
 
         var connection = await settings.ResolveAsync(cancellationToken);
         if (!connection.CanSend)
@@ -93,6 +104,12 @@ public sealed class WhatsAppBackgroundService : BackgroundService
         var chatId = waha.FormatChatId(job.PhoneNumber ?? string.Empty);
         await waha.StartTypingAsync(connection, chatId, cancellationToken);
         await Task.Delay(RandomDelay(MinTyping, MaxTyping), cancellationToken);
+
+        if (!await MaySendAsync())
+        {
+            await waha.StopTypingAsync(connection, chatId, cancellationToken);
+            return;
+        }
 
         var result = await waha.SendTextAsync(connection, job.PhoneNumber ?? string.Empty, job.Message, cancellationToken);
         await waha.StopTypingAsync(connection, chatId, cancellationToken);

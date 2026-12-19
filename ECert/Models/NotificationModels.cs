@@ -40,7 +40,7 @@ public static class NotificationChannels
     public const string InApp = "InApp";
     public const string Push = "Push";
 
-    public static readonly IReadOnlyList<string> Values = new[] { Sms, WhatsApp, Email, InApp };
+    public static readonly IReadOnlyList<string> Values = new[] { Sms, WhatsApp, Email, InApp, Push };
 
     /// <summary>Channels delivered outside the portal and therefore governed by preferences.</summary>
     public static readonly IReadOnlyList<string> External = new[] { Sms, WhatsApp, Email };
@@ -186,6 +186,18 @@ public static class NotificationTypes
     };
 }
 
+/// <summary>A center-wide setting for an automatic event and supported delivery channel.</summary>
+public sealed class NotificationRoutingRule
+{
+    [StringLength(80)]
+    public string EventKey { get; set; } = string.Empty;
+
+    [StringLength(20)]
+    public string Channel { get; set; } = string.Empty;
+
+    public bool IsEnabled { get; set; } = true;
+}
+
 /// <summary>Whether a student wants a notification type on a delivery channel.</summary>
 public class NotificationPreference
 {
@@ -238,6 +250,9 @@ public class InAppNotification
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     public DateTime? ReadAt { get; set; }
+
+    /// <summary>False for a push deduplication row when the portal channel is disabled.</summary>
+    public bool ShowInPortal { get; set; } = true;
 
     /// <summary>Set once a push was attempted so a multi-channel event cannot notify twice.</summary>
     public DateTime? PushSentAt { get; set; }

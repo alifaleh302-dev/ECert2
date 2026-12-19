@@ -1,0 +1,15 @@
+@model AutomaticNotificationTemplateViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "قالب الإشعار";
+    ViewData["BreadcrumbParent"] = "الإشعارات";
+    ViewData["BreadcrumbParentController"] = "NotificationsAdmin";
+}
+@section Styles { <link href="~/css/automatic-notifications.css" rel="stylesheet" asp-append-version="true" /> }
+@section Scripts { <script src="~/js/automatic-notifications.js" asp-append-version="true" defer></script> }
+
+<div class="an-workspace an-standalone">
+    <a asp-action="Automatic" asp-fragment="event-@Model.EventKey" class="an-back"><i class="bi bi-arrow-right" aria-hidden="true"></i> العودة للأحداث</a>
+    <h1 class="visually-hidden">قالب الإشعار</h1>
+    <partial name="_AutomaticTemplateForm" model="Model" />
+</div>

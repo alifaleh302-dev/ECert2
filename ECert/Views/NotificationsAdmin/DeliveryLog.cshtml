@@ -23,9 +23,9 @@
         <label class="a-field__label" for="filterStatus">الحالة</label>
         <select id="filterStatus" name="status" class="form-select">
             <option value="">الكل</option>
-            @foreach (var status in new[] { "Pending", "Queued", "Sent", "Failed" })
+            @foreach (var status in new[] { "Pending", "Queued", "Sent", "Failed", "Suppressed", "AwaitingVerification", "NotConfigured", "Processed" })
             {
-                <option value="@status" selected="@(Model.Status == status ? "selected" : null)">@status</option>
+                <option value="@status" selected="@(Model.Status == status ? "selected" : null)">@(status == "Suppressed" ? "أُوقف حسب الإعدادات" : status)</option>
             }
         </select>
     </div>
@@ -86,7 +86,7 @@
                                 <td dir="ltr">@row.Contact</td>
                                 <td class="small" dir="ltr">@row.NotificationType</td>
                                 <td><span class="a-badge a-badge--info">@row.Channel</span></td>
-                                <td><span class="a-badge @StatusClass(row.Status)">@row.Status</span></td>
+                                <td><span class="a-badge @StatusClass(row.Status)">@(row.Status == "Suppressed" ? "أُوقف حسب الإعدادات" : row.Status)</span></td>
                                 <td class="text-center">@row.RetryCount</td>
                                 <td class="small text-muted">@row.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
                                 <td class="small text-danger" style="max-width:280px">@(string.IsNullOrWhiteSpace(row.ErrorMessage) ? "—" : row.ErrorMessage)</td>

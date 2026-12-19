@@ -1,0 +1,50 @@
+@model AutomaticNotificationTemplateViewModel
+<div class="an-editor" data-auto-template>
+    <header class="an-editor-head">
+        <span class="an-editor-icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+        <div><span class="an-editor-kicker">القالب المشترك</span><h2 id="an-editor-heading">@Model.EventName</h2></div>
+        <button type="button" class="an-close" data-an-close aria-label="إغلاق محرر القالب"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </header>
+    <div class="an-editor-body">
+        @if (Model.FromLegacy)
+        {
+            <p class="an-inline-note"><i class="bi bi-info-circle" aria-hidden="true"></i> هذا النص محفوظ من قبل. عند حفظه هنا يصبح القالب الموحد للحدث.</p>
+        }
+        <p class="an-notice" data-an-panel-notice aria-live="polite" hidden></p>
+        <form asp-action="AutomaticTemplate" method="post" id="an-template-save" data-an-template-form>
+            <input type="hidden" asp-for="EventKey" />
+            <div asp-validation-summary="ModelOnly" class="an-validation" aria-live="polite"></div>
+            @if (Model.SupportsSubject)
+            {
+                <label asp-for="Subject">عنوان الإشعار</label>
+                <input asp-for="Subject" maxlength="200" placeholder="@Model.DefaultSubject" readonly="@(!Model.CanManage)" />
+                <span asp-validation-for="Subject" class="an-validation"></span>
+            }
+            <label asp-for="Body">نص الإشعار</label>
+            <textarea asp-for="Body" rows="3" maxlength="4000" required readonly="@(!Model.CanManage)" data-template-body></textarea>
+            <span asp-validation-for="Body" class="an-validation"></span>
+            @if (Model.CanManage)
+            {
+                <div class="an-variables" aria-label="إضافة متغير للرسالة">
+                    <button type="button" data-token="{{studentName}}"><i class="bi bi-plus" aria-hidden="true"></i> اسم الطالب</button>
+                    <button type="button" data-token="{{message}}"><i class="bi bi-plus" aria-hidden="true"></i> النص الافتراضي</button>
+                    <button type="button" data-token="{{date}}"><i class="bi bi-plus" aria-hidden="true"></i> التاريخ</button>
+                    <button type="button" data-token="{{portalUrl}}"><i class="bi bi-plus" aria-hidden="true"></i> رابط البوابة</button>
+                </div>
+            }
+        </form>
+        @if (Model.CanManage)
+        {
+            <form asp-action="ResetAutomaticTemplate" method="post" id="an-template-reset" data-an-template-form data-an-reset>
+                <input type="hidden" name="eventKey" value="@Model.EventKey" />
+            </form>
+        }
+    </div>
+    @if (Model.CanManage)
+    {
+        <footer class="an-editor-footer">
+            <button type="submit" form="an-template-reset" class="an-button an-button--secondary" disabled="@(!Model.HasOverride)"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> استعادة الافتراضي</button>
+            <button type="submit" form="an-template-save" class="an-button an-button--primary"><i class="bi bi-check2" aria-hidden="true"></i> حفظ القالب</button>
+        </footer>
+    }
+</div>

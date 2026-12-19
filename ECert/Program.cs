@@ -146,6 +146,8 @@ builder.Services.AddSingleton<IValidateOptions<AllowedHostsOptions>, AllowedHost
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<AuditLogService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<NotificationRoutingService>();
+builder.Services.AddScoped<AutomaticNotificationChannelCatalog>();
 builder.Services.AddScoped<ApplicationMessagingPolicy>();
 builder.Services.AddScoped<ApplicationMessagingService>();
 builder.Services.AddScoped<SiteLayoutDataFilter>();

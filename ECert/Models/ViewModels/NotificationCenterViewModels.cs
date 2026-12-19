@@ -68,3 +68,33 @@ public sealed class NotificationAdminIndexViewModel
     public int QueuedDeliveryCount { get; init; }
     public int InAppNotificationCount { get; init; }
 }
+
+public sealed record AutomaticChannelRow(string Channel, string Label, string Icon, bool Enabled, bool Configured);
+
+public sealed record AutomaticNotificationEventRow(
+    string Key, string Name, string Group, bool HasTemplate, IReadOnlyList<AutomaticChannelRow> Channels);
+
+public sealed class AutomaticNotificationViewModel
+{
+    public bool CanManage { get; init; }
+    public IReadOnlyList<AutomaticNotificationEventRow> Events { get; init; } = [];
+}
+
+public sealed class AutomaticNotificationTemplateViewModel
+{
+    public string EventKey { get; set; } = string.Empty;
+    public string EventName { get; set; } = string.Empty;
+    public IReadOnlyList<string> Channels { get; set; } = [];
+    public bool SupportsSubject { get; set; }
+    public string DefaultSubject { get; set; } = string.Empty;
+    public bool FromLegacy { get; set; }
+    public bool CanManage { get; set; }
+    public bool HasOverride { get; set; }
+
+    [System.ComponentModel.DataAnnotations.StringLength(200)]
+    public string? Subject { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "نص الإشعار مطلوب.")]
+    [System.ComponentModel.DataAnnotations.StringLength(4000, ErrorMessage = "نص الإشعار يجب ألا يتجاوز ٤٠٠٠ حرف.")]
+    public string Body { get; set; } = "{{message}}";
+}
