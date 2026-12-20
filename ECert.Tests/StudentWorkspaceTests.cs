@@ -11,8 +11,7 @@ using Xunit;
 
 namespace ECert.Tests;
 
-[Collection(AppCollection.Name)]
-public sealed class StudentWorkspaceTests(AppFixture fixture)
+public sealed class StudentWorkspaceTests(StudentWorkspaceFixture fixture) : IClassFixture<StudentWorkspaceFixture>
 {
     private TestAppFactory Factory => fixture.Factory;
     private static string UniqueEmail() => $"workspace-{Guid.NewGuid():N}@example.test";
@@ -145,4 +144,9 @@ public sealed class StudentWorkspaceTests(AppFixture fixture)
         using var scope = Factory.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<ECertDbContext>().Students.AsNoTracking().SingleAsync(s => s.StudentId == id);
     }
+}
+
+public sealed class StudentWorkspaceFixture : AppFixture
+{
+    protected override TestAppFactory CreateFactory() => new(publicBaseUrl: "https://ecert.example.test");
 }

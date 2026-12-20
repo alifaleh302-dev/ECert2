@@ -9,13 +9,15 @@ namespace ECert.Tests;
 /// collection, so the role/permission flow is exercised end to end without paying startup cost
 /// per test.
 /// </summary>
-public sealed class AppFixture : IAsyncLifetime
+public class AppFixture : IAsyncLifetime
 {
     public TestAppFactory Factory { get; private set; } = null!;
 
+    protected virtual TestAppFactory CreateFactory() => new();
+
     public async Task InitializeAsync()
     {
-        Factory = new TestAppFactory();
+        Factory = CreateFactory();
         // Touching the server boots the host, which creates the schema and runs the seeder.
         _ = Factory.Services;
         await Factory.EnsureAdminPasswordAsync();

@@ -12,10 +12,12 @@
 <div class="st-workspace">
     <section class="a-card st-roster" aria-labelledby="st-roster-title">
         <div class="st-toolbar">
-            <h1 id="st-roster-title">سجل الطلاب</h1>
+            <div class="st-title"><h1 id="st-roster-title">سجل الطلاب</h1>
+                @if (!string.IsNullOrEmpty(search)) { <small role="status">@Model.TotalCount طالب</small> }
+            </div>
             <form method="get" class="st-search" role="search" aria-label="بحث في الطلاب">
-                <label class="visually-hidden" for="studentSearch">بحث في الطلاب</label>
-                <input type="search" class="form-control" id="studentSearch" name="search" value="@search" placeholder="الاسم أو رقم الطالب أو الهاتف" />
+                <label class="visually-hidden" for="pageSearch">بحث في الطلاب</label>
+                <input type="search" class="form-control" id="pageSearch" name="search" value="@search" placeholder="الاسم أو رقم الطالب أو الهاتف" />
                 <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
                 @if (!string.IsNullOrEmpty(search)) { <a asp-action="Index" class="btn btn-outline-secondary">مسح</a> }
             </form>
@@ -42,7 +44,7 @@
                     {
                         <tr>
                             @if (manage) { <td class="st-pick"><label><input type="checkbox" data-st-select value="@student.StudentId" aria-label="تحديد @student.FullName" /></label></td> }
-                            <td><a asp-action="Details" asp-route-id="@student.StudentId" class="st-person"><span class="st-avatar" aria-hidden="true">@(student.FullName.Length > 0 ? student.FullName[..1] : "ط")</span><span><strong>@student.FullName</strong><bdi dir="ltr">@student.StudentNumber</bdi></span></a></td>
+                            <td><a asp-action="Details" asp-route-id="@student.StudentId" class="st-person"><span class="st-avatar" aria-hidden="true">@(student.FullName.Length > 0 ? student.FullName[..1] : "ط")</span><span><strong>@student.FullName</strong><bdi class="st-student-number" dir="ltr">@student.StudentNumber</bdi><bdi class="st-mobile-phone" dir="ltr">@(string.IsNullOrWhiteSpace(student.Phone) ? "—" : student.Phone)</bdi></span></a></td>
                             <td class="st-wide st-contact"><bdi dir="ltr">@student.Phone</bdi>@if (!string.IsNullOrEmpty(student.Email)) { <bdi dir="ltr">@student.Email</bdi> }</td>
                             <td class="st-wide">@student.EnrollmentCount</td>
                             <td class="st-wide"><span class="st-state @(student.Status == StudentStatuses.Inactive ? "is-warn" : "is-ok")">@StudentStatuses.Label(student.Status)</span></td>

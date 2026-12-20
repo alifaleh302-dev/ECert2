@@ -24,6 +24,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
     public const string PortalPassword = "Portal@12345";
 
     private readonly string _databaseName;
+    private readonly string? _publicBaseUrl;
     private readonly MySqlConnectionStringBuilder _serverBuilder;
     private bool _ownsDatabase;
 
@@ -31,8 +32,10 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
     /// When supplied, the factory attaches to that database instead of creating a throwaway one.
     /// Used to boot a second host against a schema left by a previous host.
     /// </param>
-    public TestAppFactory(string? existingDatabaseName = null)
+    /// <param name="publicBaseUrl">Optional canonical origin for tests that verify absolute outbound links.</param>
+    public TestAppFactory(string? existingDatabaseName = null, string? publicBaseUrl = null)
     {
+        _publicBaseUrl = publicBaseUrl;
         _serverBuilder = new MySqlConnectionStringBuilder
         {
             Server = Environment.GetEnvironmentVariable("ECERT_TEST_MYSQL_SERVER") ?? "127.0.0.1",
@@ -160,7 +163,8 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         // Development keeps cookie SecurePolicy=None so the test client can authenticate over HTTP.
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:MySqlConnection", ConnectionString);
-        builder.UseSetting("CertificateSecurity:PublicBaseUrl", "https://ecert.example.test");
+        if (_publicBaseUrl is not null)
+            builder.UseSetting("CertificateSecurity:PublicBaseUrl", _publicBaseUrl);
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IStudentMessageSender>();
