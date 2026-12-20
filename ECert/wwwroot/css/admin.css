@@ -1815,7 +1815,9 @@ a.a-kpi:focus-visible {
         transition: transform var(--a-t), visibility 0s;
     }
 
-    .admin-nav__close { display: inline-flex; }
+    .admin-nav__close { display: inline-flex; inset-inline: auto 12px; width: 42px; height: 42px; }
+    .admin-nav__brand { padding-inline-end: 62px; }
+    .admin-nav__close:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
     .admin-iconbtn--mobile { display: inline-flex; }
 }
 
@@ -2198,3 +2200,27 @@ body.pos-page .admin-content--flush { flex: 1 1 auto; min-height: 0; }
 @media (max-width: 760px) {
     body.pos-page .admin-content--flush { padding-bottom: var(--a-bottomnav-h, 58px); }
 }
+
+/* Optional navigation rail on desktop; the mobile drawer keeps its own layout. */
+.admin-nav__rail-switch{display:none}
+.admin-nav__rail-tip{position:fixed;z-index:1045;transform:translateY(-50%);padding:5px 9px;border-radius:var(--a-r-sm);background:var(--a-nav-bg);color:#fff;box-shadow:var(--a-e3);pointer-events:none;font-size:.78rem;white-space:nowrap}
+@media(min-width:1101px){
+ .admin-main{transition:margin-inline-end var(--a-t)}
+ .admin-nav{transition:width var(--a-t),transform var(--a-t)}
+ .admin-nav__brand-text{flex:1;white-space:nowrap;overflow:hidden}
+ .admin-nav__rail-switch{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;padding:0;border-radius:var(--a-r-sm);border:1px solid var(--a-nav-border);background:transparent;color:var(--a-nav-text);cursor:pointer}
+ .admin-nav__rail-switch:is(:hover,:focus-visible),.admin-nav__rail-switch[aria-pressed=true]{background:var(--a-nav-hover);color:#fff}
+ .admin-nav__rail-switch:focus-visible,.admin-nav__toggle:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+ .admin-nav__label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ [data-nav-rail=true] .admin-shell{--a-sidebar-w:72px}
+ [data-nav-rail=true] .admin-nav__brand{flex-direction:column;gap:6px;padding:10px 8px}
+ [data-nav-rail=true] .admin-nav__brand-text{display:none}
+ [data-nav-rail=true] .admin-nav__brand-mark{width:36px;height:36px}
+ [data-nav-rail=true] .admin-nav__scroll,[data-nav-rail=true] .admin-nav__footer{padding-inline:8px;overflow-x:hidden}
+ [data-nav-rail=true] .admin-nav :is(.admin-nav__link,.admin-nav__toggle){justify-content:center;gap:0;min-height:44px;padding:0 3px}
+ [data-nav-rail=true] .admin-nav__label{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ [data-nav-rail=true] .admin-nav__chevron,[data-nav-rail=true] .admin-nav__submenu .admin-nav__link::before{display:none}
+ [data-nav-rail=true] .admin-nav__toggle.is-active-group,[data-nav-rail=true] .admin-nav__toggle[aria-expanded=true]{background:var(--a-nav-hover);color:#fff}
+ [data-nav-rail=true] .admin-nav__submenu .admin-nav__link{min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){.admin-main,.admin-nav{transition:none}}

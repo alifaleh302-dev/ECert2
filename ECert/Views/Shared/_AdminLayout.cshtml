@@ -123,6 +123,9 @@
             try {
                 var saved = localStorage.getItem('ecert-admin-theme');
                 if (saved) document.documentElement.setAttribute('data-theme', saved);
+                if (localStorage.getItem('ecert-admin-nav-rail') === 'true') {
+                    document.documentElement.setAttribute('data-nav-rail', 'true');
+                }
             } catch (e) { /* storage unavailable — fall back to the default theme */ }
         })();
     </script>
@@ -143,29 +146,33 @@
                     <p class="admin-nav__brand-title">مركز التدريب</p>
                     <span class="admin-nav__brand-role">@roleLabel</span>
                 </div>
+                <button type="button" class="admin-nav__rail-switch" id="navRailSwitch" aria-controls="adminNav"
+                        aria-pressed="false" aria-label="وضع الأيقونات فقط" title="وضع الأيقونات فقط">
+                    <i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i>
+                </button>
             </div>
 
             <div class="admin-nav__scroll">
                 <a class="admin-nav__link @(IsActive(dashController) ? "is-active" : "")"
                    asp-controller="@dashController" asp-action="Index">
-                    <i class="bi bi-speedometer2" aria-hidden="true"></i> لوحة التحكم
+                    <i class="bi bi-speedometer2" aria-hidden="true"></i><span class="admin-nav__label">لوحة التحكم</span>
                 </a>
 
                 @if (User.CanAccessSection("Pos"))
                 {
                     <a class="admin-nav__link admin-nav__link--pos @(IsActive("Pos") ? "is-active" : "")"
                        asp-controller="Pos" asp-action="Index">
-                        <i class="bi bi-cash-coin" aria-hidden="true"></i> التحصيل السريع
+                        <i class="bi bi-cash-coin" aria-hidden="true"></i><span class="admin-nav__label">التحصيل السريع</span>
                     </a>
                 }
 
                 @foreach (var group in visibleGroups)
                 {
                     bool groupActive = group.Items.Any(i => ItemActive(i.Ctrl));
-                    <button type="button" class="admin-nav__toggle" data-nav-group="@group.Key"
+                    <button type="button" class="admin-nav__toggle @(groupActive ? "is-active-group" : "")" data-nav-group="@group.Key"
                             aria-expanded="@(groupActive ? "true" : "false")" aria-controls="navGroup-@group.Key">
                         <i class="bi @group.Icon" aria-hidden="true"></i>
-                        <span>@group.Label</span>
+                        <span class="admin-nav__label">@group.Label</span>
                         <i class="bi bi-chevron-down admin-nav__chevron" aria-hidden="true"></i>
                     </button>
                     <div class="admin-nav__submenu @(groupActive ? "is-open" : "")" id="navGroup-@group.Key">
@@ -174,7 +181,7 @@
                             {
                                 <a class="admin-nav__link @(ItemActive(item.Ctrl) ? "is-active" : "")"
                                    asp-controller="@item.Ctrl" asp-action="Index">
-                                    <i class="bi @item.Icon" aria-hidden="true"></i> @item.Label
+                                    <i class="bi @item.Icon" aria-hidden="true"></i><span class="admin-nav__label">@item.Label</span>
                                 </a>
                             }
                         </div>
@@ -184,7 +191,7 @@
 
             <div class="admin-nav__footer">
                 <a class="admin-nav__link" asp-controller="Home" asp-action="Index">
-                    <i class="bi bi-globe2" aria-hidden="true"></i> عرض الموقع العام
+                    <i class="bi bi-globe2" aria-hidden="true"></i><span class="admin-nav__label">عرض الموقع العام</span>
                 </a>
             </div>
         </aside>
