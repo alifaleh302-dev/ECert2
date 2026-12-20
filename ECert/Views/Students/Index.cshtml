@@ -10,13 +10,9 @@
 @section Styles { <link rel="stylesheet" href="~/css/students-workspace.css" asp-append-version="true" /> }
 @section Scripts { @if (manage) { <script src="~/js/students-workspace.js" asp-append-version="true" defer></script> } }
 <div class="st-workspace">
-    <header class="st-band">
-        <div><small><i class="bi bi-people" aria-hidden="true"></i> إدارة التدريب</small><h1>الطلاب</h1></div>
-        <span class="st-count"><b>@Model.TotalCount</b> ملفات الطلاب</span>
-    </header>
     <section class="a-card st-roster" aria-labelledby="st-roster-title">
         <div class="st-toolbar">
-            <h2 id="st-roster-title">سجل الطلاب</h2>
+            <h1 id="st-roster-title">سجل الطلاب</h1>
             <form method="get" class="st-search" role="search" aria-label="بحث في الطلاب">
                 <label class="visually-hidden" for="studentSearch">بحث في الطلاب</label>
                 <input type="search" class="form-control" id="studentSearch" name="search" value="@search" placeholder="الاسم أو رقم الطالب أو الهاتف" />
@@ -29,15 +25,15 @@
             @if (manage)
             {
                 <div class="st-bulk" id="stBulk" hidden>
-                    <div><strong id="stCount" role="status"></strong> <button type="button" id="stClear" class="btn btn-link">إلغاء التحديد</button></div>
-                    <button type="button" id="stReview" class="btn btn-primary" aria-haspopup="dialog"><i class="bi bi-person-plus" aria-hidden="true"></i> إنشاء الحسابات</button>
+                    <span id="stCount" class="st-selected-count" role="status"></span>
+                    <button type="button" id="stReview" class="btn btn-sm btn-primary" aria-haspopup="dialog"><i class="bi bi-person-plus" aria-hidden="true"></i> إنشاء الحسابات</button>
                 </div>
             }
             <div class="st-table-box">
                 <table class="st-table">
                     <caption class="visually-hidden">سجل الطلاب وعدد قيودهم</caption>
                     <thead><tr>
-                        @if (manage) { <th scope="col" class="st-pick"><label title="تحديد طلاب الصفحة الحالية"><input id="stSelectPage" type="checkbox" aria-label="تحديد طلاب الصفحة الحالية" /></label></th> }
+                        @if (manage) { <th scope="col" class="st-pick"><label title="تحديد أو إلغاء تحديد طلاب الصفحة الحالية"><input id="stSelectPage" type="checkbox" aria-label="تحديد أو إلغاء تحديد طلاب الصفحة الحالية" /></label></th> }
                         <th scope="col">الطالب</th><th scope="col" class="st-wide">جهات الاتصال</th><th scope="col" class="st-wide">القيود</th><th scope="col" class="st-wide">حالة الملف</th>
                         @if (manage) { <th scope="col" class="st-action-col">إجراءات سريعة</th> }
                     </tr></thead>

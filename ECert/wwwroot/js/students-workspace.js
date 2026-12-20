@@ -139,9 +139,6 @@
     if (master) {
         master.addEventListener('change', () => { for (const row of rows) row.checked = master.checked; reflectSelection(); });
         for (const row of rows) row.addEventListener('change', reflectSelection);
-        document.querySelector('#stClear').addEventListener('click', () => {
-            for (const row of rows) row.checked = false; reflectSelection(); master.focus();
-        });
         reviewButton.addEventListener('click', () => {
             const ids = selected().map(row => Number(row.value));
             if (ids.length) open(reviewButton, ids, true);

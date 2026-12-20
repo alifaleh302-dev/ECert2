@@ -86,7 +86,7 @@ public sealed class StudentWorkspaceTests(AppFixture fixture)
         var (user, password) = await ContentTestSupport.CreateUserWithRoleAsync(fixture, AdminPermissions.ViewStudents);
         var viewer = AppClient.Create(Factory);
         await viewer.LoginAsync(user, password);
-        Assert.True(AppClient.IsDenied(await viewer.PostJsonWithCsrfAsync("/Students/SendInvitations", new { reviewToken = signature })));
+        Assert.True(AppClient.IsDenied(await viewer.PostJsonWithTokenAsync(await viewer.FetchTokenAsync("/portal/login"), "/Students/SendInvitations", new { reviewToken = signature })));
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
@@ -131,9 +131,9 @@ public sealed class StudentWorkspaceTests(AppFixture fixture)
         return client;
     }
     private static async Task<JsonElement> Review(AppClient admin, bool bulk, params int[] ids) =>
-        await Json(await admin.PostJsonWithCsrfAsync("/Students/ReviewInvitations", new { studentIds = ids, bulk }));
+        await Json(await admin.PostJsonWithTokenAsync(await admin.FetchTokenAsync("/Students"), "/Students/ReviewInvitations", new { studentIds = ids, bulk }));
     private static async Task<JsonElement> Submit(AppClient admin, string? token) =>
-        await Json(await admin.PostJsonWithCsrfAsync("/Students/SendInvitations", new { reviewToken = token }));
+        await Json(await admin.PostJsonWithTokenAsync(await admin.FetchTokenAsync("/Students"), "/Students/SendInvitations", new { reviewToken = token }));
     private static async Task<JsonElement> Json(HttpResponseMessage response)
     {
         response.EnsureSuccessStatusCode();
