@@ -13,7 +13,7 @@ public sealed record StudentPasswordLoginResult(
     string? Error = null,
     bool RequiresPasswordSetup = false);
 
-public sealed record StudentPasswordSetupInfo(int StudentId, string Purpose);
+public sealed record StudentPasswordSetupInfo(int StudentId, string Purpose, string? StaffInvitation = null);
 
 public sealed record StudentRefreshTicket(string Token, DateTime ExpiresAt);
 
@@ -38,14 +38,17 @@ public class StudentAuthService
     private readonly ECertDbContext _db;
     private readonly StudentPortalService _students;
     private readonly IDataProtector _protector;
+    private readonly StudentAccountInvitationService _invites;
 
     public StudentAuthService(
         ECertDbContext db,
         StudentPortalService students,
-        IDataProtectionProvider dataProtection)
+        IDataProtectionProvider dataProtection,
+        StudentAccountInvitationService invites)
     {
         _db = db;
         _students = students;
+        _invites = invites;
         _protector = dataProtection.CreateProtector(ProtectorPurpose);
     }
 
@@ -86,6 +89,17 @@ public class StudentAuthService
             : new StudentPasswordLoginResult(false, Error: "بيانات الدخول غير صحيحة.");
     }
 
+    public Task RecordInteractiveLoginAsync(int studentId, bool isApp, CancellationToken ct = default)
+    {
+        var occurred = DateTime.UtcNow;
+        var channel = isApp ? "App" : "Web";
+        return _db.Students.Where(s => s.StudentId == studentId && s.MergedIntoStudentId == null &&
+                s.Status == StudentStatuses.Active &&
+                (s.LastSuccessfulLoginUtc == null || s.LastSuccessfulLoginUtc < occurred))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSuccessfulLoginUtc, occurred)
+                .SetProperty(x => x.LastSuccessfulLoginChannel, channel), ct);
+    }
+
     public static bool VerifyPassword(Student? student, string? password)
     {
         if (student?.PasswordHash is not { Length: > 0 } hash || string.IsNullOrEmpty(password))
@@ -111,10 +125,11 @@ public class StudentAuthService
         await RevokeAllRefreshTokensAsync(student.StudentId, ct);
     }
 
-    public string CreatePasswordSetupToken(Student student, string purpose)
+    public string CreatePasswordSetupToken(Student student, string purpose, string? staffInvitation = null)
     {
         var expires = DateTimeOffset.UtcNow.Add(PasswordSetupTtl).ToUnixTimeSeconds();
-        return _protector.Protect($"{student.StudentId}|{purpose}|{expires}|{Guid.NewGuid():N}");
+        var payload = $"{student.StudentId}|{purpose}|{expires}|{Guid.NewGuid():N}";
+        return _protector.Protect(staffInvitation is null ? payload : $"{payload}|{staffInvitation}");
     }
 
     public StudentPasswordSetupInfo? ReadPasswordSetupToken(string? token)
@@ -124,13 +139,13 @@ public class StudentAuthService
         try
         {
             var parts = _protector.Unprotect(token).Split('|');
-            if (parts.Length != 4 ||
+            if (parts.Length is not (4 or 5) ||
                 !int.TryParse(parts[0], out var studentId) ||
                 !long.TryParse(parts[2], out var expires) ||
                 DateTimeOffset.UtcNow.ToUnixTimeSeconds() > expires)
                 return null;
 
-            return new StudentPasswordSetupInfo(studentId, parts[1]);
+            return new StudentPasswordSetupInfo(studentId, parts[1], parts.Length == 5 ? parts[4] : null);
         }
         catch (CryptographicException)
         {
@@ -145,6 +160,9 @@ public class StudentAuthService
         if (info is null) return null;
 
         var student = await FindByIdAsync(info.StudentId, ct);
+        if (info.StaffInvitation is not null &&
+            (await _invites.ReadVisitorAsync(info.StaffInvitation, ct) is not { } staff ||
+             staff.Student.StudentId != info.StudentId || staff.Link.Purpose != info.Purpose)) return null;
         if (!IsEligible(student)) return null;
 
         // A first-time setup token cannot overwrite a password that another request already set.

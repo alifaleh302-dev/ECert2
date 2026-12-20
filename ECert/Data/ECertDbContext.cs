@@ -23,6 +23,7 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<Registration> Registrations => Set<Registration>();
     public DbSet<Student> Students => Set<Student>();
     public DbSet<StudentOtpChallenge> StudentOtpChallenges => Set<StudentOtpChallenge>();
+    public DbSet<StudentAccountInvitation> StudentAccountInvitations => Set<StudentAccountInvitation>();
     public DbSet<StudentRefreshToken> StudentRefreshTokens => Set<StudentRefreshToken>();
     public DbSet<StudentProfileChangeRequest> StudentProfileChangeRequests => Set<StudentProfileChangeRequest>();
     public DbSet<StudentNotificationRead> StudentNotificationReads => Set<StudentNotificationRead>();
@@ -314,6 +315,13 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Student>().HasIndex(s => s.MergedIntoStudentId);
         modelBuilder.Entity<Student>().HasIndex(s => s.StudentNumber).IsUnique();
         modelBuilder.Entity<Student>().HasIndex(s => s.Email);
+
+        modelBuilder.Entity<StudentAccountInvitation>()
+            .HasIndex(x => new { x.ReviewId, x.StudentId }).IsUnique();
+        modelBuilder.Entity<StudentAccountInvitation>()
+            .HasIndex(x => new { x.StudentId, x.RequestedAtUtc });
+        modelBuilder.Entity<StudentAccountInvitation>()
+            .HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<StudentOtpChallenge>()
             .HasOne(c => c.Student)

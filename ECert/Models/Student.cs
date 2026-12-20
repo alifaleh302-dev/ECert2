@@ -91,6 +91,11 @@ public class Student
     /// <summary>Last password set/reset; also invalidates older portal cookies and refresh tokens.</summary>
     public DateTime? PasswordUpdatedAt { get; set; }
 
+    public DateTime? LastSuccessfulLoginUtc { get; set; }
+
+    [MaxLength(12)]
+    public string? LastSuccessfulLoginChannel { get; set; }
+
     /// <summary>Portal login for this student; null until an account is created or claimed.</summary>
     public int? UserId { get; set; }
     public User? User { get; set; }

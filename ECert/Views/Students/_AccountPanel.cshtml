@@ -1,0 +1,6 @@
+<dialog class="st-panel" id="stPanel" aria-labelledby="stPanelTitle" data-review-url="@Url.Action("ReviewInvitations", "Students")" data-send-url="@Url.Action("SendInvitations", "Students")">
+    <div hidden>@Html.AntiForgeryToken()</div>
+    <header><div><h2 id="stPanelTitle">إدارة الحساب</h2><p id="stPanelSub"></p></div><button type="button" class="btn btn-outline-secondary" data-st-close aria-label="إغلاق"><i class="bi bi-x-lg" aria-hidden="true"></i></button></header>
+    <div class="st-panel-body" id="stPanelBody" aria-live="polite"></div>
+    <footer><button type="button" class="btn btn-outline-secondary" data-st-close>إلغاء</button><button type="button" class="btn btn-primary" id="stSend" hidden></button></footer>
+</dialog>

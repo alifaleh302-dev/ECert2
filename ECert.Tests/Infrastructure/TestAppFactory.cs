@@ -160,6 +160,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         // Development keeps cookie SecurePolicy=None so the test client can authenticate over HTTP.
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:MySqlConnection", ConnectionString);
+        builder.UseSetting("CertificateSecurity:PublicBaseUrl", "https://ecert.example.test");
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IStudentMessageSender>();

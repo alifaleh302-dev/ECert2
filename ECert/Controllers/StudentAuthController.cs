@@ -25,12 +25,14 @@ public class StudentAuthController : Controller
     private readonly StudentLoginService _login;
     private readonly StudentAuthService _auth;
     private readonly OtpPolicyService _policy;
+    private readonly StudentAccountInvitationService _invites;
 
-    public StudentAuthController(StudentLoginService login, StudentAuthService auth, OtpPolicyService policy)
+    public StudentAuthController(StudentLoginService login, StudentAuthService auth, OtpPolicyService policy, StudentAccountInvitationService invites)
     {
         _login = login;
         _auth = auth;
         _policy = policy;
+        _invites = invites;
     }
 
     [HttpGet("login")]
@@ -74,6 +76,7 @@ public class StudentAuthController : Controller
         }
 
         await SignInStudentAsync(result.Student!);
+        await _auth.RecordInteractiveLoginAsync(result.Student!.StudentId, isApp: false, ct);
         return RedirectAfterLogin(model.ReturnUrl);
     }
 
@@ -171,6 +174,24 @@ public class StudentAuthController : Controller
             return View(model);
         }
 
+        if (StudentAccountInvitationService.IsStaffOtp(verification.Purpose))
+        {
+            var invitationTicket = TempData[AccountLinkKey] as string;
+            var invitation = await _invites.ReadVisitorAsync(invitationTicket, ct);
+            if (invitation is not { } linked || linked.Student.StudentId != verification.Student.StudentId ||
+                StudentAccountInvitationService.StaffOtpPurpose(linked.Link.Purpose) != verification.Purpose)
+            {
+                model.Error = "لم يعد رابط الحساب صالحاً. اطلب رابطاً جديداً.";
+                await ApplyPolicyAsync(model, ct, policy);
+                return View(model);
+            }
+            var mode = linked.Link.Purpose;
+            TempData[PasswordTokenKey] = _auth.CreatePasswordSetupToken(verification.Student, mode, invitationTicket);
+            TempData[PasswordModeKey] = mode;
+            ClearOtpTempData();
+            return Redirect(mode == StudentOtpChallenge.PurposeReset ? "/portal/reset-password" : "/portal/set-password");
+        }
+
         if (verification.Purpose is StudentOtpChallenge.PurposeSetup or StudentOtpChallenge.PurposeReset ||
             string.IsNullOrWhiteSpace(verification.Student.PasswordHash))
         {
@@ -192,9 +213,53 @@ public class StudentAuthController : Controller
         }
 
         await SignInStudentAsync(verification.Student);
+        await _auth.RecordInteractiveLoginAsync(verification.Student.StudentId, isApp: false, ct);
         var returnUrl = TempData["portal_otp_return"] as string;
         ClearOtpTempData();
         return RedirectAfterLogin(returnUrl);
+    }
+
+    private const string AccountLinkKey = "portal_staff_account_link";
+
+    [HttpGet("account-link")]
+    [EnableRateLimiting("student-otp")]
+    public async Task<IActionResult> AcceptAccountLink(string? ticket, CancellationToken ct)
+    {
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers.CacheControl = "no-store";
+        // Move the ticket out of the browser URL before showing a page. GET never sends a code.
+        if (!string.IsNullOrEmpty(ticket))
+        {
+            if (await _invites.ReadVisitorAsync(ticket, ct) is null) return View("AccountLink", false);
+            TempData[AccountLinkKey] = ticket;
+            return RedirectToAction(nameof(AcceptAccountLink), new { ticket = (string?)null });
+        }
+        return View("AccountLink", await _invites.ReadVisitorAsync(TempData.Peek(AccountLinkKey) as string, ct) is not null);
+    }
+
+    [HttpPost("account-link")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("student-otp")]
+    public async Task<IActionResult> StartAccountLink(CancellationToken ct)
+    {
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers.CacheControl = "no-store";
+        var invitation = await _invites.ReadVisitorAsync(TempData.Peek(AccountLinkKey) as string, ct);
+        if (invitation is not { } permitted) return View("AccountLink", false);
+        var link = permitted.Link;
+        var request = await _login.RequestForStudentAsync(permitted.Student, link.Contact.Channel, link.Contact.Destination,
+            StudentAccountInvitationService.StaffOtpPurpose(link.Purpose), ClientAddressResolver.Resolve(HttpContext), ct);
+        if (!request.Ok || request.Token is null)
+        {
+            ModelState.AddModelError(string.Empty, "تعذر إرسال رمز التحقق الآن. حاول لاحقاً.");
+            return View("AccountLink", true);
+        }
+        TempData.Remove("portal_otp_return");
+        TempData[OtpTokenKey] = request.Token;
+        TempData[OtpMaskKey] = request.MaskedDestination;
+        TempData[OtpChannelKey] = ChannelLabel(request.Channel);
+        TempData["portal_otp_purpose"] = request.Purpose;
+        return RedirectToAction(nameof(Verify));
     }
 
     [HttpGet("set-password")]

@@ -130,7 +130,9 @@ public sealed class StudentOtpService
 
         if (challenge?.Student is null ||
             challenge.ConsumedAt != null ||
-            challenge.ExpiresAt <= DateTime.Now)
+            challenge.ExpiresAt <= DateTime.Now ||
+            (StudentAccountInvitationService.IsStaffOtp(challenge.Purpose) &&
+                !StudentAccountInvitationService.MatchesCurrentContact(challenge.Student, challenge.Channel, challenge.Destination)))
             return null;
 
         return (challenge.Student, challenge.Channel, challenge.Destination, challenge.Purpose);
@@ -159,6 +161,10 @@ public sealed class StudentOtpService
 
         if (!StudentAuthService.IsEligible(challenge.Student))
             return new OtpVerification(false, null, "الحساب غير متاح حاليًا. راجع الإدارة.");
+
+        if (StudentAccountInvitationService.IsStaffOtp(challenge.Purpose) &&
+            !StudentAccountInvitationService.MatchesCurrentContact(challenge.Student, challenge.Channel, challenge.Destination))
+            return new OtpVerification(false, null, "تغيّرت جهة الاتصال. اطلب رابطاً جديداً.");
 
         var policy = await _policy.GetAsync(ct);
         var now = DateTime.Now;

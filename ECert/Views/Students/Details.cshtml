@@ -1,5 +1,7 @@
 @model ECert.Models.Student
 @using ECert.Models
+@using ECert.Services
+@using System.Globalization
 @{
     ViewData["Title"] = "ملف الطالب";
     ViewData["PageIcon"] = "bi-person-vcard";
@@ -16,36 +18,60 @@
     var profileChangeRequests = ViewBag.ProfileChangeRequests as List<StudentProfileChangeRequest> ?? new();
     var isMerged = Model.Status == StudentStatuses.Merged;
     var isInactive = Model.Status == StudentStatuses.Inactive;
+    var canEnroll = canManage && ViewBag.CanEnroll is true;
+    var hasPassword = Model.HasPassword();
+    var canInvite = canManage && !isMerged && !isInactive && StudentAccountInvitationService.VerifiedContact(Model) is not null;
+    var loginLocal = Model.LastSuccessfulLoginUtc?.AddHours(3);
+    var arabic = CultureInfo.GetCultureInfo("ar-YE");
+    string? university = Model.UniversityNameSnapshot ?? Model.University?.UniversityName;
+
 }
-<div class="page-header">
-    <partial name="_PageHeader" />
-    <div class="page-actions">
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل الطلاب</a>
+@section Styles { <link rel="stylesheet" href="~/css/students-workspace.css" asp-append-version="true" /> }
+@section Scripts { <script src="~/js/students-workspace.js" asp-append-version="true" defer></script> }
+<div class="st-workspace st-profile">
+    <div class="st-profile-tools">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> كل الطلاب</a>
         @if (canManage && !isMerged)
         {
-            <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" asp-route-studentId="@Model.StudentId"
-               class="btn btn-success"><i class="bi bi-journal-plus"></i> إلحاق بدورة</a>
-            <a asp-action="Edit" asp-route-id="@Model.StudentId" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> تعديل البيانات</a>
-            <a asp-action="Merge" asp-route-id="@Model.StudentId" class="btn btn-outline-danger"><i class="bi bi-people"></i> دمج هوية مكررة</a>
-            @if (isInactive)
-            {
-                <form asp-action="EnableAccount" asp-route-id="@Model.StudentId" method="post" class="d-inline"
-                      data-confirm="إعادة تفعيل حساب هذا الطالب والسماح له بالدخول من جديد؟">
-                    <button type="submit" class="btn btn-success"><i class="bi bi-play-circle"></i> إعادة تفعيل الحساب</button>
-                </form>
-            }
-            else
-            {
-                <form asp-action="DisableAccount" asp-route-id="@Model.StudentId" method="post" class="d-inline"
-                      data-confirm="تعطيل حساب الطالب؟ سيتم إلغاء جلساته وأجهزته ولن يستطيع الدخول حتى يُعاد تفعيله."
-                      data-confirm-tone="danger">
-                    <button type="submit" class="btn btn-outline-warning"><i class="bi bi-pause-circle"></i> تعطيل الحساب</button>
-                </form>
-            }
+            <div class="st-actions">
+                <a asp-action="Edit" asp-route-id="@Model.StudentId" class="btn btn-outline-secondary"><i class="bi bi-pencil" aria-hidden="true"></i> تعديل</a>
+                @if (canEnroll) { <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" asp-route-studentId="@Model.StudentId" class="btn btn-outline-secondary st-desktop-enroll"><i class="bi bi-journal-plus" aria-hidden="true"></i> إلحاق بدورة</a> }
+                <details class="st-more"><summary class="btn btn-outline-secondary" aria-label="خيارات الملف"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+                    <div><strong>خيارات الملف</strong>
+                        @if (canEnroll) { <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" asp-route-studentId="@Model.StudentId" class="st-mobile-enroll"><i class="bi bi-journal-plus" aria-hidden="true"></i> إلحاق بدورة</a> }
+                        <a asp-action="Merge" asp-route-id="@Model.StudentId"><i class="bi bi-people" aria-hidden="true"></i> دمج هوية مكررة</a>
+                        @if (isInactive)
+                        {
+                            <form asp-action="EnableAccount" asp-route-id="@Model.StudentId" method="post" data-confirm="إعادة تفعيل حساب هذا الطالب والسماح له بالدخول من جديد؟"><button type="submit"><i class="bi bi-play-circle" aria-hidden="true"></i> إعادة تفعيل الحساب</button></form>
+                        }
+                        else if (hasPassword)
+                        {
+                            <form asp-action="DisableAccount" asp-route-id="@Model.StudentId" method="post" data-confirm="تعطيل حساب الطالب؟ سيتم إلغاء جلساته وأجهزته ولن يستطيع الدخول حتى يُعاد تفعيله." data-confirm-tone="danger"><button type="submit" class="st-danger"><i class="bi bi-pause-circle" aria-hidden="true"></i> تعطيل الحساب</button></form>
+                        }
+                    </div>
+                </details>
+            </div>
         }
     </div>
-</div>
-
+    <header class="st-profile-head">
+        <div class="st-identity"><span class="st-avatar" aria-hidden="true">@(Model.FullName.Length > 0 ? Model.FullName[..1] : "ط")</span><div><small>ملف الطالب</small><h1>@Model.FullName</h1><p><bdi dir="ltr">@Model.StudentNumber</bdi>@if (!string.IsNullOrWhiteSpace(university)) { <span> · @university</span> }</p></div></div>
+        <section class="st-account-summary" aria-labelledby="stAccountTitle">
+            <h2 id="stAccountTitle"><i class="bi bi-fingerprint" aria-hidden="true"></i> إدارة الحساب</h2>
+            <p>الدخول إلى بوابة الطالب والتطبيق</p>
+            <dl><div><dt>حالة الحساب</dt><dd><span class="st-state @(hasPassword && !isInactive && !isMerged ? "is-ok" : "is-warn")">@StudentAccountInvitationService.AccountState(Model)</span></dd></div>
+                <div><dt>آخر دخول ناجح</dt><dd>
+                    @if (loginLocal.HasValue)
+                    { <time datetime="@DateTime.SpecifyKind(Model.LastSuccessfulLoginUtc!.Value, DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture)">@loginLocal.Value.ToString("d MMMM yyyy · h:mm tt", arabic)</time><small>@(Model.LastSuccessfulLoginChannel == "App" ? "تطبيق الجوال" : "بوابة الويب") · توقيت عدن</small> }
+                    else { <strong>لا يوجد دخول مسجّل</strong> }
+                </dd></div></dl>
+            @if (canInvite)
+            {
+                <button type="button" class="btn btn-primary" data-st-account="@Model.StudentId" data-st-name="@Model.FullName" data-st-number="@Model.StudentNumber" aria-haspopup="dialog"><i class="bi @(hasPassword ? "bi-key" : "bi-person-plus")" aria-hidden="true"></i> @(hasPassword ? "بدء إعادة تعيين كلمة المرور" : "بدء إنشاء الحساب")</button>
+            }
+            else if (canManage && !isMerged && !isInactive)
+            { <small>يلزم توثيق جهة اتصال قبل إرسال رابط إعداد الحساب.</small> }
+        </section>
+    </header>
 @if (isMerged)
 {
     <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2" role="alert">
@@ -72,11 +98,11 @@
     </div>
 }
 
-<div class="row g-3">
-    <div class="col-lg-4">
+<div class="row g-3 st-profile-body">
+    <div class="col-lg-4 st-profile-person">
         <div class="a-card">
             <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-person" aria-hidden="true"></i> الهوية</h2>
+                <h2 class="a-card__title"><i class="bi bi-person" aria-hidden="true"></i> بيانات الطالب</h2>
             </div>
             <div class="a-card__body">
                 <div class="mb-2">
@@ -143,11 +169,14 @@
         </div>
     </div>
 
-    <div class="col-lg-8">
-        <div class="a-card mb-3">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-journal-check" aria-hidden="true"></i> القيود (@enrollments.Count)</h2>
-            </div>
+    <div class="col-lg-8 st-profile-training">
+        <div class="st-history a-card">
+        <h2>القيود والطلبات</h2>
+        <div class="st-tabs" role="tablist" aria-label="سجل التدريب">
+            <button type="button" role="tab" id="stEnrollmentsTab" data-st-tab aria-controls="stEnrollmentsPane" aria-selected="true">القيود <span>@enrollments.Count</span></button>
+            <button type="button" role="tab" id="stApplicationsTab" data-st-tab aria-controls="stApplicationsPane" aria-selected="false" tabindex="-1">الطلبات <span>@applications.Count</span></button>
+        </div>
+        <div id="stEnrollmentsPane" role="tabpanel" aria-labelledby="stEnrollmentsTab">
             <div class="a-card__body a-card__body--flush">
                 <div class="a-table-wrap">
                     <table class="table a-table align-middle">
@@ -202,10 +231,7 @@
             </div>
         </div>
 
-        <div class="a-card">
-            <div class="a-card__header">
-                <h2 class="a-card__title"><i class="bi bi-inbox" aria-hidden="true"></i> الطلبات (@applications.Count)</h2>
-            </div>
+        <div id="stApplicationsPane" role="tabpanel" aria-labelledby="stApplicationsTab" hidden>
             <div class="a-card__body a-card__body--flush">
                 <div class="a-table-wrap">
                     <table class="table a-table align-middle">
@@ -238,6 +264,7 @@
                     </table>
                 </div>
             </div>
+        </div>
         </div>
     </div>
 </div>
@@ -357,3 +384,6 @@
         </div>
     </div>
 }
+
+</div>
+@if (canManage && !isMerged) { <partial name="_AccountPanel" /> }

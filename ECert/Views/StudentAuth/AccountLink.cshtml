@@ -1,0 +1,19 @@
+@model bool
+@{
+    Layout = "_PortalAuthLayout";
+    ViewData["Title"] = "إعداد حساب الطالب";
+}
+<h1>إعداد حساب الطالب</h1>
+@if (Model)
+{
+    <p class="pt-lead">أكد جهة الاتصال الموثّقة برمز التحقق، ثم اختر كلمة مرورك بنفسك.</p>
+    <form asp-action="StartAccountLink" method="post">
+        <div asp-validation-summary="ModelOnly" class="pt-alert is-error" role="alert"></div>
+        <button type="submit" class="pt-btn is-primary is-block">إرسال رمز التحقق</button>
+    </form>
+}
+else
+{
+    <p class="pt-lead">هذا الرابط غير صالح الآن. يمكنك بدء التحقق من صفحة دخول الطالب.</p>
+    <a asp-action="Login" class="pt-btn is-primary">العودة لتسجيل الدخول</a>
+}

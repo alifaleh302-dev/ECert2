@@ -5,6 +5,7 @@ using ECert.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace ECert.Controllers;
 
@@ -17,15 +18,17 @@ public class StudentsController : Controller
     private readonly AuditLogService _audit;
     private readonly NotificationService _notifications;
     private readonly StudentAccountService _accounts;
+    private readonly StudentAccountInvitationService _invites;
 
     public StudentsController(ECertDbContext db, StudentMergeService merge, AuditLogService audit,
-        NotificationService notifications, StudentAccountService accounts)
+        NotificationService notifications, StudentAccountService accounts, StudentAccountInvitationService invites)
     {
         _db = db;
         _merge = merge;
         _audit = audit;
         _notifications = notifications;
         _accounts = accounts;
+        _invites = invites;
     }
 
     private bool HasPermission(string permission) =>
@@ -56,7 +59,7 @@ public class StudentsController : Controller
                 (s.Email != null && s.Email.Contains(term)));
         }
 
-        var size = PagedResult<StudentListRow>.NormalizePageSize(pageSize);
+        var size = Math.Min(StudentAccountInvitationService.MaxSelection, PagedResult<StudentListRow>.NormalizePageSize(pageSize));
         var total = await query.CountAsync();
         var totalPages = PagedResult<StudentListRow>.TotalPagesFor(total, size);
         var current = PagedResult<StudentListRow>.NormalizePage(page);
@@ -87,6 +90,7 @@ public class StudentsController : Controller
 
         ViewBag.Search = search;
         ViewBag.CanManage = CanManage;
+        ViewBag.CanEnroll = User.HasPermission(AdminPermissions.ManageApplications);
         return View(students);
     }
 
@@ -116,6 +120,7 @@ public class StudentsController : Controller
             return Forbid();
 
         ViewBag.CanManage = CanManage;
+        ViewBag.CanEnroll = User.HasPermission(AdminPermissions.ManageApplications);
         ViewBag.MergedDuplicates = await _db.Students.AsNoTracking()
             .Where(s => s.MergedIntoStudentId == id)
             .OrderBy(s => s.StudentNumber)
@@ -624,6 +629,57 @@ public class StudentsController : Controller
     private async Task<bool> StudentTouchesCoursesAsync(int studentId, IReadOnlyCollection<int> allowed) =>
         await _db.Registrations.AnyAsync(r => r.StudentId == studentId && allowed.Contains(r.CourseId)) ||
         await _db.Applications.AnyAsync(a => a.StudentId == studentId && allowed.Contains(a.CourseId));
+
+    public sealed record InviteReviewRequest(int[]? StudentIds, bool Bulk);
+    public sealed record InviteSendRequest(string? ReviewToken);
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviewInvitations([FromBody] InviteReviewRequest? request, CancellationToken ct)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!CanManage || string.IsNullOrEmpty(actor)) return Forbid();
+        if (!ModelState.IsValid || request?.StudentIds is not { Length: > 0 and <= StudentAccountInvitationService.MaxSelection } ids ||
+            ids.Any(id => id <= 0) || (!request.Bulk && ids.Length != 1)) return BadRequest();
+        var distinct = ids.Distinct().ToArray();
+        var students = await InvitationStudents(distinct).ToDictionaryAsync(s => s.StudentId, ct);
+        if (students.Count != distinct.Length) return Forbid();
+        var purpose = !request.Bulk && students[distinct[0]].HasPassword()
+            ? StudentOtpChallenge.PurposeReset : StudentOtpChallenge.PurposeSetup;
+        var review = _invites.Prepare(actor, purpose, distinct.Select(id => students[id]).ToArray());
+        Response.Headers.CacheControl = "no-store";
+        return Json(new { review.Rows, review.ReviewToken, purpose });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendInvitations([FromBody] InviteSendRequest? request, CancellationToken ct)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!CanManage || string.IsNullOrEmpty(actor)) return Forbid();
+        var review = _invites.ReadReview(request?.ReviewToken, actor);
+        if (review is null) return BadRequest();
+        Response.Headers.CacheControl = "no-store";
+        var results = new List<StudentInviteResult>();
+        foreach (var target in review.Students)
+        {
+            ct.ThrowIfCancellationRequested();
+            var student = await InvitationStudents([target.Id]).SingleOrDefaultAsync(ct);
+            if (student is null)
+                results.Add(new(target.Id, "طالب", "لم يُرسل: لم يعد الملف متاحاً ضمن نطاقك"));
+            else
+                results.Add(await _invites.SendAsync(review, target, student, User.Identity?.Name ?? actor, ct));
+        }
+        return Json(new { results });
+    }
+
+    private IQueryable<Student> InvitationStudents(int[] ids)
+    {
+        var q = _db.Students.AsNoTracking().Where(s => ids.Contains(s.StudentId) && s.Status != StudentStatuses.Merged && s.MergedIntoStudentId == null);
+        if (User.AllowedCourseIds() is { } allowed)
+            q = q.Where(s => s.Enrollments.Any(r => allowed.Contains(r.CourseId)) || s.Applications.Any(a => allowed.Contains(a.CourseId)));
+        return q;
+    }
 
     public sealed class StudentListRow
     {
