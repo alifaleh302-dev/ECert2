@@ -129,12 +129,11 @@
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/identity-review.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-list-patterns.css" asp-append-version="true" />
 }
 
 <div class="identity-review-page">
-<div class="page-header">
-    <partial name="_PageHeader" />
-</div>
+<header class="u-list-title"><h1>@ViewData["Title"]</h1></header>
 
 <section class="a-kpis mb-4" aria-label="ملخص مراجعة الهوية">
     <partial name="_KpiCard" model="@(new KpiCard { Label = "هويات غير محلولة", Value = unresolvedCount.ToString(), Icon = "bi-person-badge", Tone = "brand", Href = Url.Action("Index"), Hint = "كل الطلبات" })" />
@@ -318,13 +317,9 @@
     <div data-bulk-ids></div>
 </form>
 
-<div id="bulkBar" class="a-card a-bulkbar mb-3 d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
-    <div class="a-card__body d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div>
-            <strong><span id="bulkSelectedCount">0</span> طلب/طلبات محددة</strong>
-            <div class="text-muted small">تُطبّق الإجراءات على الطلبات المؤهلة فقط، وتُسجّل كل عملية في سجل التدقيق.</div>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
+<div id="bulkBar" class="a-card a-bulkbar u-list-selection d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
+    <span class="u-list-selection__count">المحدّد: <strong id="bulkSelectedCount">0</strong></span>
+    <div class="u-list-selection__actions">
             <button type="button" class="btn btn-sm btn-outline-success" id="bulkExportBtn">
                 <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> تصدير المحدد
             </button>
@@ -340,16 +335,19 @@
                     <i class="bi bi-trash" aria-hidden="true"></i> حذف المحدد
                 </button>
             }
-            <button type="button" class="btn btn-sm btn-light" id="bulkClearBtn">
-                <i class="bi bi-x-circle" aria-hidden="true"></i> إلغاء التحديد
-            </button>
-        </div>
     </div>
 </div>
 
 <div class="identity-queue-panes" id="identityQueuePanes">
 <div class="identity-queue-results">
 <div class="identity-mobile-list" aria-label="طلبات الهوية">
+    @if (Model.Page.Items.Count > 0)
+    {
+        <label class="u-list-pick">
+            <input type="checkbox" id="toggleAllIdentityMobile" aria-label="تحديد أو إلغاء تحديد طلبات هذه الصفحة" />
+            تحديد طلبات الصفحة
+        </label>
+    }
     @foreach (var application in Model.Page.Items)
     {
         var isNewAccount = !matchedIds.Contains(application.ApplicationId);
@@ -358,6 +356,11 @@
         <article class="identity-mobile-card" data-review-row="@application.ApplicationId">
             <div class="identity-mobile-card__top">
                 <div class="identity-mobile-card__identity">
+                    <label class="u-list-pick">
+                        <input type="checkbox" class="identity-checkbox" value="@application.ApplicationId"
+                               data-create-eligible="@(isNewAccount && phoneVerified ? "true" : "false")"
+                               aria-label="تحديد الطلب @application.ApplicationNumber" />
+                    </label>
                     <span class="identity-mobile-card__avatar">@(application.SubmittedFullNameArabic?.Substring(0, Math.Min(2, application.SubmittedFullNameArabic.Length)) ?? "؟")</span>
                     <div>
                         <b><a asp-action="Details" asp-route-id="@application.ApplicationId" class="identity-review-link"
@@ -428,7 +431,7 @@
                     <tr>
                         <th scope="col" style="width:2.5rem">
                             <input type="checkbox" id="toggleAllIdentity" class="form-check-input"
-                                   aria-label="تحديد كل الطلبات في هذه الصفحة" />
+                                   aria-label="تحديد أو إلغاء تحديد طلبات هذه الصفحة" />
                         </th>
                         <th scope="col">الطلب</th>
                         <th scope="col">الاسم المُدخل</th>
@@ -642,10 +645,9 @@
             advancedToggle?.addEventListener('click', openMobileFilters);
 
             const checkboxes = Array.from(document.querySelectorAll('.identity-checkbox'));
-            const toggleAll = document.getElementById('toggleAllIdentity');
+            const toggleAll = [document.getElementById('toggleAllIdentity'), document.getElementById('toggleAllIdentityMobile')].filter(Boolean);
             const bulkBar = document.getElementById('bulkBar');
             const selectedCount = document.getElementById('bulkSelectedCount');
-            const clearSelection = document.getElementById('bulkClearBtn');
             const exportButton = document.getElementById('bulkExportBtn');
             const createButton = document.getElementById('bulkCreateBtn');
             const deleteButton = document.getElementById('bulkDeleteBtn');
@@ -663,18 +665,20 @@
             const confirmButton = document.getElementById('bulkConfirmBtn');
             let pendingAction = null;
 
-            const selectedRows = () => checkboxes.filter(c => c.checked);
+            const selectedRows = () => [...new Map(checkboxes.filter(c => c.checked).map(c => [c.value, c])).values()];
+            const available = new Set(checkboxes.map(c => c.value)).size;
             const eligibleCreateRows = () => selectedRows().filter(c => c.dataset.createEligible === 'true');
 
             const updateSelection = () => {
                 const total = selectedRows().length;
                 if (selectedCount) selectedCount.textContent = total;
                 bulkBar?.classList.toggle('d-none', total === 0);
-                if (toggleAll) {
-                    toggleAll.checked = checkboxes.length > 0 && total === checkboxes.length;
-                    toggleAll.indeterminate = total > 0 && total < checkboxes.length;
-                }
-                checkboxes.forEach(c => c.closest('tr')?.classList.toggle('is-selected', c.checked));
+                toggleAll.forEach(toggle => {
+                    toggle.checked = available > 0 && total === available;
+                    toggle.indeterminate = total > 0 && total < available;
+                    toggle.disabled = available === 0;
+                });
+                checkboxes.forEach(c => c.closest('[data-review-row]')?.classList.toggle('u-list-selected', c.checked));
                 if (createButton) {
                     const eligible = eligibleCreateRows().length;
                     createButton.disabled = eligible === 0;
@@ -727,15 +731,14 @@
                 bootstrap.Modal.getOrCreateInstance(modalElement).show();
             };
 
-            toggleAll?.addEventListener('change', () => {
-                checkboxes.forEach(c => c.checked = toggleAll.checked);
+            toggleAll.forEach(toggle => toggle.addEventListener('change', () => {
+                checkboxes.forEach(c => c.checked = toggle.checked);
                 updateSelection();
-            });
-            checkboxes.forEach(c => c.addEventListener('change', updateSelection));
-            clearSelection?.addEventListener('click', () => {
-                checkboxes.forEach(c => c.checked = false);
+            }));
+            checkboxes.forEach(c => c.addEventListener('change', () => {
+                checkboxes.filter(other => other.value === c.value).forEach(other => other.checked = c.checked);
                 updateSelection();
-            });
+            }));
             exportButton?.addEventListener('click', () => {
                 const ids = selectedRows().map(c => c.value);
                 if (!ids.length || !exportForm) return;

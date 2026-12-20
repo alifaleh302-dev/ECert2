@@ -203,7 +203,6 @@
 
     /* Queue cards replace the table on phones */
     .identity-review-page .identity-table-card { display: none; }
-    .identity-review-page #bulkBar { display: none !important; }
     .identity-mobile-list {
         display: grid;
         gap: 8px;
