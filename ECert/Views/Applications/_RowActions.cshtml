@@ -1,0 +1,11 @@
+@model ECert.Models.Application
+<div class="u-list-row-actions application-review-row-actions">
+    <a asp-action="Details" asp-route-id="@Model.ApplicationId" data-application-open="@Model.ApplicationId"
+       class="btn btn-sm btn-outline-primary" aria-label="مراجعة الطلب @Model.ApplicationNumber" title="مراجعة الطلب"><i class="bi bi-eye" aria-hidden="true"></i></a>
+    @if (ViewBag.CanManage is true && !Model.IsIdentityUnresolved &&
+        Model.Stage is ECert.Models.ApplicationStages.UnderReview or ECert.Models.ApplicationStages.Waitlisted or ECert.Models.ApplicationStages.CorrectionRequested)
+    {
+        <a asp-action="Details" asp-route-id="@Model.ApplicationId" data-application-open="@Model.ApplicationId" data-application-decision="approve"
+           class="btn btn-sm btn-outline-success" aria-label="مراجعة قبول الطلب @Model.ApplicationNumber" title="مراجعة قبول الطلب"><i class="bi bi-check2" aria-hidden="true"></i></a>
+    }
+</div>

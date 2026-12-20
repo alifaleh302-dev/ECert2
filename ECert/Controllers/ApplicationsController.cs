@@ -80,9 +80,30 @@ public class ApplicationsController : Controller
 
     public async Task<IActionResult> Index(
         string? stage, int? batchId, int? courseId, string? search,
-        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize)
+        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize,
+        int? reviewId = null, bool panel = false)
     {
         if (!CanView) return Forbid();
+
+        if (reviewId is int id)
+        {
+            var review = await _query.GetDetailsAsync(id);
+            if (review == null) return NotFound();
+            if (!User.CanAccessCourse(review.Application.CourseId)) return Forbid();
+
+            var reviewUrl = Url.Action(nameof(Index), new { stage, batchId, courseId, search, page, pageSize, reviewId });
+            await PopulateDetailsAsync(review.Application, review.TransferBatches, reviewUrl, restoreDecision: !panel);
+            if (panel)
+            {
+                Response.Headers.CacheControl = "no-store";
+                return PartialView("_ReviewPanel", review.Application);
+            }
+            ViewBag.ActiveReview = review.Application;
+        }
+        else if (panel)
+        {
+            return BadRequest();
+        }
 
         var model = await _query.GetIndexAsync(
             new ApplicationFilter(stage, batchId, courseId, search, page, pageSize),
@@ -108,16 +129,25 @@ public class ApplicationsController : Controller
         if (model == null) return NotFound();
         if (!User.CanAccessCourse(model.Application.CourseId)) return Forbid();
 
+        await PopulateDetailsAsync(model.Application, model.TransferBatches, Url.Action(nameof(Details), new { id }), restoreDecision: true);
+        return View(model.Application);
+    }
+
+    private async Task PopulateDetailsAsync(Application application, List<CourseBatch> transferBatches, string? returnUrl, bool restoreDecision)
+    {
         ViewBag.CanManage = CanManage;
         ViewBag.CanManageEnrollments = CanManageEnrollments;
-        ViewBag.CanCompleteBatch = CanManageEnrollments &&
-            model.Application.Batch?.Status == BatchStatuses.InProgress;
-        ViewBag.TransferBatches = model.TransferBatches;
+        ViewBag.CanCompleteBatch = CanManageEnrollments && application.Batch?.Status == BatchStatuses.InProgress;
+        ViewBag.TransferBatches = transferBatches;
         ViewBag.CanMessage = CanMessage;
-        ViewBag.ReturnUrl = Url.Action(nameof(Details), new { id });
-        ViewBag.OpenModal = TempData["OpenModal"];
-        ViewBag.DecisionReason = TempData["DecisionReason"];
-        ViewBag.DecisionMessage = TempData["DecisionMessage"];
+        ViewBag.ReturnUrl = returnUrl;
+        if (restoreDecision)
+        {
+            ViewBag.OpenModal = TempData["OpenModal"];
+            ViewBag.DecisionReason = TempData["DecisionReason"];
+            ViewBag.DecisionMessage = TempData["DecisionMessage"];
+        }
+        var id = application.ApplicationId;
         ViewBag.ApplicationId = id;
         ViewBag.MessageChannels = Array.Empty<ApplicationMessageChannelOption>();
         ViewBag.MessageTemplates = Array.Empty<ApplicationMessageTemplate>();
@@ -125,17 +155,16 @@ public class ApplicationsController : Controller
         if (CanMessage)
         {
             var actor = User.Identity?.Name ?? "System";
-            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(model.Application, model.Application.Student);
-            ViewBag.WhatsAppTarget = _whatsAppReviews.ManualTarget(model.Application, actor);
-            ViewBag.WhatsAppReviews = await _whatsAppReviews.ReviewsAsync(model.Application, actor);
+            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(application, application.Student);
+            ViewBag.WhatsAppTarget = _whatsAppReviews.ManualTarget(application, actor);
+            ViewBag.WhatsAppReviews = await _whatsAppReviews.ReviewsAsync(application, actor);
             ViewBag.MessageTemplates = ApplicationMessageTemplates.All
-                .Select(t => t with { Body = ApplicationMessageTemplates.Render(t.Key, model.Application) })
+                .Select(t => t with { Body = ApplicationMessageTemplates.Render(t.Key, application) })
                 .ToList();
             ViewBag.Messages = await _messaging.GetTimelineAsync(id);
-            if (TempData["MessageConfirmationId"] is int confirmationId)
+            if (restoreDecision && TempData["MessageConfirmationId"] is int confirmationId)
                 ViewBag.MessageConfirmation = await _messaging.GetMessageAsync(id, confirmationId);
         }
-        return View(model.Application);
     }
 
     [HttpPost]

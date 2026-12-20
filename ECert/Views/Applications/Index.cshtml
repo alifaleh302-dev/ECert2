@@ -39,6 +39,8 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/applications.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-list-patterns.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/identity-review.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/application-review.css" asp-append-version="true" />
 }
 
 <div class="applications-page">
@@ -216,7 +218,6 @@
             ApplicationStages.Withdrawn => "neutral",
             _ => "neutral"
         };
-        var invoice = application.Enrollment?.Invoice;
         <article class="application-mobile-card application-mobile-card--@stageTone">
             <div class="application-mobile-card__top">
                 <div class="application-mobile-card__lead">
@@ -234,7 +235,7 @@
                         }
                     }
                     <div class="application-mobile-card__identity">
-                        <a asp-action="Details" asp-route-id="@application.ApplicationId"
+                        <a asp-action="Details" asp-route-id="@application.ApplicationId" data-application-open="@application.ApplicationId"
                            class="application-mobile-card__number">@application.ApplicationNumber</a>
                         <div class="application-mobile-card__student">@application.Student?.FullName</div>
                         <div class="application-mobile-card__phone" dir="ltr">@application.Student?.Phone</div>
@@ -253,22 +254,7 @@
                     </span>
                 }
             </div>
-            <div class="application-mobile-card__actions u-list-row-actions">
-                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-primary" aria-label="مراجعة الطلب @application.ApplicationNumber" title="مراجعة الطلب"><i class="bi bi-eye" aria-hidden="true"></i></a>
-                @if (invoice != null)
-                {
-                    <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId"
-                       class="btn btn-sm btn-outline-primary" aria-label="عرض فاتورة @application.ApplicationNumber" title="عرض الفاتورة"><i class="bi bi-receipt" aria-hidden="true"></i></a>
-                }
-                @if (canManage && IsDecidable(application.Stage))
-                {
-                    <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                        <button type="submit" class="btn btn-sm btn-outline-success" aria-label="قبول الطلب @application.ApplicationNumber" title="قبول الطلب"><i class="bi bi-check2" aria-hidden="true"></i></button>
-                    </form>
-                }
-            </div>
+            <div class="application-mobile-card__actions"><partial name="_RowActions" model="application" /></div>
         </article>
     }
     @if (!Model.Items.Any())
@@ -278,6 +264,7 @@
 </div>
 
 
+<div id="applicationReviewWorkspace" class="application-review-workspace">
 <div class="a-card applications-table-card">
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
@@ -295,8 +282,8 @@
                         <th scope="col">الطالب</th>
                         <th scope="col">الدفعة</th>
                         <th scope="col">المرحلة</th>
-                        <th scope="col" class="d-none d-md-table-cell">التقديم</th>
-                        <th scope="col" class="d-none d-lg-table-cell">مهلة المقعد</th>
+                        <th scope="col" class="d-none d-md-table-cell application-workspace-extra">التقديم</th>
+                        <th scope="col" class="d-none d-lg-table-cell application-workspace-extra">مهلة المقعد</th>
                         <th scope="col"><span class="visually-hidden">إجراءات</span></th>
                     </tr>
                 </thead>
@@ -319,7 +306,6 @@
                                 ApplicationStages.Withdrawn => "neutral",
                                 _ => "neutral"
                             };
-                            var invoice = application.Enrollment?.Invoice;
                             <tr>
                                 @if (canManage)
                                 {
@@ -335,13 +321,13 @@
                                         }
                                     </td>
                                 }
-                                <td><a asp-action="Details" asp-route-id="@application.ApplicationId" class="fw-semibold">@application.ApplicationNumber</a></td>
+                                <td><a asp-action="Details" asp-route-id="@application.ApplicationId" data-application-open="@application.ApplicationId" class="fw-semibold"><bdi dir="ltr">@application.ApplicationNumber</bdi></a></td>
                                 <td>
                                     @if (application.StudentId > 0)
                                     {
                                         <a asp-controller="Students" asp-action="Details" asp-route-id="@application.StudentId">@application.Student?.FullName</a>
                                     }
-                                    <div class="text-muted small" dir="ltr">@application.Student?.Phone</div>
+                                    <div class="text-muted small application-workspace-phone"><bdi dir="ltr">@application.Student?.Phone</bdi></div>
                                 </td>
                                 <td class="small">
                                     <div>@application.Batch?.BatchCode</div>
@@ -350,8 +336,8 @@
                                 <td>
                                     <span class="a-badge a-badge--@stageTone">@ApplicationStages.Label(application.Stage)</span>
                                 </td>
-                                <td class="small d-none d-md-table-cell"><bdi dir="ltr">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></td>
-                                <td class="small d-none d-lg-table-cell">
+                                <td class="small d-none d-md-table-cell application-workspace-extra"><bdi dir="ltr">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></td>
+                                <td class="small d-none d-lg-table-cell application-workspace-extra">
                                     @if (application.SeatHeldUntil.HasValue)
                                     {
                                         <span class="@(holdExpired ? "text-danger fw-semibold" : "")"><bdi dir="ltr">@application.SeatHeldUntil.Value.ToString("yyyy-MM-dd HH:mm")</bdi></span>
@@ -362,21 +348,7 @@
                                     }
                                 </td>
                                 <td class="text-end">
-                                    <div class="u-list-row-actions">
-                                        <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-primary" aria-label="مراجعة الطلب @application.ApplicationNumber" title="مراجعة الطلب"><i class="bi bi-eye" aria-hidden="true"></i></a>
-                                        @if (invoice != null)
-                                        {
-                                            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId" class="btn btn-sm btn-outline-primary" aria-label="عرض فاتورة @application.ApplicationNumber" title="عرض الفاتورة"><i class="bi bi-receipt" aria-hidden="true"></i></a>
-                                        }
-                                        @if (canManage && IsDecidable(application.Stage))
-                                        {
-                                            <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post" class="d-inline">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                                <button type="submit" class="btn btn-sm btn-outline-success" aria-label="قبول الطلب @application.ApplicationNumber" title="قبول الطلب"><i class="bi bi-check2" aria-hidden="true"></i></button>
-                                            </form>
-                                        }
-                                    </div>
+                                    <partial name="_RowActions" model="application" />
                                 </td>
                             </tr>
                         }
@@ -392,6 +364,30 @@
         </div>
     </div>
 </div>
+
+<aside id="applicationReviewDock" class="identity-review-dock" aria-label="مراجعة طلب الالتحاق" hidden></aside>
+</div>
+<dialog id="applicationReviewSheet" class="identity-review-dialog" aria-label="مراجعة طلب الالتحاق"></dialog>
+<template id="applicationReviewStatus">
+    <div class="identity-review-content application-review-content">
+        <header class="identity-review-heading">
+            <div class="identity-review-heading__text"><h2>مراجعة طلب الالتحاق</h2></div>
+            <button type="button" class="identity-review-close" aria-label="إغلاق مراجعة الطلب" data-app-close><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </header>
+        <div class="identity-review-body application-review-status">
+            <p class="mb-0" role="status" data-app-status>جارٍ تحميل بيانات الطلب...</p>
+            <div class="d-flex flex-wrap gap-2" data-app-error hidden>
+                <button type="button" class="btn btn-outline-primary" data-app-retry>إعادة المحاولة</button>
+                <a class="btn btn-outline-secondary" data-app-fallback>فتح صفحة الطلب</a>
+            </div>
+        </div>
+    </div>
+</template>
+@if (ViewBag.ActiveReview is Application activeReview)
+{
+    <template id="applicationReviewInitial"><partial name="_ReviewPanel" model="activeReview" /></template>
+    <noscript><a asp-action="Details" asp-route-id="@activeReview.ApplicationId" class="btn btn-primary">متابعة مراجعة الطلب</a></noscript>
+}
 
 <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم طلبات الالتحاق"))" />
 
@@ -424,6 +420,8 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/application-details.js" asp-append-version="true"></script>
+    <script src="~/js/application-review.js" asp-append-version="true"></script>
     <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const checkboxes = Array.from(document.querySelectorAll('.application-checkbox'));

@@ -1,0 +1,388 @@
+@model ECert.Models.Application
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    bool canManageEnrollments = ViewBag.CanManageEnrollments is bool cme && cme;
+    bool canCompleteBatch = ViewBag.CanCompleteBatch is bool ccb && ccb;
+    var transferBatches = ViewBag.TransferBatches as List<CourseBatch> ?? new();
+    var student = Model.Student;
+    var batch = Model.Batch;
+    var enrollment = Model.Enrollment;
+    var invoice = enrollment?.Invoice;
+    var returnUrl = ViewBag.ReturnUrl as string;
+    var identityUnresolved = Model.IsIdentityUnresolved;
+    var stage = Model.Stage ?? ApplicationStages.UnderReview;
+    var isClosed = stage is ApplicationStages.Cancelled or ApplicationStages.Expired or ApplicationStages.Withdrawn;
+    var stageOrder = stage switch
+    {
+        ApplicationStages.Draft => 0,
+        ApplicationStages.UnderReview => 2,
+        ApplicationStages.CorrectionRequested => 2,
+        ApplicationStages.Approved or ApplicationStages.Rejected or ApplicationStages.Waitlisted => 3,
+        ApplicationStages.Enrolled => 4,
+        _ => -1
+    };
+
+    string StepState(int step) => stageOrder < 0 ? "upcoming" : stageOrder > step ? "done" : stageOrder == step ? "current" : "upcoming";
+    string StageTone(string s) => s switch
+    {
+        ApplicationStages.Enrolled => "success",
+        ApplicationStages.Approved => "warning",
+        ApplicationStages.Waitlisted => "warning",
+        ApplicationStages.CorrectionRequested => "warning",
+        ApplicationStages.UnderReview => "info",
+        ApplicationStages.Rejected => "danger",
+        ApplicationStages.Cancelled => "danger",
+        ApplicationStages.Expired => "neutral",
+        ApplicationStages.Withdrawn => "neutral",
+        _ => "neutral"
+    };
+
+    var decisionLabel = stage switch
+    {
+        ApplicationStages.Approved => "مقبول — بانتظار الدفع",
+        ApplicationStages.Rejected => "مرفوض",
+        ApplicationStages.Waitlisted => "قائمة الانتظار",
+        _ => "القرار"
+    };
+    var decisionTone = stage switch
+    {
+        ApplicationStages.Rejected => "danger",
+        ApplicationStages.Waitlisted => "warning",
+        ApplicationStages.Approved or ApplicationStages.Enrolled => "success",
+        _ => "neutral"
+    };
+    var decisionIcon = stage switch
+    {
+        ApplicationStages.Rejected => "bi-x-circle",
+        ApplicationStages.Waitlisted => "bi-hourglass-split",
+        ApplicationStages.Approved or ApplicationStages.Enrolled => "bi-check-circle",
+        _ => "bi-signpost-split"
+    };
+
+    var steps = new (string Label, string Icon, int Index)[]
+    {
+        ("قيد المراجعة", "bi-search", 2),
+        (decisionLabel, decisionIcon, 3),
+        ("مُسجَّل", "bi-patch-check", 4)
+    };
+
+    var holdExpired = Model.SeatHeldUntil.HasValue && Model.SeatHeldUntil.Value < DateTime.Now;
+    var currentTone = StageTone(stage);
+}
+<nav class="a-card mb-3" aria-label="مراحل الطلب">
+    <div class="a-card__body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="text-muted small">المرحلة الحالية</span>
+                <span class="a-badge a-badge--@currentTone fs-6">@ApplicationStages.Label(stage)</span>
+            </div>
+            @if (Model.DecisionAt.HasValue)
+            {
+                <span class="text-muted small">آخر قرار: @Model.DecisionAt.Value.ToString("yyyy-MM-dd HH:mm")</span>
+            }
+        </div>
+
+        <ol class="d-flex flex-wrap align-items-center gap-2 mb-0 ps-0 list-unstyled" aria-label="مسار الطلب">
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                var step = steps[i];
+                var state = StepState(step.Index);
+                var tone = state == "done" ? "success"
+                    : state == "current" ? (step.Index == 3 ? decisionTone : step.Index == 4 ? "success" : "brand")
+                    : "neutral";
+                var stepLabel = state == "done" ? $"مكتملة: {step.Label}" : state == "current" ? $"المرحلة الحالية: {step.Label}" : $"قادمة: {step.Label}";
+                <li class="a-badge a-badge--@tone @(state == "current" ? "fw-bold" : "")"
+                    aria-current="@(state == "current" ? "step" : "false")"
+                    aria-label="@stepLabel"
+                    style="@(state == "current" ? "box-shadow:0 0 0 2px currentColor;" : null)">
+                    <i class="bi @step.Icon" aria-hidden="true"></i>
+                    <span>@step.Label</span>
+                    @if (state == "done")
+                    {
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    }
+                </li>
+                @if (i < steps.Length - 1)
+                {
+                    <li class="text-muted" aria-hidden="true"><i class="bi bi-arrow-left"></i></li>
+                }
+            }
+        </ol>
+
+        @if (isClosed)
+        {
+            var closedTone = stage == ApplicationStages.Cancelled ? "danger" : stage == ApplicationStages.Expired ? "warning" : "neutral";
+            var closedIcon = stage == ApplicationStages.Cancelled ? "bi-x-octagon" : stage == ApplicationStages.Expired ? "bi-clock-history" : "bi-box-arrow-left";
+            var closedReason = string.IsNullOrWhiteSpace(Model.DecisionNote) ? null : Model.DecisionNote;
+            <div class="a-note a-note--@closedTone mt-3" role="alert">
+                <i class="bi @closedIcon" aria-hidden="true"></i>
+                <div>
+                    <div class="fw-bold">الطلب @ApplicationStages.Label(stage) — خارج المسار النشط</div>
+                    @if (closedReason != null)
+                    {
+                        <div>السبب: @closedReason</div>
+                    }
+                    else if (stage == ApplicationStages.Expired)
+                    {
+                        <div>انتهت مهلة حجز المقعد دون إتمام الإجراء المطلوب.</div>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="a-hint mt-3">المسار: قيد المراجعة ← قرار (قبول/رفض/قائمة انتظار) ← مُسجَّل. تُبرَز بالحدود المرحلة الحالية، ويعني «مقبول — بانتظار الدفع» أن المقعد محجوز مؤقتاً حتى انتهاء المهلة.</div>
+        }
+    </div>
+</nav>
+
+<div class="row g-3 application-details-grid">
+    <div class="col-lg-8">
+        <div class="a-card mb-3">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-person" aria-hidden="true"></i> بيانات المتقدم</h2>
+            </div>
+            <div class="a-card__body">
+                @if (identityUnresolved)
+                {
+                    <div class="alert alert-warning" role="status">
+                        هوية هذا الطلب غير محلولة بعد. البيانات أدناه كما أدخلها المتقدم، ولا يوجد سجل طالب مرتبط.
+                        استخدم <a asp-controller="IdentityReview" asp-action="Details" asp-route-id="@Model.ApplicationId">مراجعة الهوية</a>
+                        للربط بطالب موجود أو إنشاء طالب جديد.
+                    </div>
+                }
+                @if (student != null)
+                {
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="text-muted small">الاسم</div>
+                            <div class="fw-semibold">@student.FullName</div>
+                            <div class="text-muted small" dir="ltr">@student.StudentNumber</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">الهاتف / البريد</div>
+                            <div dir="ltr">@student.Phone</div>
+                            <div class="text-muted small" dir="ltr">@student.Email</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">الجنس</div>
+                            <div>@(student.Gender == "Male" ? "ذكر" : student.Gender == "Female" ? "أنثى" : "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">البيانات الأكاديمية</div>
+                            <div>@(student.UniversityNameSnapshot ?? "—") / @(student.CollegeNameSnapshot ?? "—")</div>
+                            <div class="text-muted small">@(student.SpecializationNameSnapshot) @(student.AcademicLevel)</div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="text-muted small">الاسم بالعربية</div>
+                            <div class="fw-semibold">@(Model.SubmittedFullNameArabic ?? "—")</div>
+                            <div class="text-muted small" dir="ltr">@(Model.SubmittedFullNameEnglish ?? "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">الهاتف / البريد</div>
+                            <div dir="ltr">@(Model.SubmittedPhone ?? "—")</div>
+                            <div class="text-muted small" dir="ltr">@(Model.SubmittedEmail ?? "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">الجنس</div>
+                            <div>@(Model.SubmittedGender == "Male" ? "ذكر" : Model.SubmittedGender == "Female" ? "أنثى" : "—")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted small">البيانات الأكاديمية</div>
+                            <div>@(Model.SubmittedUniversityName ?? "—") / @(Model.SubmittedCollegeName ?? "—")</div>
+                            <div class="text-muted small">@(Model.SubmittedSpecializationName) @(Model.SubmittedAcademicLevel)</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="a-card mb-3">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-receipt" aria-hidden="true"></i> الرسوم المختارة</h2>
+            </div>
+            <div class="a-card__body a-card__body--flush">
+                <table class="table a-table align-middle mb-0">
+                    <thead>
+                        <tr><th>الرسم</th><th>المبلغ</th><th>الحالة</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Fees.Any())
+                        {
+                            @foreach (var fee in Model.Fees)
+                            {
+                                <tr>
+                                    <td>@fee.Name</td>
+                                    <td>@fee.Amount.ToString("N2") @Currency.Symbol</td>
+                                    <td>
+                                        @if (fee.IsSelected)
+                                        {
+                                            <span class="badge bg-success-subtle text-success-emphasis">مختار</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis">غير مختار</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr><td colspan="3" class="text-muted">لا توجد رسوم اختيارية لهذه الدورة.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="a-card mb-3">
+            <div class="a-card__header">
+                <h2 class="a-card__title"><i class="bi bi-diagram-3" aria-hidden="true"></i> المسار</h2>
+            </div>
+            <div class="a-card__body">
+                <div class="mb-3">
+                    <div class="text-muted small">المرحلة الحالية</div>
+                    <span class="a-badge a-badge--@currentTone fs-6">@ApplicationStages.Label(stage)</span>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">الدفعة</div>
+                    <div>@batch?.BatchCode — @Model.Course?.CourseNameArabic</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">تاريخ التقديم</div>
+                    <div>@Model.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</div>
+                </div>
+                <div class="mb-2">
+                    <div class="text-muted small">القرار</div>
+                    <div>@(Model.DecisionAt?.ToString("yyyy-MM-dd HH:mm") ?? "—") @(string.IsNullOrWhiteSpace(Model.DecidedBy) ? "" : $"• {Model.DecidedBy}")</div>
+                </div>
+
+                @if (stage == ApplicationStages.Waitlisted)
+                {
+                    <div class="a-note a-note--warning mb-2" role="status">
+                        <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold">الطلب في قائمة الانتظار</div>
+                            <div>يُرقّى تلقائياً عند توفر مقعد، أو يمكن قبوله يدوياً من الإجراءات.</div>
+                            @if (Model.WaitlistedAt.HasValue)
+                            {
+                                <div class="small">منذ @Model.WaitlistedAt.Value.ToString("yyyy-MM-dd HH:mm")</div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (Model.SeatHeldUntil.HasValue)
+                {
+                    <div class="a-note @(holdExpired ? "a-note--danger" : "a-note--warning") mb-2" role="status">
+                        <i class="bi @(holdExpired ? "bi-alarm" : "bi-hourglass-split")" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold">@(holdExpired ? "انتهت مهلة حجز المقعد" : "المقعد محجوز مؤقتاً")</div>
+                            <div>@Model.SeatHeldUntil.Value.ToString("yyyy-MM-dd HH:mm")</div>
+                            @if (!holdExpired)
+                            {
+                                <div class="small">يُثبَّت المقعد عند اكتمال الدفع قبل هذا الموعد.</div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.RejectionReason))
+                {
+                    <div class="a-note a-note--danger mb-2" role="alert">
+                        <i class="bi bi-x-octagon" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold">سبب الرفض</div>
+                            <div>@Model.RejectionReason</div>
+                        </div>
+                    </div>
+                }
+
+                @if (stage == ApplicationStages.Cancelled && !string.IsNullOrWhiteSpace(Model.DecisionNote))
+                {
+                    <div class="a-note a-note--danger mb-2" role="alert">
+                        <i class="bi bi-x-octagon" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold">سبب الإلغاء</div>
+                            <div>@Model.DecisionNote</div>
+                        </div>
+                    </div>
+                }
+                @if (enrollment != null)
+                {
+                    <hr />
+                    <div class="mb-2">
+                        <div class="text-muted small">القيد</div>
+                        <div>@enrollment.RequestNumber — <span class="a-badge a-badge--@(EnrollmentStatuses.OccupiesSeat(enrollment.Status) ? "success" : "neutral")">@EnrollmentStatuses.Label(enrollment.Status)</span></div>
+                    </div>
+                    @if (invoice != null)
+                    {
+                        <div class="mb-2">
+                            <div class="text-muted small">الفاتورة</div>
+                            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId">@invoice.InvoiceNumber</a>
+                            <span class="text-muted small">— @invoice.TotalAmount.ToString("N2") @Currency.Symbol (@invoice.Status)</span>
+                        </div>
+                    }
+
+                    @if (canManageEnrollments && EnrollmentStatuses.OccupiesSeat(enrollment.Status))
+                    {
+                        <hr />
+                        <div class="fw-bold small mb-2">إجراءات القيد</div>
+                        <form asp-action="Withdraw" method="post" class="mb-2"
+                              data-confirm="تأكيد انسحاب الطالب وتحرير المقعد؟" data-confirm-tone="danger">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@enrollment.RegistrationId" />
+                            <input type="hidden" name="reason" value="انسحاب من صفحة الطلب" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-outline-danger w-100">
+                                <i class="bi bi-box-arrow-left"></i> انسحاب القيد
+                            </button>
+                        </form>
+
+                        @if (transferBatches.Any())
+                        {
+                            <form asp-action="Transfer" method="post" class="mb-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@enrollment.RegistrationId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <label class="form-label small mb-1" for="targetBatchId">نقل إلى دفعة</label>
+                                <div class="d-flex gap-2">
+                                    <select id="targetBatchId" name="targetBatchId" class="form-select form-select-sm" required>
+                                        <option value="">اختر الدفعة</option>
+                                        @foreach (var sibling in transferBatches)
+                                        {
+                                            <option value="@sibling.BatchId">@sibling.BatchCode — @BatchStatuses.Label(sibling.Status)</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">نقل</button>
+                                </div>
+                            </form>
+                        }
+
+                        @if (canCompleteBatch)
+                        {
+                            <form asp-action="CompleteBatch" method="post"
+                                  data-confirm="إغلاق الدفعة يحوّل القيود النشطة إلى مكتملة. هل تريد المتابعة؟">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="batchId" value="@batch!.BatchId" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <button type="submit" class="btn btn-outline-primary w-100">
+                                    <i class="bi bi-check2-square"></i> إغلاق الدفعة
+                                </button>
+                            </form>
+                        }
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>

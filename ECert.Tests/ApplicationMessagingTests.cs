@@ -310,6 +310,17 @@ public class ApplicationMessagingTests
         var client = await SignInAsync(user.Username, user.Password);
 
         Assert.True(await client.IsDeniedAsync($"/Applications/Details/{other.ApplicationId}"));
+        Assert.True(await client.IsDeniedAsync($"/Applications?reviewId={other.ApplicationId}&panel=true"));
+        Assert.True(await client.IsDeniedAsync($"/Applications?reviewId={other.ApplicationId}"));
+
+        using var panel = await client.GetAsync($"/Applications?reviewId={allowed.ApplicationId}&panel=true");
+        panel.EnsureSuccessStatusCode();
+        Assert.True(panel.Headers.CacheControl?.NoStore == true);
+        var markup = await panel.Content.ReadAsStringAsync();
+        Assert.Contains($"data-application-review=\"{allowed.ApplicationId}\"", markup);
+        Assert.DoesNotContain("admin-shell", markup);
+        Assert.DoesNotContain("approveDecisionModal", markup);
+
 
         var outOfScope = await client.PostFormAsync(
             "/portal/login",
