@@ -135,29 +135,7 @@
 <div class="identity-review-page">
 <header class="u-list-title"><h1>@ViewData["Title"]</h1></header>
 
-<section class="a-kpis mb-4" aria-label="ملخص مراجعة الهوية">
-    <partial name="_KpiCard" model="@(new KpiCard { Label = "هويات غير محلولة", Value = unresolvedCount.ToString(), Icon = "bi-person-badge", Tone = "brand", Href = Url.Action("Index"), Hint = "كل الطلبات" })" />
-    <partial name="_KpiCard" model="@(new KpiCard { Label = "جديدة بلا تطابق", Value = newCount.ToString(), Icon = "bi-person-plus", Tone = "success", Href = Url.Action("Index", new { accountStatus = "new" }), Hint = "تحتاج إنشاء طالب" })" />
-    <partial name="_KpiCard" model="@(new KpiCard { Label = "مطابقة لحساب", Value = matchedCount.ToString(), Icon = "bi-person-check", Tone = "info", Href = Url.Action("Index", new { accountStatus = "matched" }), Hint = "راجع الربط" })" />
-    <partial name="_KpiCard" model="@(new KpiCard { Label = "معلّقة أكثر من 3 أيام", Value = staleCount.ToString(), Icon = "bi-hourglass-split", Tone = "warning", Href = Url.Action("Index", new { staleOnly = "true" }), Hint = "تحتاج متابعة" })" />
-</section>
-
 <div class="identity-queue-controls" id="identityQueueControls">
-<nav class="a-segmented mb-3" aria-label="تصفية سريعة لطلبات الهوية">
-    @foreach (var qf in quickFilters)
-    {
-        <a asp-action="Index"
-           asp-route-accountStatus="@qf.AccountStatus"
-           asp-route-phoneVerified="@(qf.PhoneVerified.HasValue ? qf.PhoneVerified.Value.ToString().ToLowerInvariant() : null)"
-           asp-route-staleOnly="@(qf.Stale ? "true" : null)"
-           class="a-segmented__item @(activeQuick == qf.Key ? "is-active" : "")"
-           aria-current="@(activeQuick == qf.Key ? "page" : "false")">
-            <i class="bi @qf.Icon" aria-hidden="true"></i> @qf.Label
-            <span class="a-segmented__count">@qf.Count</span>
-        </a>
-    }
-</nav>
-
 <form method="get" class="a-toolbar @(chips.Count > 0 ? "is-mobile-open" : "")" role="search" aria-label="تصفية طلبات الهوية" id="identityFilterForm">
     <div class="a-toolbar__field a-toolbar__field--grow">
         <label class="a-field__label visually-hidden" for="identitySearch">بحث</label>
@@ -274,6 +252,21 @@
         </div>
     </div>
 </form>
+
+<nav class="a-segmented mb-3" aria-label="تصفية سريعة لطلبات الهوية">
+    @foreach (var qf in quickFilters)
+    {
+        <a asp-action="Index"
+           asp-route-accountStatus="@qf.AccountStatus"
+           asp-route-phoneVerified="@(qf.PhoneVerified.HasValue ? qf.PhoneVerified.Value.ToString().ToLowerInvariant() : null)"
+           asp-route-staleOnly="@(qf.Stale ? "true" : null)"
+           class="a-segmented__item @(activeQuick == qf.Key ? "is-active" : "")"
+           aria-current="@(activeQuick == qf.Key ? "page" : "false")">
+            <i class="bi @qf.Icon" aria-hidden="true"></i> @qf.Label
+            <span class="a-segmented__count">@qf.Count</span>
+        </a>
+    }
+</nav>
 
 @if (chips.Count > 0)
 {

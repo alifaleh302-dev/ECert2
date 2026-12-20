@@ -34,3 +34,11 @@
  .identity-review-page .u-list-selection{position:static}
  .identity-review-page .u-list-selection__actions{gap:4px}
 }
+.identity-review-page #identityFilterForm{margin-block-end:8px}
+@media(max-width:767.98px){
+ .applications-page #applicationsFilterForm:not(.is-mobile-open) .a-toolbar__actions{display:flex;flex:0 0 auto;width:auto;padding:0}
+ .applications-page #applicationsFilterForm:not(.is-mobile-open) .a-toolbar__actions>a{display:none}
+ .applications-page #applicationsFilterForm:not(.is-mobile-open) .a-toolbar__field--grow{flex:1 1 0;min-width:0}
+ .applications-page #applicationsFilterForm:not(.is-mobile-open) .a-toolbar__actions>.btn{min-height:38px;padding-inline:8px}
+ .identity-review-page .u-list-selection .btn{padding-inline:6px;font-size:.75rem}
+}

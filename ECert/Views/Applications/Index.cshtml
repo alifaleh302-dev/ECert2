@@ -63,38 +63,6 @@
     </div>
 </header>
 
-<nav class="a-segmented mb-3" aria-label="تصفية الطلبات حسب المرحلة">
-    @foreach (var tab in tabs)
-    {
-        var isActive = string.Equals(activeStage, tab.Stage, StringComparison.OrdinalIgnoreCase);
-        var count = string.IsNullOrEmpty(tab.Stage)
-            ? counts.Values.Sum()
-            : counts.GetValueOrDefault(tab.Stage);
-        <a asp-action="Index" asp-route-stage="@(string.IsNullOrEmpty(tab.Stage) ? null : tab.Stage)"
-           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId" asp-route-search="@activeSearch"
-           class="a-segmented__item @(isActive ? "is-active" : "")"
-           aria-current="@(isActive ? "page" : "false")">
-            @tab.Label <span class="a-segmented__count">@count</span>
-        </a>
-    }
-</nav>
-
-<div class="a-result-count mb-2" role="status" data-page="@Model.Page" data-page-size="@Model.PageSize" data-total="@Model.TotalCount">
-    <span>عرض <strong>@Model.TotalCount</strong> طلب</span>
-    @if (!string.IsNullOrEmpty(activeStage))
-    {
-        <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
-    }
-    <button type="button" class="applications-filter-toggle" id="applicationsFilterToggle"
-            aria-controls="applicationsFilterForm" aria-expanded="@(hasSecondaryFilters ? "true" : "false")">
-        <i class="bi bi-funnel" aria-hidden="true"></i> الفلاتر
-        @if (hasSecondaryFilters)
-        {
-            <span class="applications-filter-toggle__count">@((selectedCourseId.HasValue ? 1 : 0) + (selectedBatchId.HasValue ? 1 : 0))</span>
-        }
-    </button>
-</div>
-
 <form method="get" class="a-toolbar @(hasSecondaryFilters ? "is-mobile-open" : "")" role="search" aria-label="تصفية طلبات الالتحاق" id="applicationsFilterForm">
     <input type="hidden" name="stage" value="@activeStage" />
     <div class="a-toolbar__field a-toolbar__field--grow">
@@ -143,6 +111,38 @@
         <a asp-action="Index" class="btn btn-outline-secondary">مسح</a>
     </div>
 </form>
+
+<nav class="a-segmented mb-3" aria-label="تصفية الطلبات حسب المرحلة">
+    @foreach (var tab in tabs)
+    {
+        var isActive = string.Equals(activeStage, tab.Stage, StringComparison.OrdinalIgnoreCase);
+        var count = string.IsNullOrEmpty(tab.Stage)
+            ? counts.Values.Sum()
+            : counts.GetValueOrDefault(tab.Stage);
+        <a asp-action="Index" asp-route-stage="@(string.IsNullOrEmpty(tab.Stage) ? null : tab.Stage)"
+           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId" asp-route-search="@activeSearch"
+           class="a-segmented__item @(isActive ? "is-active" : "")"
+           aria-current="@(isActive ? "page" : "false")">
+            @tab.Label <span class="a-segmented__count">@count</span>
+        </a>
+    }
+</nav>
+
+<div class="a-result-count mb-2" role="status" data-page="@Model.Page" data-page-size="@Model.PageSize" data-total="@Model.TotalCount">
+    <span>عرض <strong>@Model.TotalCount</strong> طلب</span>
+    @if (!string.IsNullOrEmpty(activeStage))
+    {
+        <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
+    }
+    <button type="button" class="applications-filter-toggle" id="applicationsFilterToggle"
+            aria-controls="applicationsFilterForm" aria-expanded="@(hasSecondaryFilters ? "true" : "false")">
+        <i class="bi bi-funnel" aria-hidden="true"></i> الفلاتر
+        @if (hasSecondaryFilters)
+        {
+            <span class="applications-filter-toggle__count">@((selectedCourseId.HasValue ? 1 : 0) + (selectedBatchId.HasValue ? 1 : 0))</span>
+        }
+    </button>
+</div>
 
 @if (selectedCourse != null || selectedBatch != null)
 {
