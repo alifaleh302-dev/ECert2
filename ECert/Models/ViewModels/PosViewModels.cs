@@ -80,7 +80,8 @@ public sealed class PosBatchOption
     public int BatchId { get; init; }
     public string Code { get; init; } = string.Empty;
     public string? Name { get; init; }
-    public int Seats { get; init; }
+    /// <summary>Remaining seats for a capped batch; null when there is no cap.</summary>
+    public int? Seats { get; init; }
     public decimal Price { get; init; }
     public decimal CertificateFee { get; init; }
     public string? CertificateFeeName { get; init; }

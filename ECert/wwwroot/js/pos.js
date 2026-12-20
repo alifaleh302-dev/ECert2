@@ -94,6 +94,7 @@
         const course = selectedCourse();
         return (course?.batches || []).find((b) => String(b.batchId) === String(state.selectedBatchId)) || null;
     };
+    const batchAvailable = (batch) => Boolean(batch && !batch.isFull);
     const selectedStudent = () => state.studentResults.find((s) => String(s.id) === String(state.selectedStudentId)) || null;
     const enrolledCourseIds = () => new Set((selectedStudent()?.enrolledCourseIds || []).map(Number));
     const availableCourses = () => {
@@ -310,7 +311,7 @@
         if (state.courseActiveIndex >= items.length) state.courseActiveIndex = 0;
         box.innerHTML = items.map((course, index) => {
             const selected = String(course.courseId) === String(state.selectedCourseId);
-            const openBatches = (course.batches || []).filter((batch) => batch.seats > 0).length;
+            const openBatches = (course.batches || []).filter(batchAvailable).length;
             return `
             <button class="course-row ${selected ? 'is-active' : ''} ${index === state.courseActiveIndex ? 'is-cursor' : ''}"
                     data-course="${course.courseId}" data-index="${index}" type="button" role="option"
@@ -347,15 +348,15 @@
         const strip = $('#batchStrip');
         if (!strip) return;
         const list = selectedCourse()?.batches || [];
-        if (!list.some((b) => String(b.batchId) === String(state.selectedBatchId) && b.seats > 0)) {
-            const first = list.find((b) => b.seats > 0);
+        if (!list.some((b) => String(b.batchId) === String(state.selectedBatchId) && batchAvailable(b))) {
+            const first = list.find(batchAvailable);
             state.selectedBatchId = first ? first.batchId : (list[0]?.batchId ?? null);
         }
         strip.innerHTML = list.length
             ? list.map((batch) => `
-                <button class="batch-chip ${String(batch.batchId) === String(state.selectedBatchId) ? 'is-active' : ''} ${batch.seats === 0 ? 'is-full' : ''}" data-batch="${batch.batchId}" type="button" ${batch.seats === 0 ? 'disabled' : ''}>
+                <button class="batch-chip ${String(batch.batchId) === String(state.selectedBatchId) ? 'is-active' : ''} ${batch.isFull ? 'is-full' : ''}" data-batch="${batch.batchId}" type="button" ${batch.isFull ? 'disabled' : ''}>
                     <b>${escapeHtml(batch.code || '')}</b>
-                    <small>${batch.seats === 0 ? 'ممتلئة' : `${batch.seats} مقاعد`}</small>
+                    <small>${batch.isFull ? 'ممتلئة' : batch.seats === null ? 'بلا حد' : `${batch.seats} مقاعد`}</small>
                 </button>`).join('')
             : `<p class="muted" style="font-size:11px;padding:2px">لا توجد دفعات متاحة لهذه الدورة.</p>`;
     }
@@ -387,13 +388,11 @@
 
     function canStep2() {
         const batch = selectedBatch();
-        return Boolean(batch && batch.seats > 0 && (!courseRequiresAcademic() || academicComplete()));
+        return batchAvailable(batch) && (!courseRequiresAcademic() || academicComplete());
     }
 
     function canCreateRegistration() {
-        const batch = selectedBatch();
-        return Boolean(canStep1() && batch && batch.seats > 0 &&
-            (!courseRequiresAcademic() || academicComplete()));
+        return canStep1() && canStep2();
     }
 
     function updateMobileRegActions() {
@@ -460,7 +459,9 @@
                 <div class="course-preview">
                     <span class="course-preview__icon">${icon('receipt')}</span>
                     <div class="course-preview__main"><b>${escapeHtml(course.name)}</b><small>${escapeHtml(batch?.duration || course.meta || '')} · دفعة ${escapeHtml(batch?.code || '—')}</small></div>
-                    <div class="course-preview__seats"><b>${batch?.seats ?? 0}</b><span>مقعد متاح</span></div>
+                    <div class="course-preview__seats">${batch?.seats === null
+                        ? '<b>بلا حد</b><span>لعدد الطلاب</span>'
+                        : `<b>${batch?.seats ?? 0}</b><span>مقعد متاح</span>`}</div>
                 </div>
 
                 ${course.requiresAcademicDetails ? `<div class="academic-preview ${academicReady ? 'is-ready' : ''}">
@@ -519,7 +520,7 @@
         if (list.some((course) => String(course.courseId) === String(state.selectedCourseId))) return;
         const first = list[0];
         state.selectedCourseId = first ? first.courseId : null;
-        state.selectedBatchId = (first?.batches || []).find((b) => b.seats > 0)?.batchId
+        state.selectedBatchId = (first?.batches || []).find(batchAvailable)?.batchId
             ?? first?.batches?.[0]?.batchId ?? null;
     }
 
@@ -541,7 +542,7 @@
         setCourseQuery('');
         $('#courseSearch')?.blur();
         const list = selectedCourse()?.batches || [];
-        state.selectedBatchId = (list.find((b) => b.seats > 0) || list[0])?.batchId ?? null;
+        state.selectedBatchId = (list.find(batchAvailable) || list[0])?.batchId ?? null;
         state.certificateSelected = true;
         renderCourseResults();
         renderBatchStrip();
@@ -652,7 +653,7 @@
         }
         const batch = selectedBatch();
         if (!batch) return 'اختر دورة ودفعة متاحة قبل إنشاء التسجيل.';
-        if (batch.seats <= 0) return 'الدفعة المختارة ممتلئة. اختر دفعة أخرى.';
+        if (!batchAvailable(batch)) return 'الدفعة المختارة ممتلئة. اختر دفعة أخرى.';
         if (courseRequiresAcademic() && !academicComplete()) {
             return 'هذه الدورة تتطلب البيانات الجامعية: أكمل الجامعة والكلية والتخصص والمستوى.';
         }
