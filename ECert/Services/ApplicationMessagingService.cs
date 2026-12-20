@@ -50,19 +50,22 @@ public class ApplicationMessagingService
     private readonly IWhatsAppQueue _queue;
     private readonly IStudentMessageSender _sender;
     private readonly AuditLogService _audit;
+    private readonly ApplicationWhatsAppReviewService _reviews;
 
     public ApplicationMessagingService(
         ECertDbContext db,
         ApplicationMessagingPolicy policy,
         IWhatsAppQueue queue,
         IStudentMessageSender sender,
-        AuditLogService audit)
+        AuditLogService audit,
+        ApplicationWhatsAppReviewService reviews)
     {
         _db = db;
         _policy = policy;
         _queue = queue;
         _sender = sender;
         _audit = audit;
+        _reviews = reviews;
     }
 
     public async Task<ApplicationMessageSendResult> SendAsync(
@@ -72,7 +75,8 @@ public class ApplicationMessagingService
         string? templateKey,
         string actor,
         IReadOnlyCollection<int>? allowedCourseIds,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ApplicationWhatsAppCheck? staffCheck = null)
     {
         var application = await _db.Applications
             .Include(a => a.Student)
@@ -111,7 +115,30 @@ public class ApplicationMessagingService
                 $"نص الرسالة مطلوب وألا يتجاوز {ApplicationMessagingRules.MaxBodyLength} حرفاً.");
         }
 
+        var isWhatsApp = normalizedChannel == ApplicationMessageChannels.WhatsApp;
         var recipient = await _policy.ResolveVerifiedRecipientAsync(application, application.Student, normalizedChannel, ct);
+        var staffAttested = false;
+        if (isWhatsApp && staffCheck is not null)
+        {
+            var phone = ApplicationWhatsAppReviewService.PhoneFor(application);
+            if (phone is null || !_reviews.MatchesManualTarget(application, actor, phone, staffCheck.Token))
+                return Result(ApplicationMessageSendStatus.Invalid, null, normalizedChannel, null, messageBody,
+                    "لم يعد الرقم مطابقًا للمعاينة. افتح الطلب مجددًا وراجع الرقم قبل الإرسال.");
+
+            if (recipient is null)
+            {
+                if (!await _reviews.IsManualChannelEnabledAsync(application.StudentId, ct))
+                    return Result(ApplicationMessageSendStatus.Invalid, null, normalizedChannel, null, messageBody,
+                        "إرسال واتساب غير مسموح لهذا الطلب حاليًا.");
+                if (!ApplicationWhatsAppReviewService.IsOrdinaryContent(messageBody))
+                    return Result(ApplicationMessageSendStatus.Invalid, null, normalizedChannel, null, messageBody,
+                        "لا ترسل رموز الدخول أو روابط استرجاع الحساب من هذا المسار.");
+                recipient = new ApplicationMessageRecipient(normalizedChannel, phone,
+                    StudentOtpService.Mask(phone, normalizedChannel),
+                    application.SubmittedFullNameArabic ?? application.Student?.FullName ?? application.ApplicationNumber);
+                staffAttested = true;
+            }
+        }
         if (recipient is null)
         {
             await AuditRejectedAsync(applicationId, actor, normalizedChannel, null, messageBody,
@@ -145,7 +172,7 @@ public class ApplicationMessagingService
         _db.ApplicationMessages.Add(message);
         await _db.SaveChangesAsync(ct);
 
-        await DeliverAsync(message, application, recipient, actor, "SendApplicationMessage", ct);
+        await DeliverAsync(message, application, recipient, actor, staffAttested ? "ConfirmApplicationWhatsAppManual" : "SendApplicationMessage", ct, staffAttested);
         return ToResult(message);
     }
 
@@ -158,6 +185,7 @@ public class ApplicationMessagingService
     {
         var message = await _db.ApplicationMessages
             .Include(m => m.Application)!.ThenInclude(a => a!.Student)
+            .Include(m => m.Notification)
             .FirstOrDefaultAsync(m => m.MessageId == messageId, ct);
 
         if (message?.Application is null || message.ApplicationId != applicationId)
@@ -183,9 +211,14 @@ public class ApplicationMessagingService
                 message.Body, "لا يمكن إعادة المحاولة إلا لرسالة فاشلة.");
         }
 
+        if (message.Notification?.RelatedEntityType == ApplicationWhatsAppReviewService.ConfirmedManualEntity)
+            return Result(ApplicationMessageSendStatus.Unverified, messageId, message.Channel, message.MaskedRecipient,
+                message.Body, "يلزم إرسال جديد بعد مراجعة الرقم وتأكيده لهذه المحاولة.");
+
         var recipient = await _policy.ResolveVerifiedRecipientAsync(
             message.Application, message.Application.Student, message.Channel, ct);
-        if (recipient is null)
+        if (recipient is null || (message.Channel == ApplicationMessageChannels.WhatsApp &&
+            recipient.Destination != message.Recipient))
         {
             await AuditRejectedAsync(applicationId, actor, message.Channel, message.MaskedRecipient, message.Body,
                 ApplicationMessageSendStatus.Unverified, "وجهة القناة غير موثّقة.");
@@ -225,7 +258,8 @@ public class ApplicationMessagingService
             .Select(m => new ApplicationMessageTimelineItem(
                 m.MessageId, m.CreatedAt, m.CreatedBy, m.Channel, m.MaskedRecipient,
                 m.Status, m.Body, m.ErrorMessage, m.RetryCount,
-                m.Status == ApplicationMessageStatuses.Failed))
+                m.Status == ApplicationMessageStatuses.Failed &&
+                (m.Notification == null || m.Notification.RelatedEntityType != ApplicationWhatsAppReviewService.ConfirmedManualEntity)))
             .ToListAsync(ct);
     }
 
@@ -239,7 +273,8 @@ public class ApplicationMessagingService
             .Select(m => new ApplicationMessageTimelineItem(
                 m.MessageId, m.CreatedAt, m.CreatedBy, m.Channel, m.MaskedRecipient,
                 m.Status, m.Body, m.ErrorMessage, m.RetryCount,
-                m.Status == ApplicationMessageStatuses.Failed))
+                m.Status == ApplicationMessageStatuses.Failed &&
+                (m.Notification == null || m.Notification.RelatedEntityType != ApplicationWhatsAppReviewService.ConfirmedManualEntity)))
             .FirstOrDefaultAsync(ct);
     }
 
@@ -267,7 +302,8 @@ public class ApplicationMessagingService
         ApplicationMessageRecipient recipient,
         string actor,
         string auditAction,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool staffAttested = false)
     {
         if (message.Channel == ApplicationMessageChannels.Email)
         {
@@ -282,13 +318,21 @@ public class ApplicationMessagingService
         else
         {
             var notification = await SyncWhatsAppRowAsync(message, recipient, ct);
+            if (staffAttested)
+            {
+                notification.RelatedEntityType = ApplicationWhatsAppReviewService.ConfirmedManualEntity;
+                notification.ShowInPortal = false;
+            }
             await _db.SaveChangesAsync(ct);
             message.NotificationId = notification.NotificationId;
             message.UpdatedAt = DateTime.Now;
             await _db.SaveChangesAsync(ct);
 
+            await _audit.LogAsync(actor, auditAction, ApplicationMessageEntity, message.MessageId, null,
+                BuildAuditSummary(message, application));
             await _queue.EnqueueAsync(new WhatsAppMessageJob(
                 notification.NotificationId, recipient.DisplayName, recipient.Destination, message.Body));
+            return;
         }
 
         await _audit.LogAsync(actor, auditAction, ApplicationMessageEntity, message.MessageId, null,
@@ -357,9 +401,9 @@ public class ApplicationMessagingService
             }
 
             if (!rows.TryGetValue(notificationId, out var row)) continue;
-            if (row.Status is not (ApplicationMessageStatuses.Sent or ApplicationMessageStatuses.Failed)) continue;
+            if (row.Status is not (ApplicationMessageStatuses.Sent or ApplicationMessageStatuses.Failed or NotificationRoutingService.StoppedStatus)) continue;
 
-            message.Status = row.Status;
+            message.Status = row.Status == NotificationRoutingService.StoppedStatus ? ApplicationMessageStatuses.Failed : row.Status;
             message.ErrorMessage = row.ErrorMessage;
             message.SentAt = row.SentAt;
             message.UpdatedAt = DateTime.Now;

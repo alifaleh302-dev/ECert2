@@ -34,6 +34,7 @@ public class EnrollmentWorkflowService
     private readonly AuditLogService _audit;
     private readonly NotificationService _notifications;
     private readonly ApplicationMessagingPolicy _messagingPolicy;
+    private readonly ApplicationWhatsAppReviewService _whatsAppReviews;
     private readonly StudentEnrollmentStatusService _enrollmentStatus;
     private readonly NumberSequenceService _numbers;
 
@@ -45,6 +46,7 @@ public class EnrollmentWorkflowService
         AuditLogService audit,
         NotificationService notifications,
         ApplicationMessagingPolicy messagingPolicy,
+        ApplicationWhatsAppReviewService whatsAppReviews,
         StudentEnrollmentStatusService enrollmentStatus,
         NumberSequenceService numbers)
     {
@@ -55,6 +57,7 @@ public class EnrollmentWorkflowService
         _audit = audit;
         _notifications = notifications;
         _messagingPolicy = messagingPolicy;
+        _whatsAppReviews = whatsAppReviews;
         _enrollmentStatus = enrollmentStatus;
         _numbers = numbers;
     }
@@ -280,13 +283,10 @@ public class EnrollmentWorkflowService
         await _audit.LogAsync(by, "Cancel", "Application", application.ApplicationId, null,
             $"Reason: {reason ?? "-"}");
 
-        if (application.Student is { } student)
-        {
-            await NotifyApplicantAsync(student, "ApplicationCancelled",
-                $"تم إلغاء طلبك {application.ApplicationNumber}." +
-                (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
-                "Application", application.ApplicationId, ct);
-        }
+        await NotifyApplicantAsync(application.Student, "ApplicationCancelled",
+            $"تم إلغاء طلبك {application.ApplicationNumber}." +
+            (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
+            "Application", application.ApplicationId, ct);
 
         if (application.BatchId > 0)
         {
@@ -910,18 +910,33 @@ public class EnrollmentWorkflowService
         }
     }
 
-    /// <summary>
-    /// Automatic lifecycle notifications are for verified student accounts only. A guest application
-    /// gets just the OTP and employee messages; the employee log is the visible channel until the
-    /// contact is verified.
-    /// </summary>
     private async Task NotifyApplicantAsync(Student? student, string type, string message,
         string entityType, int entityId, CancellationToken ct)
     {
-        if (!_messagingPolicy.ShouldSendAutomaticNotifications(student)) return;
+        var query = _db.Applications.Include(a => a.Student);
+        var app = entityType == "Application"
+            ? await query.FirstOrDefaultAsync(a => a.ApplicationId == entityId, ct)
+            : await query.FirstOrDefaultAsync(a => a.EnrollmentId == entityId, ct);
+        var existingStudentFlow = _messagingPolicy.ShouldSendAutomaticNotifications(student);
+        if (app is null)
+        {
+            // Existing standalone enrollment flows have no application where staff could review it.
+            if (existingStudentFlow)
+                await _notifications.SendAsync(student!.FullName, student.Phone, student.Email, type, message,
+                    "WhatsApp", entityType, entityId, studentId: student.StudentId, ct: ct);
+            return;
+        }
 
-        await _notifications.SendAsync(student!.FullName, student.Phone, student.Email, type, message,
-            "WhatsApp", entityType, entityId, studentId: student.StudentId, ct: ct);
+        var phone = ApplicationWhatsAppReviewService.PhoneFor(app);
+        var exactExistingDestination = existingStudentFlow && phone is not null &&
+            phone == PhoneNumbers.Normalize(student?.Phone) &&
+            await _messagingPolicy.IsVerifiedAsync(app.ApplicationId, app.Student, "WhatsApp", phone, ct);
+        if (existingStudentFlow)
+            await _notifications.SendAsync(student!.FullName, student.Phone, student.Email, type, message,
+                "WhatsApp", entityType, entityId, studentId: student.StudentId, ct: ct,
+                suppressExternalWhatsApp: !exactExistingDestination);
+        if (!exactExistingDestination)
+            await _whatsAppReviews.QueueEventAsync(app, type, message, entityType, entityId, ct);
     }
 
     /// <summary>One activation message whose wording is chosen from the invoice's fee/exemption shape.</summary>

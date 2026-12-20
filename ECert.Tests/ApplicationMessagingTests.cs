@@ -454,6 +454,146 @@ public class ApplicationMessagingTests
         Assert.Equal(application.StudentId, stored.StudentId);
     }
 
+    [Fact]
+    public async Task Staff_confirmation_sends_one_ordinary_WhatsApp_message_without_verifying_the_contact()
+    {
+        var (courseId, batchId) = await CreateOpenBatchAsync();
+        var app = await SubmitGuestAsync(batchId, UniquePhone(), null);
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ApplicationMessagingService>();
+        var reviews = scope.ServiceProvider.GetRequiredService<ApplicationWhatsAppReviewService>();
+        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+        var actor = "test-recipient-review";
+        var target = Assert.IsType<ApplicationWhatsAppTarget>(reviews.ManualTarget(app, actor));
+        var check = new ApplicationWhatsAppCheck(target.Token);
+        const string text = "تفاصيل تجريبية عن طلب الالتحاق";
+
+        Assert.Equal(ApplicationMessageSendStatus.Forbidden, (await service.SendAsync(app.ApplicationId,
+            ApplicationMessageChannels.WhatsApp, text, null, actor, Array.Empty<int>(), staffCheck: check)).Status);
+        Assert.Equal(ApplicationMessageSendStatus.Invalid, (await service.SendAsync(app.ApplicationId,
+            ApplicationMessageChannels.WhatsApp, text, null, "other-user", null, staffCheck: check)).Status);
+        Assert.Equal(ApplicationMessageSendStatus.Invalid, (await service.SendAsync(app.ApplicationId,
+            ApplicationMessageChannels.WhatsApp, "رمز الدخول: 123456", null, actor, null, staffCheck: check)).Status);
+        Assert.Equal(ApplicationMessageSendStatus.Unverified, (await service.SendAsync(app.ApplicationId,
+            ApplicationMessageChannels.Email, text, null, actor, null, staffCheck: check)).Status);
+
+        var result = await service.SendAsync(app.ApplicationId, ApplicationMessageChannels.WhatsApp,
+            text, null, actor, new[] { courseId }, staffCheck: check);
+        Assert.Equal(ApplicationMessageSendStatus.Queued, result.Status);
+        var message = await db.ApplicationMessages.AsNoTracking().Include(m => m.Notification)
+            .SingleAsync(m => m.MessageId == result.MessageId);
+        Assert.Equal(text, message.Body);
+        Assert.Equal(target.Phone, message.Recipient);
+        Assert.Equal(ApplicationWhatsAppReviewService.ConfirmedManualEntity, message.Notification!.RelatedEntityType);
+        Assert.False(message.Notification.ShowInPortal);
+        Assert.False(await db.ApplicationContactVerifications.AnyAsync(v => v.ApplicationId == app.ApplicationId));
+        Assert.True(await db.AuditLogs.AnyAsync(l => l.Action == "ConfirmApplicationWhatsAppManual" &&
+            l.UserName == actor && l.EntityId == message.MessageId));
+
+        await _fixture.Factory.WithDbAsync(async d =>
+        {
+            var fresh = await d.Applications.SingleAsync(a => a.ApplicationId == app.ApplicationId);
+            fresh.SubmittedPhone = UniquePhone();
+            await d.SaveChangesAsync();
+            return true;
+        });
+        using var secondScope = _fixture.Factory.Services.CreateScope();
+        var second = secondScope.ServiceProvider.GetRequiredService<ApplicationMessagingService>();
+        Assert.Equal(ApplicationMessageSendStatus.Invalid, (await second.SendAsync(app.ApplicationId,
+            ApplicationMessageChannels.WhatsApp, text, null, actor, null, staffCheck: check)).Status);
+        // Test the delivery predicate independently from any network provider.
+        message.Notification.Status = ApplicationMessageStatuses.Queued;
+        var queued = new WhatsAppMessageJob(message.Notification.NotificationId, message.Notification.Recipient,
+            message.Recipient, message.Body);
+        Assert.False(await reviews.IsDeliveryCurrentAsync(message.Notification, queued, default));
+    }
+
+    [Fact]
+    public async Task Automatic_WhatsApp_waits_for_authorized_review_and_cancel_keeps_the_decision()
+    {
+        var (_, batchId) = await CreateOpenBatchAsync();
+        var app = await SubmitGuestAsync(batchId, UniquePhone(), null);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var url = $"/Applications/Details/{app.ApplicationId}";
+        var rejection = await manager.PostFormAsync(url, "/Applications/Reject", new Dictionary<string, string>
+        {
+            ["id"] = app.ApplicationId.ToString(), ["reason"] = "سبب تجريبي للرفض"
+        });
+        rejection.EnsureSuccessStatusCode();
+        var row = await _fixture.Factory.WithDbAsync(db => db.Notifications.AsNoTracking().SingleAsync(n =>
+            n.RelatedEntityId == app.ApplicationId && n.RelatedEntityType == ApplicationWhatsAppReviewService.EventEntity &&
+            n.NotificationType == NotificationTypes.ApplicationRejected));
+        Assert.Equal(ApplicationWhatsAppReviewService.Pending, row.Status);
+        Assert.Contains("سبب تجريبي للرفض", row.Message);
+        Assert.Null(row.SentAt);
+
+        var html = WebUtility.HtmlDecode(await manager.GetStringAsync(url));
+        Assert.Contains("مراجعة الإشعار", html);
+        Assert.DoesNotContain("كيف تأكدت من صاحب الرقم؟", html);
+        Assert.Contains("تأكدت أن الرقم يخص صاحب الطلب.", html);
+        var ticket = System.Text.RegularExpressions.Regex.Match(html, "name=\"token\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(ticket);
+        var fields = new Dictionary<string, string>
+        {
+            ["id"] = app.ApplicationId.ToString(), ["messageId"] = row.NotificationId.ToString(),
+            ["token"] = ticket, ["decision"] = "send"
+        };
+        var viewer = await SignInWithPermissionsAsync(AdminPermissions.ViewApplications);
+        Assert.DoesNotContain("إشعارات واتساب للطلب", WebUtility.HtmlDecode(await viewer.GetStringAsync(url)));
+        Assert.True(AppClient.IsDenied(await viewer.PostFormAsync("/portal/login", "/Applications/ReviewWhatsApp", fields)));
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await manager.PostWithoutTokenAsync("/Applications/ReviewWhatsApp", fields)).StatusCode);
+        var noAffirmation = await manager.PostFormAsync(url, "/Applications/ReviewWhatsApp", fields);
+        Assert.Contains("لم تُرسل الرسالة", WebUtility.HtmlDecode(await noAffirmation.Content.ReadAsStringAsync()));
+        Assert.Equal(ApplicationWhatsAppReviewService.Pending, await _fixture.Factory.WithDbAsync(db =>
+            db.Notifications.Where(n => n.NotificationId == row.NotificationId).Select(n => n.Status).SingleAsync()));
+
+        fields["decision"] = "cancel";
+        (await manager.PostFormAsync(url, "/Applications/ReviewWhatsApp", fields)).EnsureSuccessStatusCode();
+        Assert.Equal(ApplicationWhatsAppReviewService.Cancelled, await _fixture.Factory.WithDbAsync(db =>
+            db.Notifications.Where(n => n.NotificationId == row.NotificationId).Select(n => n.Status).SingleAsync()));
+        Assert.Equal(ApplicationStages.Rejected, (await LoadApplicationAsync(app.ApplicationId)).Stage);
+
+        fields["decision"] = "send";
+        fields["attested"] = "true";
+        var replay = await manager.PostFormAsync(url, "/Applications/ReviewWhatsApp", fields);
+        Assert.Contains("لم تُرسل الرسالة", WebUtility.HtmlDecode(await replay.Content.ReadAsStringAsync()));
+        Assert.Equal(ApplicationWhatsAppReviewService.Cancelled, await _fixture.Factory.WithDbAsync(db =>
+            db.Notifications.Where(n => n.NotificationId == row.NotificationId).Select(n => n.Status).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Automatic_staff_review_queues_the_exact_message_once_and_refuses_a_changed_preview()
+    {
+        var (_, batchId) = await CreateOpenBatchAsync();
+        var app = await SubmitGuestAsync(batchId, UniquePhone(), null);
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var reviews = scope.ServiceProvider.GetRequiredService<ApplicationWhatsAppReviewService>();
+        var db = scope.ServiceProvider.GetRequiredService<ECertDbContext>();
+        var stage = await db.Applications.SingleAsync(a => a.ApplicationId == app.ApplicationId);
+        stage.Stage = ApplicationStages.Rejected;
+        await db.SaveChangesAsync();
+        const string text = "لم يُقبل طلبك التجريبي لأن الدفعة مكتملة.";
+        await reviews.QueueEventAsync(stage, NotificationTypes.ApplicationRejected, text,
+            "Application", app.ApplicationId);
+        var original = Assert.Single(await reviews.ReviewsAsync(stage, "reviewer"), r => r.Body == text);
+        Assert.NotNull(original.Token);
+        var row = await db.Notifications.SingleAsync(n => n.NotificationId == original.Id);
+        row.Message = text + " أُضيفت عبارة بعد المعاينة.";
+        await db.SaveChangesAsync();
+        Assert.False(await reviews.DecideAsync(stage, original.Id, "reviewer", original.Token!, true, true));
+        var updated = (await reviews.ReviewsAsync(stage, "reviewer")).Single(r => r.Id == original.Id);
+        Assert.False(await reviews.DecideAsync(stage, updated.Id, "other-reviewer", updated.Token!, true, true));
+        Assert.True(await reviews.DecideAsync(stage, updated.Id, "reviewer", updated.Token!, true, true));
+        Assert.False(await reviews.DecideAsync(stage, updated.Id, "reviewer", updated.Token!, true, true));
+        var persisted = await db.Notifications.AsNoTracking().SingleAsync(n => n.NotificationId == original.Id);
+        Assert.Equal(updated.Body, persisted.Message);
+        Assert.Equal(updated.Phone, persisted.PhoneNumber);
+        Assert.Equal(ApplicationWhatsAppReviewService.ConfirmedEventEntity, persisted.RelatedEntityType);
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == original.Id && a.UserName == "reviewer" &&
+            a.Action == "ConfirmApplicationWhatsAppEvent"));
+    }
+
     private async Task<(int CourseId, int BatchId)> CreateOpenBatchAsync()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة مراسلة {Guid.NewGuid():N}"[..28]);

@@ -28,6 +28,7 @@ public class ApplicationsController : Controller
     private readonly ApplicationsBulkDecisionService _bulk;
     private readonly ApplicationMessagingService _messaging;
     private readonly ApplicationMessagingPolicy _messagingPolicy;
+    private readonly ApplicationWhatsAppReviewService _whatsAppReviews;
     private readonly AuditLogService _audit;
 
     public ApplicationsController(
@@ -39,6 +40,7 @@ public class ApplicationsController : Controller
         ApplicationsBulkDecisionService bulk,
         ApplicationMessagingService messaging,
         ApplicationMessagingPolicy messagingPolicy,
+        ApplicationWhatsAppReviewService whatsAppReviews,
         AuditLogService audit)
     {
         _db = db;
@@ -49,6 +51,7 @@ public class ApplicationsController : Controller
         _bulk = bulk;
         _messaging = messaging;
         _messagingPolicy = messagingPolicy;
+        _whatsAppReviews = whatsAppReviews;
         _audit = audit;
     }
 
@@ -121,8 +124,10 @@ public class ApplicationsController : Controller
         ViewBag.Messages = Array.Empty<ApplicationMessageTimelineItem>();
         if (CanMessage)
         {
-            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(
-                model.Application, model.Application.Student);
+            var actor = User.Identity?.Name ?? "System";
+            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(model.Application, model.Application.Student);
+            ViewBag.WhatsAppTarget = _whatsAppReviews.ManualTarget(model.Application, actor);
+            ViewBag.WhatsAppReviews = await _whatsAppReviews.ReviewsAsync(model.Application, actor);
             ViewBag.MessageTemplates = ApplicationMessageTemplates.All
                 .Select(t => t with { Body = ApplicationMessageTemplates.Render(t.Key, model.Application) })
                 .ToList();
@@ -138,7 +143,8 @@ public class ApplicationsController : Controller
     public async Task<IActionResult> Approve(int id, string? returnUrl,
         bool sendMessage = false, string? messageChannel = null,
         string? messageTemplate = null, string? messageBody = null,
-        bool acknowledgeUnverified = false, CancellationToken ct = default)
+        bool acknowledgeUnverified = false, bool whatsAppAttested = false, string? whatsAppTarget = null,
+        CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -176,7 +182,7 @@ public class ApplicationsController : Controller
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -184,7 +190,8 @@ public class ApplicationsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Cancel(int id, string? reason, string? returnUrl,
         bool sendMessage = false, string? messageChannel = null,
-        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
+        string? messageTemplate = null, string? messageBody = null, bool whatsAppAttested = false,
+        string? whatsAppTarget = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -206,7 +213,7 @@ public class ApplicationsController : Controller
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -237,7 +244,8 @@ public class ApplicationsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Waitlist(int id, string? returnUrl,
         bool sendMessage = false, string? messageChannel = null,
-        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
+        string? messageTemplate = null, string? messageBody = null, bool whatsAppAttested = false,
+        string? whatsAppTarget = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -258,7 +266,7 @@ public class ApplicationsController : Controller
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -266,7 +274,8 @@ public class ApplicationsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reject(int id, string reason, string? returnUrl,
         bool sendMessage = false, string? messageChannel = null,
-        string? messageTemplate = null, string? messageBody = null, CancellationToken ct = default)
+        string? messageTemplate = null, string? messageBody = null, bool whatsAppAttested = false,
+        string? whatsAppTarget = null, CancellationToken ct = default)
     {
         if (!CanManage) return Forbid();
 
@@ -297,7 +306,7 @@ public class ApplicationsController : Controller
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, ct);
+        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
 
@@ -343,7 +352,7 @@ public class ApplicationsController : Controller
     [EnableRateLimiting("application-messaging")]
     public async Task<IActionResult> SendMessage(
         int id, string? channel, string? template, string? messageBody, string? returnUrl,
-        CancellationToken ct)
+        CancellationToken ct, bool whatsAppAttested = false, string? whatsAppTarget = null)
     {
         if (!CanMessage) return Forbid();
 
@@ -354,7 +363,7 @@ public class ApplicationsController : Controller
 
         var result = await _messaging.SendAsync(
             id, channel, messageBody, template, User.Identity?.Name ?? "System",
-            User.AllowedCourseIds(), ct);
+            User.AllowedCourseIds(), ct, StaffCheck(whatsAppAttested, whatsAppTarget));
         ApplyMessageResult(result);
         return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
     }
@@ -384,7 +393,7 @@ public class ApplicationsController : Controller
     /// </summary>
     private async Task TrySendDecisionMessageAsync(
         int applicationId, bool sendMessage, string? channel, string? template, string? body,
-        CancellationToken ct)
+        bool whatsAppAttested, string? whatsAppTarget, CancellationToken ct)
     {
         if (!sendMessage) return;
 
@@ -396,8 +405,32 @@ public class ApplicationsController : Controller
 
         var result = await _messaging.SendAsync(
             applicationId, channel, body, template, User.Identity?.Name ?? "System",
-            User.AllowedCourseIds(), ct);
+            User.AllowedCourseIds(), ct, StaffCheck(whatsAppAttested, whatsAppTarget));
         ApplyMessageResult(result);
+    }
+
+    private static ApplicationWhatsAppCheck? StaffCheck(bool attested, string? token) =>
+        attested ? new ApplicationWhatsAppCheck(token ?? string.Empty) : null;
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("application-messaging")]
+    public async Task<IActionResult> ReviewWhatsApp(int id, int messageId, string token, string decision,
+        bool attested, CancellationToken ct)
+    {
+        if (!CanMessage) return Forbid();
+        var app = await _db.Applications.AsNoTracking().Include(a => a.Student)
+            .FirstOrDefaultAsync(a => a.ApplicationId == id, ct);
+        if (app is null) return NotFound();
+        if (!User.CanAccessCourse(app.CourseId)) return Forbid();
+        if (decision is not ("send" or "cancel")) return BadRequest();
+        var success = await _whatsAppReviews.DecideAsync(app, messageId, User.Identity?.Name ?? "System",
+            token, decision == "send", attested, ct);
+        if (success)
+            TempData["Success"] = decision == "send" ? "تمت إضافة الرسالة إلى قائمة الإرسال." : "أُلغي إرسال الإشعار. لم يتغيّر قرار الطلب.";
+        else
+            TempData["Error"] = "لم تُرسل الرسالة. راجع الرقم وحالة الطلب وتأكد من أن إشعار واتساب ما زال متاحًا.";
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     private void ApplyMessageResult(ApplicationMessageSendResult result)

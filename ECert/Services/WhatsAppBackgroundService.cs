@@ -1,4 +1,6 @@
 using ECert.Data;
+using ECert.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace ECert.Services;
 
@@ -65,6 +67,23 @@ public sealed class WhatsAppBackgroundService : BackgroundService
         var notification = await db.Notifications.FindAsync([job.NotificationId], cancellationToken);
         if (notification == null) return;
         var routing = scope.ServiceProvider.GetRequiredService<NotificationRoutingService>();
+        var reviews = scope.ServiceProvider.GetRequiredService<ApplicationWhatsAppReviewService>();
+        var scoped = ApplicationWhatsAppReviewService.IsManagedRow(notification) || notification.RelatedEntityType == "ApplicationMessage";
+        if (scoped && notification.Status != ApplicationMessageStatuses.Queued) return;
+
+        async Task<bool> RecipientStillAllowedAsync()
+        {
+            var current = await db.Notifications.AsNoTracking().FirstOrDefaultAsync(
+                n => n.NotificationId == job.NotificationId, cancellationToken);
+            if (current is null) return false;
+            var allowed = scoped
+                ? await reviews.IsDeliveryCurrentAsync(current, job, cancellationToken)
+                : await reviews.IsLegacyEventDestinationCurrentAsync(current, job, cancellationToken);
+            if (!allowed && current.Status == ApplicationMessageStatuses.Queued)
+                await FailAsync(db, notification, "تغيّر الرقم أو حالة الإشعار. يلزم مراجعته قبل الإرسال.", cancellationToken);
+            return allowed;
+        }
+
         async Task<bool> MaySendAsync()
         {
             if (await routing.IsEnabledAsync(notification.NotificationType, notification.Channel, cancellationToken)) return true;
@@ -73,8 +92,7 @@ public sealed class WhatsAppBackgroundService : BackgroundService
             await db.SaveChangesAsync(cancellationToken);
             return false;
         }
-        if (!await MaySendAsync()) return;
-
+        if (!await MaySendAsync() || !await RecipientStillAllowedAsync()) return;
 
         var connection = await settings.ResolveAsync(cancellationToken);
         if (!connection.CanSend)
@@ -105,7 +123,14 @@ public sealed class WhatsAppBackgroundService : BackgroundService
         await waha.StartTypingAsync(connection, chatId, cancellationToken);
         await Task.Delay(RandomDelay(MinTyping, MaxTyping), cancellationToken);
 
-        if (!await MaySendAsync())
+        if (!await MaySendAsync() || !await RecipientStillAllowedAsync())
+        {
+            await waha.StopTypingAsync(connection, chatId, cancellationToken);
+            return;
+        }
+        if (scoped && await db.Notifications.Where(n => n.NotificationId == notification.NotificationId &&
+                n.Status == ApplicationMessageStatuses.Queued && n.PhoneNumber == job.PhoneNumber && n.Message == job.Message)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.Status, ApplicationWhatsAppReviewService.Sending), cancellationToken) != 1)
         {
             await waha.StopTypingAsync(connection, chatId, cancellationToken);
             return;
