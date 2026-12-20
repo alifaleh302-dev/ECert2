@@ -3210,6 +3210,13 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("LastSuccessfulLoginChannel")
+                        .HasMaxLength(12)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<DateTime?>("LastSuccessfulLoginUtc")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime?>("MergedAt")
                         .HasColumnType("datetime(6)");
 
@@ -3283,6 +3290,41 @@ namespace ECert.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Students");
+                });
+
+            modelBuilder.Entity("ECert.Models.StudentAccountInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Delivery")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("ReviewId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewId", "StudentId")
+                        .IsUnique();
+
+                    b.HasIndex("StudentId", "RequestedAtUtc");
+
+                    b.ToTable("StudentAccountInvitations");
                 });
 
             modelBuilder.Entity("ECert.Models.StudentNotificationRead", b =>
@@ -4367,6 +4409,17 @@ namespace ECert.Data.Migrations
                     b.Navigation("University");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ECert.Models.StudentAccountInvitation", b =>
+                {
+                    b.HasOne("ECert.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("ECert.Models.StudentNotificationRead", b =>

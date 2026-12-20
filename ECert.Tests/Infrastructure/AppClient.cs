@@ -65,6 +65,16 @@ public sealed class AppClient
     /// Fetches the portal API's antiforgery token and posts JSON with it in the configured
     /// <c>X-CSRF-TOKEN</c> header. The token GET also sets the matching antiforgery cookie.
     /// </summary>
+    public async Task<HttpResponseMessage> PostJsonWithTokenAsync<T>(string token, string path, T body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(body)
+        };
+        request.Headers.Add("X-CSRF-TOKEN", token);
+        return await _http.SendAsync(request);
+    }
+
     public async Task<HttpResponseMessage> PostJsonWithCsrfAsync<T>(string path, T body)
     {
         var tokenJson = await _http.GetStringAsync("/api/portal/antiforgery");

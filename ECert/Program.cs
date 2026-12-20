@@ -264,6 +264,7 @@ builder.Services.AddScoped<GuestApplicationService>();
 builder.Services.AddScoped<ApplicationIdentityService>();
 builder.Services.AddScoped<StudentAuthService>();
 builder.Services.AddScoped<StudentAccountService>();
+builder.Services.AddScoped<StudentAccountInvitationService>();
 builder.Services.AddScoped<StudentAccessTokenService>();
 builder.Services.AddScoped<StudentLoginService>();
 builder.Services.AddScoped<StudentSecurityNotificationService>();

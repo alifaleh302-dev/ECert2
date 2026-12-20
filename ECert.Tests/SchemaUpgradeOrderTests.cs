@@ -45,6 +45,9 @@ ALTER TABLE `Applications` DROP COLUMN `DeleteReason`;
 ALTER TABLE `Applications` DROP COLUMN `DeletedAt`;
 ALTER TABLE `Applications` DROP COLUMN `DeletedBy`;
 ALTER TABLE `Students` DROP COLUMN `PhoneVerifiedAt`;
+ALTER TABLE `Students` DROP COLUMN `LastSuccessfulLoginChannel`;
+ALTER TABLE `Students` DROP COLUMN `LastSuccessfulLoginUtc`;
+DROP TABLE `StudentAccountInvitations`;
 ALTER TABLE `StudentProfileChangeRequests` DROP COLUMN `RequestedGender`;
 ALTER TABLE `StudentProfileChangeRequests` DROP COLUMN `RequestedUniversityId`;
 ALTER TABLE `StudentProfileChangeRequests` DROP COLUMN `RequestedCollegeId`;
@@ -80,6 +83,8 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.False(await bootstrap.TableExistsAsync("ApplicationMessages"));
             Assert.False(await bootstrap.TableExistsAsync("ApplicationContactVerifications"));
             Assert.False(await bootstrap.ColumnExistsAsync("Applications", "DeletedAt"));
+            Assert.False(await bootstrap.ColumnExistsAsync("Students", "LastSuccessfulLoginUtc"));
+            Assert.False(await bootstrap.TableExistsAsync("StudentAccountInvitations"));
         }
         finally
         {
@@ -108,6 +113,9 @@ DROP TABLE `__EFMigrationsHistory`;");
             Assert.True(await upgraded.TableExistsAsync("ExpenseAttachments"));
             Assert.True(await upgraded.ColumnExistsAsync("InAppNotifications", "PushSentAt"));
             Assert.True(await upgraded.ColumnExistsAsync("Students", "PhoneVerifiedAt"));
+            Assert.True(await upgraded.ColumnExistsAsync("Students", "LastSuccessfulLoginUtc"));
+            Assert.True(await upgraded.ColumnExistsAsync("Students", "LastSuccessfulLoginChannel"));
+            Assert.True(await upgraded.TableExistsAsync("StudentAccountInvitations"));
             Assert.True(await upgraded.ColumnExistsAsync("Notifications", "StudentId"));
             Assert.True(await upgraded.ColumnExistsAsync("Notifications", "PushSentAt"));
             Assert.True(await upgraded.TableExistsAsync("StudentPushDevices"));

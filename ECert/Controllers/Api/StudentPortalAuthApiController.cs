@@ -73,6 +73,9 @@ public class StudentPortalAuthApiController : ControllerBase
         if (!StudentAuthService.IsEligible(verification.Student))
             return Ok(ApiResponse.Fail("الحساب غير متاح حاليًا."));
 
+        if (StudentAccountInvitationService.IsStaffOtp(verification.Purpose))
+            return Ok(ApiResponse.Fail("أكمل التحقق من صفحة الرابط في بوابة الطالب."));
+
         if (verification.Purpose == StudentOtpChallenge.PurposeChange)
             return Ok(ApiResponse.Fail("هذا الرمز مخصص لتغيير كلمة المرور من صفحة الملف الشخصي."));
 
@@ -92,7 +95,7 @@ public class StudentPortalAuthApiController : ControllerBase
             }, "أكمل تعيين كلمة المرور."));
         }
 
-        return await CompleteLoginAsync(verification.Student, "تم تسجيل الدخول.", ct);
+        return await CompleteLoginAsync(verification.Student, "تم تسجيل الدخول.", ct, interactive: true);
     }
 
     [HttpPost("login")]
@@ -110,7 +113,7 @@ public class StudentPortalAuthApiController : ControllerBase
             return Ok(ApiResponse<object>.Fail(result.Error ?? "بيانات الدخول غير صحيحة."));
         }
 
-        return await CompleteLoginAsync(result.Student!, "تم تسجيل الدخول.", ct);
+        return await CompleteLoginAsync(result.Student!, "تم تسجيل الدخول.", ct, interactive: true);
     }
 
     [HttpPost("set-password")]
@@ -174,13 +177,14 @@ public class StudentPortalAuthApiController : ControllerBase
         return Ok(ApiResponse.Ok("تم تسجيل الخروج."));
     }
 
-    private async Task<IActionResult> CompleteLoginAsync(Student student, string message, CancellationToken ct)
+    private async Task<IActionResult> CompleteLoginAsync(Student student, string message, CancellationToken ct, bool interactive = false)
     {
         await SignInStudentAsync(student);
         var refresh = await _auth.IssueRefreshTokenAsync(student,
             ClientAddressResolver.Resolve(HttpContext), Request.Headers.UserAgent.ToString(), ct);
         var profile = await _portal.GetProfileAsync(student.StudentId, ct);
         var access = _tokens.Create(student);
+        if (interactive) await _auth.RecordInteractiveLoginAsync(student.StudentId, isApp: true, ct);
 
         return Ok(ApiResponse<object>.Ok(new
         {

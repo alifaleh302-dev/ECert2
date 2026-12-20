@@ -2,79 +2,73 @@
 @using ECert.Models
 @{
     ViewData["Title"] = "الطلاب";
-    ViewData["PageIcon"] = "bi-people-fill";
-    ViewData["PageDesc"] = "سجل واحد لكل شخص، بكل طلباته وقيوده";
     Layout = "_AdminLayout";
-
-    var search = (string?)ViewBag.Search ?? string.Empty;
+    var search = ViewBag.Search as string;
+    var manage = ViewBag.CanManage is true;
+    var enroll = manage && ViewBag.CanEnroll is true;
 }
-<div class="page-header">
-    <partial name="_PageHeader" />
-</div>
-
-<form method="get" class="a-toolbar" role="search">
-    <div class="a-toolbar__field a-toolbar__field--grow">
-        <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
-        <div class="a-search">
-            <i class="bi bi-search" aria-hidden="true"></i>
-            <input id="pageSearch" type="search" name="search" value="@search" class="form-control" placeholder="الاسم أو الهاتف أو رقم الطالب..." />
+@section Styles { <link rel="stylesheet" href="~/css/students-workspace.css" asp-append-version="true" /> }
+@section Scripts { @if (manage) { <script src="~/js/students-workspace.js" asp-append-version="true" defer></script> } }
+<div class="st-workspace">
+    <section class="a-card st-roster" aria-labelledby="st-roster-title">
+        <div class="st-toolbar">
+            <div class="st-title"><h1 id="st-roster-title">سجل الطلاب</h1>
+                @if (!string.IsNullOrEmpty(search)) { <small role="status">@Model.TotalCount طالب</small> }
+            </div>
+            <form method="get" class="st-search" role="search" aria-label="بحث في الطلاب">
+                <label class="visually-hidden" for="pageSearch">بحث في الطلاب</label>
+                <input type="search" class="form-control" id="pageSearch" name="search" value="@search" placeholder="الاسم أو رقم الطالب أو الهاتف" />
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
+                @if (!string.IsNullOrEmpty(search)) { <a asp-action="Index" class="btn btn-outline-secondary">مسح</a> }
+            </form>
         </div>
-    </div>
-    <div class="a-toolbar__actions">
-        <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
-        @if (!string.IsNullOrEmpty(search)) { <a asp-action="Index" class="btn btn-outline-secondary">مسح</a> }
-    </div>
-</form>
-
-<p class="text-muted small">@Model.TotalCount طالب</p>
-
-<div class="a-card">
-    <div class="a-card__body a-card__body--flush">
-        <div class="a-table-wrap">
-            <table class="table a-table table-hover align-middle">
-                <caption class="visually-hidden">سجل الطلاب وعدد قيودهم</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">رقم الطالب</th>
-                        <th scope="col">الاسم</th>
-                        <th scope="col">الهاتف</th>
-                        <th scope="col">البريد</th>
-                        <th scope="col">القيود</th>
-                        <th scope="col">الحالة</th>
-                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (Model.Items.Any())
+        @if (Model.Items.Any())
+        {
+            @if (manage)
+            {
+                <div class="st-bulk" id="stBulk" hidden>
+                    <span id="stCount" class="st-selected-count" role="status"></span>
+                    <button type="button" id="stReview" class="btn btn-sm btn-primary" aria-haspopup="dialog"><i class="bi bi-person-plus" aria-hidden="true"></i> إنشاء الحسابات</button>
+                </div>
+            }
+            <div class="st-table-box">
+                <table class="st-table">
+                    <caption class="visually-hidden">سجل الطلاب وعدد قيودهم</caption>
+                    <thead><tr>
+                        @if (manage) { <th scope="col" class="st-pick"><label title="تحديد أو إلغاء تحديد طلاب الصفحة الحالية"><input id="stSelectPage" type="checkbox" aria-label="تحديد أو إلغاء تحديد طلاب الصفحة الحالية" /></label></th> }
+                        <th scope="col">الطالب</th><th scope="col" class="st-wide">جهات الاتصال</th><th scope="col" class="st-wide">القيود</th><th scope="col" class="st-wide">حالة الملف</th>
+                        @if (manage) { <th scope="col" class="st-action-col">إجراءات سريعة</th> }
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var student in Model.Items)
                     {
-                        @foreach (var student in Model.Items)
-                        {
-                            <tr>
-                                <td class="small" dir="ltr">@student.StudentNumber</td>
-                                <td><a asp-action="Details" asp-route-id="@student.StudentId" class="fw-semibold">@student.FullName</a></td>
-                                <td dir="ltr">@student.Phone</td>
-                                <td class="small" dir="ltr">@student.Email</td>
-                                <td class="small">
-                                    <span class="fw-semibold">@student.ActiveCount</span> نشط
-                                    <span class="text-muted">/ @student.EnrollmentCount إجمالي</span>
-                                </td>
-                                <td><span class="badge @(student.Status == StudentStatuses.Inactive ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary-emphasis")">@StudentStatuses.Label(student.Status)</span></td>
-                                <td class="text-end">
-                                    <a asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-secondary">الملف</a>
-                                </td>
-                            </tr>
-                        }
+                        <tr>
+                            @if (manage) { <td class="st-pick"><label><input type="checkbox" data-st-select value="@student.StudentId" aria-label="تحديد @student.FullName" /></label></td> }
+                            <td><a asp-action="Details" asp-route-id="@student.StudentId" class="st-person"><span class="st-avatar" aria-hidden="true">@(student.FullName.Length > 0 ? student.FullName[..1] : "ط")</span><span><strong>@student.FullName</strong><bdi class="st-student-number" dir="ltr">@student.StudentNumber</bdi><bdi class="st-mobile-phone" dir="ltr">@(string.IsNullOrWhiteSpace(student.Phone) ? "—" : student.Phone)</bdi></span></a></td>
+                            <td class="st-wide st-contact"><bdi dir="ltr">@student.Phone</bdi>@if (!string.IsNullOrEmpty(student.Email)) { <bdi dir="ltr">@student.Email</bdi> }</td>
+                            <td class="st-wide">@student.EnrollmentCount</td>
+                            <td class="st-wide"><span class="st-state @(student.Status == StudentStatuses.Inactive ? "is-warn" : "is-ok")">@StudentStatuses.Label(student.Status)</span></td>
+                            @if (manage)
+                            {
+                                <td class="st-action-col"><div class="st-actions">
+                                    <button type="button" class="st-icon" data-st-account="@student.StudentId" data-st-name="@student.FullName" data-st-number="@student.StudentNumber" aria-label="إدارة الحساب، @student.FullName" data-st-label="إدارة الحساب" aria-haspopup="dialog"><span><i class="bi bi-person-gear" aria-hidden="true"></i></span></button>
+                                    @if (enroll)
+                                    {
+                                        <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" asp-route-studentId="@student.StudentId" class="st-icon" aria-label="إلحاق بدورة، @student.FullName" data-st-label="إلحاق بدورة"><span><i class="bi bi-journal-plus" aria-hidden="true"></i></span></a>
+                                    }
+                                </div></td>
+                            }
+                        </tr>
                     }
-                    else
-                    {
-                        <tr><td colspan="7" class="p-0">
-                            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-people", Title = "لا يوجد طلاب", Text = "يُنشَأ ملف الطالب تلقائياً عند أول طلب التحاق أو تسجيل." })" />
-                        </td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-people", Title = "لا يوجد طلاب مطابقون", Text = "جرّب اسماً أو رقم طالب آخر." })" />
+        }
+        <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم الطلاب"))" />
+    </section>
 </div>
-
-<partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم الطلاب"))" />
+@if (manage) { <partial name="_AccountPanel" /> }
