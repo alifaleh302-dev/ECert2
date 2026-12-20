@@ -418,7 +418,10 @@ public class NotificationsAdminController : Controller
         ViewData["PageIcon"] = "bi-send-check";
         ViewData["PageDesc"] = "حالة الرسائل الخارجية وأسباب الفشل وإعادة المحاولة";
 
-        var query = _db.Notifications.AsNoTracking();
+        var query = _db.Notifications.AsNoTracking().Where(n =>
+            n.RelatedEntityType != ApplicationWhatsAppReviewService.EventEntity &&
+            n.RelatedEntityType != ApplicationWhatsAppReviewService.ConfirmedEventEntity &&
+            n.RelatedEntityType != ApplicationWhatsAppReviewService.ConfirmedManualEntity);
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -474,6 +477,12 @@ public class NotificationsAdminController : Controller
         var notification = await _db.Notifications.AsNoTracking()
             .FirstOrDefaultAsync(n => n.NotificationId == id, ct);
         if (notification is null) return NotFound();
+
+        if (ApplicationWhatsAppReviewService.IsManagedRow(notification) || notification.RelatedEntityType == "ApplicationMessage")
+        {
+            TempData["Error"] = "تُراجع رسائل الطلبات وتُعاد محاولتها من صفحة الطلب فقط.";
+            return RedirectToAction(nameof(DeliveryLog));
+        }
 
         if (notification.Status != "Failed" ||
             !string.Equals(notification.Channel, NotificationChannels.WhatsApp, StringComparison.OrdinalIgnoreCase))

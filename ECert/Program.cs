@@ -150,6 +150,7 @@ builder.Services.AddScoped<NotificationRoutingService>();
 builder.Services.AddScoped<AutomaticNotificationChannelCatalog>();
 builder.Services.AddScoped<ApplicationMessagingPolicy>();
 builder.Services.AddScoped<ApplicationMessagingService>();
+builder.Services.AddScoped<ApplicationWhatsAppReviewService>();
 builder.Services.AddScoped<SiteLayoutDataFilter>();
 builder.Services.AddSingleton<CertificateSecurityService>();
 builder.Services.AddSingleton<SocialCardService>();

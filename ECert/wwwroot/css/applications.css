@@ -291,3 +291,12 @@
         padding-bottom: calc(var(--a-4) + var(--a-bottomnav-h) + 92px + env(safe-area-inset-bottom, 0px));
     }
 }
+
+/* Application WhatsApp review: the system alert on a single, scrollable column. */
+.a-wa-review-dialog { max-width: 510px; }
+.a-wa-review-form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.a-wa-review-icon { width: 40px; height: 40px; margin-bottom: .5rem; color: var(--a-warning); background: var(--a-warning-soft); }
+.a-wa-review-tile { padding: .65rem .85rem; border: 1px solid var(--a-border); border-radius: 12px; background: var(--a-surface-2); }
+.a-wa-review-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; margin-top: .25rem; max-height: 11rem; overflow: auto; }
+.a-wa-review-form .modal-footer > .btn { min-height: 42px; }
+.a-wa-review-text bdi { display: inline-block; white-space: nowrap; }

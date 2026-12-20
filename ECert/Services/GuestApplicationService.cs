@@ -67,6 +67,7 @@ public class GuestApplicationService
     private readonly IStudentMessageSender _messages;
     private readonly NotificationRoutingService _routing;
     private readonly NotificationService _notificationTemplates;
+    private readonly ApplicationWhatsAppReviewService _whatsAppReviews;
     private readonly IDataProtector _draftProtector;
     private readonly ILogger<GuestApplicationService> _logger;
 
@@ -81,6 +82,7 @@ public class GuestApplicationService
         IStudentMessageSender messages,
         NotificationRoutingService routing,
         NotificationService notificationTemplates,
+        ApplicationWhatsAppReviewService whatsAppReviews,
         IDataProtectionProvider dataProtection,
         ILogger<GuestApplicationService> logger)
     {
@@ -94,6 +96,7 @@ public class GuestApplicationService
         _messages = messages;
         _routing = routing;
         _notificationTemplates = notificationTemplates;
+        _whatsAppReviews = whatsAppReviews;
         _draftProtector = dataProtection.CreateProtector(DraftProtectorPurpose);
         _logger = logger;
     }
@@ -185,12 +188,13 @@ public class GuestApplicationService
 
         await transaction.CommitAsync(ct);
 
+        var receipt = $"تم استلام طلبك {application.ApplicationNumber} للدفعة {batch.BatchCode}. " +
+            "طلبك قيد المراجعة، وسيتم التحقق من هويتك قبل القبول.";
         if (verification is not null)
-        {
-            await TryNotifyAsync(application, batch,
-                $"تم استلام طلبك {application.ApplicationNumber} للدفعة {batch.BatchCode}. " +
-                "طلبك قيد المراجعة، وسيتم التحقق من هويتك قبل القبول.", ct);
-        }
+            await TryNotifyAsync(application, batch, receipt, ct);
+        else
+            await _whatsAppReviews.QueueEventAsync(application, NotificationRoutingService.GuestApplicationSubmitted,
+                receipt, "Application", application.ApplicationId, ct);
 
         return new GuestSubmitResult(application, rawToken, null);
     }

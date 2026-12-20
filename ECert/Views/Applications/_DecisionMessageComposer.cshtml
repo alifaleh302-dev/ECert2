@@ -1,13 +1,19 @@
 @model ECert.Models.ViewModels.ApplicationDecisionMessageComposerModel
 @using ECert.Models
 @using ECert.Models.ViewModels
+@using ECert.Services
 @{
     var channels = ViewBag.MessageChannels as IReadOnlyList<ApplicationMessageChannelOption>
         ?? Array.Empty<ApplicationMessageChannelOption>();
     var templates = ViewBag.MessageTemplates as IReadOnlyList<ApplicationMessageTemplate>
         ?? Array.Empty<ApplicationMessageTemplate>();
     var available = channels.Where(c => c.Available).ToList();
+    var whatsAppTarget = ViewBag.WhatsAppTarget as ApplicationWhatsAppTarget;
+    var unverifiedWhatsApp = whatsAppTarget is not null && !available.Any(c => c.Channel == ApplicationMessageChannels.WhatsApp);
+    if (unverifiedWhatsApp)
+        available.Add(new ApplicationMessageChannelOption(ApplicationMessageChannels.WhatsApp, "واتساب", null, false, null));
     var selectedChannel = available.FirstOrDefault();
+    var needsStaffCheck = selectedChannel is { Available: false };
     var allowed = Model.AllowedTemplateKeys.Count == 0
         ? templates
         : templates.Where(t => Model.AllowedTemplateKeys.Contains(t.Key, StringComparer.OrdinalIgnoreCase)).ToList();
@@ -45,14 +51,14 @@
               maxlength="@ApplicationMessagingRules.MaxBodyLength"
               data-decision-body
               placeholder="اكتب رسالة للمتقدم...">@body</textarea>
-    <input type="hidden" name="sendMessage" value="@(canSend && !string.IsNullOrWhiteSpace(body) ? "true" : "false")" data-decision-send />
+    <input type="hidden" name="sendMessage" value="@(canSend && !needsStaffCheck && !string.IsNullOrWhiteSpace(body) ? "true" : "false")" data-decision-send />
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
         @if (canSend)
         {
             <div class="a-channel-line small text-muted">
-                سيُرسل عبر <span class="fw-semibold" data-channel-label>@selectedChannel!.Label</span>
-                إلى <span class="fw-semibold" data-channel-masked>@selectedChannel.MaskedRecipient</span>
+                القناة: <span class="fw-semibold" data-channel-label>@selectedChannel!.Label</span>
+                <bdi class="fw-semibold" dir="ltr" data-channel-masked>@selectedChannel.MaskedRecipient</bdi>
                 @if (available.Count > 1)
                 {
                     <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-decision-channel-toggle>تغيير</button>
@@ -71,12 +77,29 @@
         <select name="messageChannel" class="form-select form-select-sm mt-2 d-none" data-decision-channel>
             @foreach (var option in available)
             {
-                <option value="@option.Channel" data-label="@option.Label" data-masked="@option.MaskedRecipient" selected="@(option.Channel == selectedChannel!.Channel)">@option.Label — @option.MaskedRecipient</option>
+                <option value="@option.Channel" data-label="@option.Label" data-masked="@option.MaskedRecipient" data-verified="@(option.Available ? "true" : "false")" selected="@(option.Channel == selectedChannel!.Channel)">@option.Label — @option.MaskedRecipient</option>
             }
         </select>
     }
     else if (canSend)
     {
-        <input type="hidden" name="messageChannel" value="@selectedChannel!.Channel" />
+        <input type="hidden" name="messageChannel" data-decision-channel value="@selectedChannel!.Channel"
+               data-verified="@(selectedChannel.Available ? "true" : "false")" />
+    }
+    @if (unverifiedWhatsApp)
+    {
+        <div class="a-note a-note--warning mt-2 mb-0 @(!needsStaffCheck ? "d-none" : "")" data-whatsapp-attestation>
+            <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+            <div>
+                <div class="fw-bold">رقم واتساب غير موثّق: <bdi dir="ltr">@whatsAppTarget!.Phone</bdi></div>
+                <div class="form-check mt-1">
+                    <input id="whatsAppAttested-@Model.Prefix" name="whatsAppAttested" value="true" type="checkbox"
+                           class="form-check-input" data-whatsapp-check disabled="@(!needsStaffCheck ? "disabled" : null)" />
+                    <label class="form-check-label" for="whatsAppAttested-@Model.Prefix">تأكدت أن الرقم يخص صاحب الطلب.</label>
+                </div>
+                <div class="small" data-whatsapp-state aria-live="polite">يُحفظ القرار دون إرسال الرسالة إذا لم تؤكّد الرقم.</div>
+                <input type="hidden" name="whatsAppTarget" value="@whatsAppTarget.Token" />
+            </div>
+        </div>
     }
 </div>

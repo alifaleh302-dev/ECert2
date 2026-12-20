@@ -105,7 +105,8 @@ public class NotificationService
         int? entityId = null,
         int? studentId = null,
         CancellationToken ct = default,
-        bool bypassVerification = false)
+        bool bypassVerification = false,
+        bool suppressExternalWhatsApp = false)
     {
         channel = await ResolveChannelAsync(channel);
         var student = await ResolveStudentAsync(studentId, phone, email, ct);
@@ -115,7 +116,7 @@ public class NotificationService
         var managed = managedEvent is not null;
         var blocked = await _routing.DisabledChannelsAsync(type, ct);
         var showInPortal = !blocked.Contains(NotificationChannels.InApp);
-        var allowExternal = !blocked.Contains(channel);
+        var allowExternal = !blocked.Contains(channel) && !(suppressExternalWhatsApp && IsWhatsApp(channel));
         var external = await RenderEventAsync(recipient, message, type, channel, entityType, entityId, student, ct);
         var allowPush = student is not null && showInPortal && _push.IsConfigured &&
             await _inbox.IsChannelEnabledAsync(student.StudentId, type, NotificationChannels.Push, ct);
@@ -152,7 +153,7 @@ public class NotificationService
         }
         if (!allowExternal) return;
 
-        var externalMessage = AppendPortalLink(type, external.Body);
+        var externalMessage = WithPortalLink(type, external.Body);
 
         var notification = new AppNotification
         {
@@ -282,7 +283,9 @@ public class NotificationService
     public async Task RetryAsync(int notificationId)
     {
         var notification = await _db.Notifications.FindAsync(notificationId);
-        if (notification == null || notification.Status != "Failed") return;
+        if (notification == null || notification.Status != "Failed" ||
+            ApplicationWhatsAppReviewService.IsManagedRow(notification) ||
+            notification.RelatedEntityType == "ApplicationMessage") return;
 
         if (!await _routing.IsEnabledAsync(notification.NotificationType, notification.Channel))
         {
@@ -328,7 +331,7 @@ public class NotificationService
     /// Adds the student portal entry point to the notifications that tell a trainee to act, so the
     /// message itself carries the link. The link is appended once, at creation time.
     /// </summary>
-    private string AppendPortalLink(string type, string message)
+    internal string WithPortalLink(string type, string message)
     {
         if (!PortalLinkNotificationTypes.Contains(type)) return message;
         if (message.Contains(PortalLoginPath, StringComparison.OrdinalIgnoreCase)) return message;

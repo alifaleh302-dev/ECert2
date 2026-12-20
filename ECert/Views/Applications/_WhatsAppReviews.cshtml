@@ -1,0 +1,106 @@
+@using ECert.Models
+@using ECert.Services
+@{
+    var reviews = ViewBag.WhatsAppReviews as IReadOnlyList<ApplicationWhatsAppReviewRow>
+        ?? Array.Empty<ApplicationWhatsAppReviewRow>();
+    var applicationId = ViewBag.ApplicationId is int id ? id : 0;
+}
+@if (reviews.Count > 0)
+{
+    <section class="a-card mt-3" aria-labelledby="appWhatsAppHeading">
+        <div class="a-card__header">
+            <h2 class="a-card__title" id="appWhatsAppHeading"><i class="bi bi-whatsapp" aria-hidden="true"></i> إشعارات واتساب للطلب</h2>
+        </div>
+        <div class="a-card__body d-grid gap-2">
+            @foreach (var review in reviews)
+            {
+                var modalId = $"whatsAppReview-{review.Id}";
+                var titleId = $"whatsAppTitle-{review.Id}";
+                var methodId = $"whatsAppMethod-{review.Id}";
+                var attestId = $"whatsAppConfirm-{review.Id}";
+                var statusLabel = review.Status switch
+                {
+                    ApplicationWhatsAppReviewService.Pending => "بانتظار التأكيد",
+                    ApplicationWhatsAppReviewService.Cancelled => "أُلغي الإرسال",
+                    ApplicationWhatsAppReviewService.Sending => "جارٍ التسليم",
+                    "ReviewExpired" => "لم يعد الإشعار متاحًا للمراجعة",
+                    _ => ApplicationMessageStatuses.Label(review.Status)
+                };
+                var tone = review.Status switch
+                {
+                    ApplicationWhatsAppReviewService.Pending => "warning",
+                    ApplicationWhatsAppReviewService.Cancelled or "ReviewExpired" => "secondary",
+                    _ => ApplicationMessageStatuses.Tone(review.Status)
+                };
+                <article class="border rounded-3 p-3 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                    <div>
+                        <div class="fw-bold">@review.Event <span class="badge text-bg-@tone ms-1">@statusLabel</span></div>
+                        @if (review.Status == ApplicationWhatsAppReviewService.Pending)
+                        {
+                            <div class="text-muted small mt-1">لم يُرسل. يلزم أن يتأكّد موظف مخوّل من صاحب الرقم.</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(review.Error))
+                        {
+                            <div class="text-muted small mt-1">@review.Error</div>
+                        }
+                    </div>
+                    @if (review.Token is not null)
+                    {
+                        <button type="button" data-bs-toggle="modal" data-bs-target="#@modalId" class="btn btn-outline-primary">مراجعة الإشعار</button>
+                    }
+                </article>
+                @if (review.Token is not null)
+                {
+                    <div class="modal fade" id="@modalId" tabindex="-1" aria-labelledby="@titleId" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable a-wa-review-dialog">
+                            <div class="modal-content">
+                                <div class="modal-header border-0 pb-0 justify-content-end">
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق دون تغيير الإشعار"></button>
+                                </div>
+                                <form asp-action="ReviewWhatsApp" asp-route-id="@applicationId" method="post" class="a-wa-review-form" data-wa-review-form>
+                                    @Html.AntiForgeryToken()
+                                    <input name="messageId" type="hidden" value="@review.Id" />
+                                    <input name="token" type="hidden" value="@review.Token" />
+                                    <div class="modal-body pt-0">
+                                        <div class="text-center mb-3">
+                                            <div class="confirm-box__icon a-wa-review-icon"><i class="bi bi-shield-exclamation" aria-hidden="true"></i></div>
+                                            <div class="small text-muted">@review.Event</div>
+                                            <h3 class="h5 fw-bold mt-1" id="@titleId">الرقم غير موثّق</h3>
+                                            <div class="small text-muted">راجع الرقم والنص قبل تأكيد إرسال واتساب.</div>
+                                        </div>
+                                        <div class="a-wa-review-tile mb-2">
+                                            <div class="small fw-semibold">المستلم على واتساب</div>
+                                            <bdi dir="ltr" class="fs-5 fw-bold">@review.Phone</bdi>
+                                        </div>
+                                        <div class="a-wa-review-tile mb-2">
+                                            <div class="small fw-semibold">نص الرسالة</div>
+                                            <div class="a-wa-review-text" dir="auto">@foreach (var (part, index) in ApplicationWhatsAppReviewService.DisplayParts(review.Body).Select((value, i) => (value, i)))
+                                                {if (index % 2 == 1) {<bdi dir="ltr">@part</bdi>} else {@part}}</div>
+                                        </div>
+                                        <div class="a-note a-note--warning mb-2 d-block">
+                                            <label class="form-label small fw-semibold" for="@methodId">كيف تأكدت من صاحب الرقم؟</label>
+                                            <select name="method" id="@methodId" class="form-select form-select-sm" data-wa-check-method>
+                                                <option value="">اختر طريقة التحقق</option>
+                                                <option value="known-channel">تأكيد من الطالب عبر قناة معروفة</option>
+                                                <option value="in-person">مراجعة الرقم مع الطالب حضوريًا</option>
+                                            </select>
+                                            <div class="form-check mt-2">
+                                                <input name="attested" type="checkbox" value="true" id="@attestId" class="form-check-input" data-wa-check />
+                                                <label class="form-check-label small fw-semibold" for="@attestId">تأكدت أن الرقم يخص صاحب الطلب.</label>
+                                            </div>
+                                        </div>
+                                        <div class="small text-muted text-center">التأكيد لهذه الرسالة فقط، ولا يوثّق الرقم للحساب.</div>
+                                    </div>
+                                    <div class="modal-footer flex-nowrap">
+                                        <button type="submit" name="decision" value="cancel" class="btn btn-outline-secondary flex-fill">إلغاء الإرسال</button>
+                                        <button type="submit" name="decision" value="send" class="btn btn-primary flex-fill" data-wa-send disabled>تأكيد وإرسال</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </section>
+}

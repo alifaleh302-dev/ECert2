@@ -100,6 +100,9 @@
     var holdExpired = Model.SeatHeldUntil.HasValue && Model.SeatHeldUntil.Value < DateTime.Now;
     var currentTone = StageTone(stage);
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/applications.css" asp-append-version="true" />
+}
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
@@ -669,6 +672,7 @@
 
         @if (canMessage)
         {
+            @await Html.PartialAsync("_WhatsAppReviews")
             @await Html.PartialAsync("_MessageConfirmation")
             @await Html.PartialAsync("_MessageTimeline")
         }
@@ -686,6 +690,16 @@
         var channelMasked = composer.querySelector('[data-channel-masked]');
         var count = composer.querySelector('[data-decision-count]');
         var canSend = composer.dataset.canSend === 'true';
+        var attestation = composer.querySelector('[data-whatsapp-attestation]');
+        var check = composer.querySelector('[data-whatsapp-check]');
+        var state = composer.querySelector('[data-whatsapp-state]');
+        function selectedChannel() {
+            return channel && channel.tagName === 'SELECT' ? channel.options[channel.selectedIndex] : channel;
+        }
+        function needsCheck() {
+            var option = selectedChannel();
+            return option && option.dataset.verified === 'false';
+        }
 
         function selectedTemplateBody() {
             if (!template) return '';
@@ -694,16 +708,27 @@
         }
         function updateSend() {
             if (!body || !send) return;
-            send.value = canSend && body.value.trim().length > 0 ? 'true' : 'false';
+            var sendAllowed = canSend && body.value.trim().length > 0 && (!needsCheck() || (check && check.checked));
+            send.value = sendAllowed ? 'true' : 'false';
+            if (state) state.textContent = sendAllowed ? 'ستُضاف رسالتك إلى قائمة واتساب بعد حفظ القرار.' :
+                'يُحفظ القرار دون إرسال الرسالة إذا لم تؤكّد الرقم.';
         }
         function updateCount() {
             if (count && body) count.textContent = body.value.length + ' / ' + body.maxLength;
         }
         function updateChannel() {
             if (!channel) return;
-            var option = channel.options[channel.selectedIndex];
-            if (channelLabel) channelLabel.textContent = option ? option.dataset.label : '';
-            if (channelMasked) channelMasked.textContent = option ? option.dataset.masked : '';
+            var option = selectedChannel();
+            if (channel.tagName === 'SELECT') {
+                if (channelLabel) channelLabel.textContent = option?.dataset.label ?? '';
+                if (channelMasked) channelMasked.textContent = option?.dataset.masked ?? '';
+            }
+            if (attestation && check) {
+                attestation.classList.toggle('d-none', !needsCheck());
+                check.disabled = !needsCheck();
+                if (check.disabled) check.checked = false;
+            }
+            updateSend();
         }
         if (templateToggle && template) {
             templateToggle.addEventListener('click', function () { template.classList.toggle('d-none'); });
@@ -720,6 +745,7 @@
             body.addEventListener('input', function () { updateSend(); updateCount(); });
             if (!body.value.trim()) body.value = selectedTemplateBody();
         }
+        if (check) check.addEventListener('change', updateSend);
         updateSend(); updateCount(); updateChannel();
     });
 
@@ -730,6 +756,19 @@
             button.disabled = true;
             button.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> جارٍ التنفيذ...';
         });
+    });
+
+    document.querySelectorAll('[data-wa-review-form]').forEach(function (form) {
+        var method = form.querySelector('[data-wa-check-method]');
+        var check = form.querySelector('[data-wa-check]');
+        var send = form.querySelector('[data-wa-send]');
+        function sync() { send.disabled = !(method.value && check.checked); }
+        method.addEventListener('change', sync);
+        check.addEventListener('change', sync);
+        form.closest('.modal').addEventListener('hidden.bs.modal', function () {
+            form.reset(); sync();
+        });
+        sync();
     });
 
     var state = document.getElementById('decisionModalState');
