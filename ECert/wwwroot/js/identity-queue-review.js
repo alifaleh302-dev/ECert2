@@ -62,14 +62,14 @@
         const id = activeRow.dataset.reviewRow;
         panes.querySelectorAll(`[data-review-row="${CSS.escape(id)}"]`).forEach(row => {
             row.classList.remove('is-reviewing');
-            row.querySelector('[data-review-url]')?.removeAttribute('aria-current');
+            row.querySelectorAll('[data-review-url][aria-current]').forEach(link => link.removeAttribute('aria-current'));
         });
     }
 
     function closeReview(restoreFocus = true) {
         controller?.abort();
         controller = undefined;
-        const nextFocus = activeRow && visibleTrigger(activeRow);
+        const nextFocus = trigger?.getClientRects().length ? trigger : activeRow && visibleTrigger(activeRow);
         clearSelection();
         activeRow = undefined;
         trigger = undefined;
@@ -104,8 +104,8 @@
         activeRow = row;
         panes.querySelectorAll(`[data-review-row="${CSS.escape(row.dataset.reviewRow)}"]`).forEach(match => {
             match.classList.add('is-reviewing');
-            match.querySelector('[data-review-url]')?.setAttribute('aria-current', 'true');
         });
+        link.setAttribute('aria-current', 'true');
 
         const host = mobile.matches ? dialog : dock;
         if (host === dialog && !dialog.open) dialog.showModal();
@@ -152,10 +152,10 @@
         const target = event.target;
         const row = target.closest('[data-review-row]');
         if (!row) return;
-        const link = row.querySelector('[data-review-url]');
-        if (!link) return;
         const control = target.closest('a, button, input, select, textarea, label, summary, [contenteditable]');
-        if (control && control !== link) return;
+        if (control && !control.hasAttribute('data-review-url')) return;
+        const link = control || row.querySelector('[data-review-url]');
+        if (!link) return;
         if (!control && !getSelection()?.isCollapsed) return;
         event.preventDefault();
         if (trigger !== link) openReview(link);

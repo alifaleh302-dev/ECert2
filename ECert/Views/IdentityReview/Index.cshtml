@@ -401,7 +401,7 @@
             </div>
             <div class="identity-mobile-card__footer">
                 <span class="identity-mobile-card__date"><i class="bi bi-clock" aria-hidden="true"></i> @application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</span>
-                <i class="bi bi-chevron-left identity-row-cue" aria-hidden="true"></i>
+                <partial name="_RowActions" model="application" />
             </div>
         </article>
     }
@@ -433,13 +433,14 @@
                         <th scope="col">الحالة</th>
                         <th scope="col" class="d-none d-md-table-cell">تصنيف الحساب</th>
                         <th scope="col" class="d-none d-lg-table-cell identity-queue-extra">تاريخ التقديم</th>
+                        <th scope="col" class="u-list-action-col"><span class="visually-hidden">إجراءات سريعة</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.Page.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="8" class="p-0">
+                            <td colspan="9" class="p-0">
                                 <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState {
                                     Icon = "bi-person-badge",
                                     Title = "لا توجد طلبات هوية",
@@ -501,6 +502,7 @@
                                 </div>
                             </td>
                             <td class="small d-none d-lg-table-cell identity-queue-extra">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="u-list-action-col"><partial name="_RowActions" model="application" /></td>
                         </tr>
                     }
                 </tbody>

@@ -42,3 +42,5 @@
  .applications-page #applicationsFilterForm:not(.is-mobile-open) .a-toolbar__actions>.btn{min-height:38px;padding-inline:8px}
  .identity-review-page .u-list-selection .btn{padding-inline:6px;font-size:.75rem}
 }
+
+.u-list-action-col{width:92px;white-space:nowrap}.identity-mobile-card__footer{gap:8px}.identity-mobile-card__date{min-width:0}

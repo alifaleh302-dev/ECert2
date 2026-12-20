@@ -1,0 +1,12 @@
+@model ECert.Models.Application
+<div class="u-list-row-actions" role="group" aria-label="إجراءات الطلب @Model.ApplicationNumber">
+    <a asp-action="Details" asp-route-id="@Model.ApplicationId" class="btn btn-sm btn-outline-primary"
+       data-review-url="@Url.Action("QueueReview", new { id = Model.ApplicationId })"
+       aria-label="مراجعة سريعة لهوية الطلب @Model.ApplicationNumber" title="مراجعة سريعة">
+        <i class="bi bi-person-vcard" aria-hidden="true"></i>
+    </a>
+    <a asp-action="Details" asp-route-id="@Model.ApplicationId" class="btn btn-sm btn-outline-secondary"
+       aria-label="عرض تفاصيل هوية الطلب @Model.ApplicationNumber" title="عرض التفاصيل">
+        <i class="bi bi-eye" aria-hidden="true"></i>
+    </a>
+</div>
