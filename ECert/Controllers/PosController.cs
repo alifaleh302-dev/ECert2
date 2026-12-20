@@ -133,7 +133,7 @@ public class PosController : Controller
                         BatchId = b.BatchId,
                         Code = b.BatchCode,
                         Name = b.Name,
-                        Seats = b.RemainingSeats,
+                        Seats = b.Capacity > 0 ? b.RemainingSeats : null,
                         Price = b.FinalPrice,
                         CertificateFee = b.CertificateFee?.Amount ?? 0m,
                         CertificateFeeName = b.CertificateFee?.Name,

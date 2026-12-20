@@ -109,6 +109,61 @@ public class TraineeManagementTests
     }
 
     [Fact]
+    public async Task Till_distinguishes_uncapped_batches_from_full_batches_and_registers_in_uncapped_batch()
+    {
+        var courseId = await _fixture.Factory.CreateCourseAsync($"000 دفعات اختبار {Guid.NewGuid():N}"[..30]);
+        var uncapped = await CreateOpenBatchAsync(courseId, capacity: 0);
+        var limited = await CreateOpenBatchAsync(courseId, capacity: 3);
+        var full = await CreateOpenBatchAsync(courseId, capacity: 1);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+
+        async Task RegisterAsync(int batchId)
+        {
+            var suffix = Guid.NewGuid().ToString("N")[..8];
+            using var response = await manager.PostFormAsync("/Pos", "/Pos/CreateRegistration",
+                new Dictionary<string, string>
+                {
+                    ["FullNameArabic"] = $"متدرب اختبار {suffix}",
+                    ["Phone"] = $"+9677{Random.Shared.Next(10000000, 99999999)}",
+                    ["Gender"] = "Female",
+                    ["BatchId"] = batchId.ToString()
+                });
+            response.EnsureSuccessStatusCode();
+            using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.False(result.RootElement.GetProperty("review").GetBoolean());
+            Assert.False(result.RootElement.GetProperty("waitlisted").GetBoolean());
+        }
+
+        await RegisterAsync(full);
+        await RegisterAsync(uncapped);
+        await RegisterAsync(limited);
+
+        var html = await manager.GetStringAsync($"/Pos?mode=register&courseId={courseId}&batchId={uncapped}");
+        const string dataStart = "registrationCourses: ";
+        var start = html.IndexOf(dataStart, StringComparison.Ordinal);
+        Assert.True(start >= 0, "POS registration courses were not rendered.");
+        start += dataStart.Length;
+        var end = html.IndexOf('\n', start);
+        Assert.True(end > start, "POS registration courses were incomplete.");
+        using var data = JsonDocument.Parse(html[start..end].TrimEnd().TrimEnd(','));
+        var batches = data.RootElement.EnumerateArray()
+            .Single(c => c.GetProperty("courseId").GetInt32() == courseId)
+            .GetProperty("batches").EnumerateArray()
+            .ToDictionary(b => b.GetProperty("batchId").GetInt32());
+
+        Assert.Equal(JsonValueKind.Null, batches[uncapped].GetProperty("seats").ValueKind);
+        Assert.False(batches[uncapped].GetProperty("isFull").GetBoolean());
+        Assert.Equal(2, batches[limited].GetProperty("seats").GetInt32());
+        Assert.False(batches[limited].GetProperty("isFull").GetBoolean());
+        Assert.Equal(0, batches[full].GetProperty("seats").GetInt32());
+        Assert.True(batches[full].GetProperty("isFull").GetBoolean());
+
+        await RegisterAsync(uncapped);
+        Assert.Equal(2, await _fixture.Factory.WithDbAsync(db =>
+            db.Registrations.CountAsync(r => r.BatchId == uncapped)));
+    }
+
+    [Fact]
     public async Task Inconsistent_academic_chain_is_rejected()
     {
         var courseId = await _fixture.Factory.CreateCourseAsync($"دورة أكاديمية {Guid.NewGuid():N}"[..24]);
@@ -376,7 +431,7 @@ public class TraineeManagementTests
         return client;
     }
 
-    private Task<int> CreateOpenBatchAsync(int courseId) =>
+    private Task<int> CreateOpenBatchAsync(int courseId, int capacity = 10) =>
         _fixture.Factory.WithDbAsync(async db =>
         {
             var batch = new CourseBatch
@@ -384,7 +439,7 @@ public class TraineeManagementTests
                 CourseId = courseId,
                 BatchCode = $"B-{Guid.NewGuid():N}"[..12],
                 Name = "دفعة اختبار",
-                Capacity = 10,
+                Capacity = capacity,
                 Status = BatchStatuses.Open,
                 DeliveryMode = DeliveryModes.InPerson,
                 SeatHoldHours = 72,
