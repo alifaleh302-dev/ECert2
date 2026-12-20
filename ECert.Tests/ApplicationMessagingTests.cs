@@ -529,21 +529,22 @@ public class ApplicationMessagingTests
 
         var html = WebUtility.HtmlDecode(await manager.GetStringAsync(url));
         Assert.Contains("مراجعة الإشعار", html);
-        Assert.Contains("كيف تأكدت من صاحب الرقم؟", html);
+        Assert.DoesNotContain("كيف تأكدت من صاحب الرقم؟", html);
+        Assert.Contains("تأكدت أن الرقم يخص صاحب الطلب.", html);
         var ticket = System.Text.RegularExpressions.Regex.Match(html, "name=\"token\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.NotEmpty(ticket);
         var fields = new Dictionary<string, string>
         {
             ["id"] = app.ApplicationId.ToString(), ["messageId"] = row.NotificationId.ToString(),
-            ["token"] = ticket, ["decision"] = "send", ["attested"] = "true"
+            ["token"] = ticket, ["decision"] = "send"
         };
         var viewer = await SignInWithPermissionsAsync(AdminPermissions.ViewApplications);
         Assert.DoesNotContain("إشعارات واتساب للطلب", WebUtility.HtmlDecode(await viewer.GetStringAsync(url)));
         Assert.True(AppClient.IsDenied(await viewer.PostFormAsync("/portal/login", "/Applications/ReviewWhatsApp", fields)));
         Assert.Equal(HttpStatusCode.BadRequest,
             (await manager.PostWithoutTokenAsync("/Applications/ReviewWhatsApp", fields)).StatusCode);
-        var noMethod = await manager.PostFormAsync(url, "/Applications/ReviewWhatsApp", fields);
-        Assert.Contains("لم تُرسل الرسالة", WebUtility.HtmlDecode(await noMethod.Content.ReadAsStringAsync()));
+        var noAffirmation = await manager.PostFormAsync(url, "/Applications/ReviewWhatsApp", fields);
+        Assert.Contains("لم تُرسل الرسالة", WebUtility.HtmlDecode(await noAffirmation.Content.ReadAsStringAsync()));
         Assert.Equal(ApplicationWhatsAppReviewService.Pending, await _fixture.Factory.WithDbAsync(db =>
             db.Notifications.Where(n => n.NotificationId == row.NotificationId).Select(n => n.Status).SingleAsync()));
 
@@ -554,7 +555,7 @@ public class ApplicationMessagingTests
         Assert.Equal(ApplicationStages.Rejected, (await LoadApplicationAsync(app.ApplicationId)).Stage);
 
         fields["decision"] = "send";
-        fields["method"] = "in-person";
+        fields["attested"] = "true";
         var replay = await manager.PostFormAsync(url, "/Applications/ReviewWhatsApp", fields);
         Assert.Contains("لم تُرسل الرسالة", WebUtility.HtmlDecode(await replay.Content.ReadAsStringAsync()));
         Assert.Equal(ApplicationWhatsAppReviewService.Cancelled, await _fixture.Factory.WithDbAsync(db =>
@@ -580,11 +581,11 @@ public class ApplicationMessagingTests
         var row = await db.Notifications.SingleAsync(n => n.NotificationId == original.Id);
         row.Message = text + " أُضيفت عبارة بعد المعاينة.";
         await db.SaveChangesAsync();
-        Assert.False(await reviews.DecideAsync(stage, original.Id, "reviewer", original.Token!, true, true, "in-person"));
+        Assert.False(await reviews.DecideAsync(stage, original.Id, "reviewer", original.Token!, true, true));
         var updated = (await reviews.ReviewsAsync(stage, "reviewer")).Single(r => r.Id == original.Id);
-        Assert.False(await reviews.DecideAsync(stage, updated.Id, "other-reviewer", updated.Token!, true, true, "in-person"));
-        Assert.True(await reviews.DecideAsync(stage, updated.Id, "reviewer", updated.Token!, true, true, "in-person"));
-        Assert.False(await reviews.DecideAsync(stage, updated.Id, "reviewer", updated.Token!, true, true, "in-person"));
+        Assert.False(await reviews.DecideAsync(stage, updated.Id, "other-reviewer", updated.Token!, true, true));
+        Assert.True(await reviews.DecideAsync(stage, updated.Id, "reviewer", updated.Token!, true, true));
+        Assert.False(await reviews.DecideAsync(stage, updated.Id, "reviewer", updated.Token!, true, true));
         var persisted = await db.Notifications.AsNoTracking().SingleAsync(n => n.NotificationId == original.Id);
         Assert.Equal(updated.Body, persisted.Message);
         Assert.Equal(updated.Phone, persisted.PhoneNumber);

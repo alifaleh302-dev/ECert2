@@ -416,7 +416,7 @@ public class ApplicationsController : Controller
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("application-messaging")]
     public async Task<IActionResult> ReviewWhatsApp(int id, int messageId, string token, string decision,
-        bool attested, string? method, CancellationToken ct)
+        bool attested, CancellationToken ct)
     {
         if (!CanMessage) return Forbid();
         var app = await _db.Applications.AsNoTracking().Include(a => a.Student)
@@ -425,7 +425,7 @@ public class ApplicationsController : Controller
         if (!User.CanAccessCourse(app.CourseId)) return Forbid();
         if (decision is not ("send" or "cancel")) return BadRequest();
         var success = await _whatsAppReviews.DecideAsync(app, messageId, User.Identity?.Name ?? "System",
-            token, decision == "send", attested, method, ct);
+            token, decision == "send", attested, ct);
         if (success)
             TempData["Success"] = decision == "send" ? "تمت إضافة الرسالة إلى قائمة الإرسال." : "أُلغي إرسال الإشعار. لم يتغيّر قرار الطلب.";
         else

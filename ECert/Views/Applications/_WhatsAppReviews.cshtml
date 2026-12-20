@@ -16,7 +16,6 @@
             {
                 var modalId = $"whatsAppReview-{review.Id}";
                 var titleId = $"whatsAppTitle-{review.Id}";
-                var methodId = $"whatsAppMethod-{review.Id}";
                 var attestId = $"whatsAppConfirm-{review.Id}";
                 var statusLabel = review.Status switch
                 {
@@ -78,13 +77,7 @@
                                                 {if (index % 2 == 1) {<bdi dir="ltr">@part</bdi>} else {@part}}</div>
                                         </div>
                                         <div class="a-note a-note--warning mb-2 d-block">
-                                            <label class="form-label small fw-semibold" for="@methodId">كيف تأكدت من صاحب الرقم؟</label>
-                                            <select name="method" id="@methodId" class="form-select form-select-sm" data-wa-check-method>
-                                                <option value="">اختر طريقة التحقق</option>
-                                                <option value="known-channel">تأكيد من الطالب عبر قناة معروفة</option>
-                                                <option value="in-person">مراجعة الرقم مع الطالب حضوريًا</option>
-                                            </select>
-                                            <div class="form-check mt-2">
+                                            <div class="form-check">
                                                 <input name="attested" type="checkbox" value="true" id="@attestId" class="form-check-input" data-wa-check />
                                                 <label class="form-check-label small fw-semibold" for="@attestId">تأكدت أن الرقم يخص صاحب الطلب.</label>
                                             </div>

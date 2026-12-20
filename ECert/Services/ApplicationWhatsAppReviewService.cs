@@ -40,8 +40,6 @@ public sealed class ApplicationWhatsAppReviewService(
     public static bool IsManagedRow(AppNotification row) => row.RelatedEntityType is
         EventEntity or ConfirmedEventEntity or ConfirmedManualEntity;
 
-    public static bool IsCheckMethod(string? method) => method is "known-channel" or "in-person";
-
     private static readonly Regex LtrIdentifiers = new(
         @"((?<![\p{L}\p{N}])(?:[A-Za-z]+[-/])?[0-9]+(?:[-:/.][0-9]+)+(?: [0-9]+:[0-9]+)?)",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
@@ -125,12 +123,12 @@ public sealed class ApplicationWhatsAppReviewService(
     }
 
     public async Task<bool> DecideAsync(Application app, int id, string actor, string token,
-        bool send, bool attested, string? method, CancellationToken ct = default)
+        bool send, bool attested, CancellationToken ct = default)
     {
         var row = await Rows(app.ApplicationId).FirstOrDefaultAsync(r => r.NotificationId == id, ct);
         if (row is null || row.Status is not (Pending or ApplicationMessageStatuses.Failed) ||
             Unprotect(token) != ReviewTicket(app, row, actor)) return false;
-        if (send && (!attested || !IsCheckMethod(method) || !IsOrdinaryContent(row.Message) ||
+        if (send && (!attested || !IsOrdinaryContent(row.Message) ||
             !IsCurrent(row, app) || !await IsLatestAsync(row, ct) ||
             !await ChannelEnabledAsync(app.StudentId, row.NotificationType, ct))) return false;
 
@@ -151,7 +149,7 @@ public sealed class ApplicationWhatsAppReviewService(
         if (updated != 1) return false;
         await audit.LogAsync(actor, send ? "ConfirmApplicationWhatsAppEvent" : "CancelApplicationWhatsAppEvent",
             EventEntity, id, row.Status,
-            $"Application {app.ApplicationId}; event {row.NotificationType}; destination {StudentOtpService.Mask(row.PhoneNumber!, WhatsApp)}; check {method ?? "-"}");
+            $"Application {app.ApplicationId}; event {row.NotificationType}; destination {StudentOtpService.Mask(row.PhoneNumber!, WhatsApp)}; recipient attested {send && attested}");
         await transaction.CommitAsync(ct);
         if (send) await EnqueueAsync(row, ct);
         return true;

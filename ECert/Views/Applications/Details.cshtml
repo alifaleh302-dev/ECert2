@@ -759,11 +759,9 @@
     });
 
     document.querySelectorAll('[data-wa-review-form]').forEach(function (form) {
-        var method = form.querySelector('[data-wa-check-method]');
         var check = form.querySelector('[data-wa-check]');
         var send = form.querySelector('[data-wa-send]');
-        function sync() { send.disabled = !(method.value && check.checked); }
-        method.addEventListener('change', sync);
+        function sync() { send.disabled = !check.checked; }
         check.addEventListener('change', sync);
         form.closest('.modal').addEventListener('hidden.bs.modal', function () {
             form.reset(); sync();
