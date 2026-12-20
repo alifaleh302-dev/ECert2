@@ -104,6 +104,22 @@ public class NotificationTemplateAdminTests
         {
             ["eventKey"] = key, ["channel"] = NotificationChannels.WhatsApp, ["enabled"] = "false"
         };
+        var pendingId = await Factory.WithDbAsync(async db =>
+        {
+            var row = new AppNotification
+            {
+                Recipient = "متقدم افتراضي", PhoneNumber = "+12025550146", NotificationType = key,
+                Channel = NotificationChannels.WhatsApp, Status = ApplicationWhatsAppReviewService.Pending,
+                Message = "إشعار تجريبي ينتظر تأكيد الموظف", ShowInPortal = false,
+                RelatedEntityType = ApplicationWhatsAppReviewService.EventEntity, CreatedAt = DateTime.Now
+            };
+            db.Notifications.Add(row);
+            await db.SaveChangesAsync();
+            return row.NotificationId;
+        });
+        var originalRows = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+            .Where(n => n.NotificationType == key).OrderBy(n => n.NotificationId)
+            .Select(n => new { n.NotificationId, n.Status, n.Message, n.SentAt, n.RetryCount }).ToListAsync());
         try
         {
             (await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", fields)).EnsureSuccessStatusCode();
@@ -127,7 +143,6 @@ public class NotificationTemplateAdminTests
                 .SingleAsync(t => t.Key == key && t.Channel == NotificationRoutingService.SharedTemplateChannel));
             Assert.True(template.IsActive);
             Assert.Equal("ar", template.Language);
-            Assert.False(await Factory.WithDbAsync(db => db.Notifications.AnyAsync(n => n.NotificationType == key)));
             (await admin.PostFormAsync(form, "/NotificationsAdmin/ResetAutomaticTemplate", fields)).EnsureSuccessStatusCode();
             Assert.False(await Factory.WithDbAsync(db => db.NotificationTemplates.Where(t => t.Id == template.Id).Select(t => t.IsActive).SingleAsync()));
 
@@ -135,11 +150,16 @@ public class NotificationTemplateAdminTests
             (await admin.PostFormAsync(screen, "/NotificationsAdmin/SetAutomaticChannel", fields)).EnsureSuccessStatusCode();
             Assert.True(await Factory.WithDbAsync(db => db.NotificationRoutingRules.Where(r => r.EventKey == key)
                 .Select(r => r.IsEnabled).SingleAsync()));
+            var finalRows = await Factory.WithDbAsync(db => db.Notifications.AsNoTracking()
+                .Where(n => n.NotificationType == key).OrderBy(n => n.NotificationId)
+                .Select(n => new { n.NotificationId, n.Status, n.Message, n.SentAt, n.RetryCount }).ToListAsync());
+            Assert.Equal(originalRows, finalRows);
         }
         finally
         {
             await Factory.WithDbAsync(async db =>
             {
+                await db.Notifications.Where(n => n.NotificationId == pendingId).ExecuteDeleteAsync();
                 await db.NotificationRoutingRules.Where(r => r.EventKey == key).ExecuteDeleteAsync();
                 await db.NotificationTemplates.Where(t => t.Key == key).ExecuteDeleteAsync();
                 return true;
