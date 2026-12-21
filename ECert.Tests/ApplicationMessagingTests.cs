@@ -112,8 +112,8 @@ public class ApplicationMessagingTests
             });
 
         response.EnsureSuccessStatusCode();
-        Assert.Equal($"/Applications/Details/{application.ApplicationId}",
-            response.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.Equal($"/Applications?reviewId={application.ApplicationId}",
+            response.RequestMessage!.RequestUri!.PathAndQuery);
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains(body, html);
         Assert.Contains("e***@example.com", html);
@@ -310,6 +310,17 @@ public class ApplicationMessagingTests
         var client = await SignInAsync(user.Username, user.Password);
 
         Assert.True(await client.IsDeniedAsync($"/Applications/Details/{other.ApplicationId}"));
+        Assert.True(await client.IsDeniedAsync($"/Applications?reviewId={other.ApplicationId}&panel=true"));
+        Assert.True(await client.IsDeniedAsync($"/Applications?reviewId={other.ApplicationId}"));
+
+        using var panel = await client.GetAsync($"/Applications?reviewId={allowed.ApplicationId}&panel=true");
+        panel.EnsureSuccessStatusCode();
+        Assert.True(panel.Headers.CacheControl?.NoStore == true);
+        var markup = await panel.Content.ReadAsStringAsync();
+        Assert.Contains($"data-application-review=\"{allowed.ApplicationId}\"", markup);
+        Assert.DoesNotContain("admin-shell", markup);
+        Assert.DoesNotContain("approveDecisionModal", markup);
+
 
         var outOfScope = await client.PostFormAsync(
             "/portal/login",
@@ -395,6 +406,66 @@ public class ApplicationMessagingTests
             .CountAsync(n => n.StudentId == verifiedStudentId));
         Assert.Equal(1, notificationCount);
         Assert.Equal(1, inboxCount);
+    }
+
+    [Theory]
+    [InlineData("Approve", ApplicationStages.Approved, ApplicationStages.Enrolled)]
+    [InlineData("Cancel", ApplicationStages.Cancelled, null)]
+    [InlineData("Reject", ApplicationStages.Rejected, null)]
+    [InlineData("Waitlist", ApplicationStages.Waitlisted, null)]
+    public async Task Explicit_notification_off_commits_decision_without_any_notice_to_that_applicant(
+        string action, string targetStage, string? alternateStage)
+    {
+        var (_, batchId) = await CreateOpenBatchAsync();
+        var phone = UniquePhone();
+        var studentId = await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var student = new Student
+            {
+                StudentNumber = $"STU-QUIET-{Guid.NewGuid():N}"[..20],
+                FullName = "طالب اختبار القرار",
+                FullNameArabic = "طالب اختبار القرار",
+                Phone = PhoneNumbers.Normalize(phone)!,
+                PhoneVerifiedAt = DateTime.Now,
+                Status = StudentStatuses.Active,
+                CreatedAt = DateTime.Now
+            };
+            db.Students.Add(student);
+            await db.SaveChangesAsync();
+            return student.StudentId;
+        });
+        Application app;
+        using (var scope = _fixture.Factory.Services.CreateScope())
+        {
+            var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+            app = await workflow.SubmitAsync(new ApplicationSubmission
+            {
+                Profile = new StudentProfile { FullNameArabic = "طالب اختبار القرار", Phone = phone, Gender = "Male" },
+                BatchId = batchId
+            });
+        }
+        Assert.Equal(studentId, app.StudentId);
+        var manager = await SignInWithPermissionsAsync(AdminPermissions.ManageApplications);
+        var url = $"/Applications?reviewId={app.ApplicationId}";
+        var response = await manager.PostFormAsync(url, $"/Applications/{action}", new Dictionary<string, string>
+        {
+            ["id"] = app.ApplicationId.ToString(),
+            ["reason"] = "اختبار مسار القرار دون إشعار",
+            ["returnUrl"] = url,
+            ["sendMessage"] = "false",
+            ["messageBody"] = "لا ينبغي إرسال هذه المسودة",
+            ["messageChannel"] = ApplicationMessageChannels.WhatsApp
+        });
+        response.EnsureSuccessStatusCode();
+        var saved = await LoadApplicationAsync(app.ApplicationId);
+        Assert.Contains(saved.Stage, new[] { targetStage, alternateStage });
+        Assert.Equal(0, await _fixture.Factory.WithDbAsync(db => db.ApplicationMessages.CountAsync(m => m.ApplicationId == app.ApplicationId)));
+        Assert.Equal(0, await _fixture.Factory.WithDbAsync(db => db.Notifications.CountAsync(n =>
+            n.NotificationType != NotificationTypes.ApplicationSubmitted &&
+            ((n.RelatedEntityType == "Application" && n.RelatedEntityId == app.ApplicationId) ||
+             (n.RelatedEntityType == ApplicationWhatsAppReviewService.EventEntity && n.RelatedEntityId == app.ApplicationId) ||
+             (saved.EnrollmentId != null && n.RelatedEntityType == "Enrollment" && n.RelatedEntityId == saved.EnrollmentId)))));
+        Assert.Equal(1, await _fixture.Factory.WithDbAsync(db => db.InAppNotifications.CountAsync(n => n.StudentId == studentId)));
     }
 
     [Fact]

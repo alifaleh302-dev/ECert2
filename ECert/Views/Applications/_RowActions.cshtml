@@ -1,0 +1,9 @@
+@model ECert.Models.Application
+<div class="u-list-row-actions application-review-row-actions">
+    @if (ViewBag.CanManage is true && !Model.IsIdentityUnresolved &&
+        Model.Stage is ECert.Models.ApplicationStages.UnderReview or ECert.Models.ApplicationStages.Waitlisted or ECert.Models.ApplicationStages.CorrectionRequested)
+    {
+        <a href='@(ViewData["ApplicationReviewUrl"])' data-application-open="@Model.ApplicationId" data-application-decision="approve"
+           class="btn btn-sm btn-outline-success" aria-label="مراجعة قبول الطلب @Model.ApplicationNumber" title="مراجعة قبول الطلب"><i class="bi bi-check2" aria-hidden="true"></i></a>
+    }
+</div>

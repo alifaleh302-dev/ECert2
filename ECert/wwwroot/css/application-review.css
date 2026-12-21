@@ -1,0 +1,123 @@
+.application-detail-links { display: contents; }
+.application-review-content .application-detail-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px 14px; }
+.application-review-content .application-detail-links .btn { font-size: .8rem; }
+.application-review-content .application-review-body { display: grid; align-content: start; gap: 10px; scrollbar-gutter: stable; padding-block-end: max(16px, env(safe-area-inset-bottom)); }
+.application-review-content .application-panel-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.application-review-content .application-panel-summary .identity-review-contact { margin: 0; }
+.application-review-content .a-decision-card { margin: 0 !important; }
+.application-review-content .a-decision-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.application-review-content .a-decision-divider { display: none; }
+.application-review-content .a-decision-btn { justify-content: center; white-space: normal; min-width: 0; min-height: 44px; padding: 6px; font-size: .79rem; }
+.application-review-content .a-decision-btn.btn-success { grid-column: 1 / -1; }
+.application-review-content .a-card__body, .application-review-content .a-card__header { overflow-wrap: anywhere; }
+.application-review-content .btn, .application-review-content summary, .application-review-content .form-select { min-height: 44px; }
+.application-review-content .application-panel-disclosure summary { font-weight: 700; }
+.application-review-content .application-details-grid > * { width: 100%; }
+.application-review-content .application-inline-confirm .modal-content { border: 0; }
+.application-review-content .application-inline-confirm .modal-header,
+.application-review-content .application-inline-confirm .modal-body,
+.application-review-content .application-inline-confirm .modal-footer { padding-inline: 4px; }
+.application-review-content .application-inline-confirm .modal-footer { gap: 8px; }
+.application-review-content .application-inline-confirm .modal-footer > * { margin: 0; }
+.application-review-content .application-inline-confirm .btn-close { min-width: 44px; min-height: 44px; }
+.application-review-content [hidden] { display: none !important; }
+.application-review-content .form-check { padding-block: 6px; }
+.application-review-content .form-check-label { cursor: pointer; }
+.application-review-content .a-table { white-space: normal; }
+.applications-page .application-review-row-actions .btn { min-inline-size: 40px; min-block-size: 40px; }
+.applications-page .application-mobile-card__actions .application-review-row-actions { width: 100%; }
+.applications-page .application-mobile-card__actions .application-review-row-actions .btn { flex: 1; min-block-size: 44px; }
+.applications-page [data-application-open][aria-current] { color: var(--a-brand); }
+.applications-page .application-review-status [hidden] { display: none !important; }
+@media (min-width: 768px) {
+    .application-review-workspace > .identity-review-dock:not([hidden]) {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(460px, 48vw);
+        max-height: 100dvh;
+        z-index: 1040;
+        border-radius: 0 16px 16px 0;
+        box-shadow: 12px 0 42px rgba(15, 23, 42, .2);
+    }
+}
+.application-review-content .a-decision-card .a-card__header,
+.application-review-content .a-decision-card .a-card__body { padding: 10px 12px; }
+.application-review-content .a-decision-card h2.a-card__title { font-size: 1rem; margin: 0; }
+.application-review-content .a-decision-meta { margin-block-start: 2px; }
+.application-review-content .application-decision-more { position: relative; min-width: 0; }
+.application-review-content .application-decision-more summary { display: flex; align-items: center; list-style: none; }
+.application-review-content .application-decision-more summary::-webkit-details-marker { display: none; }
+.application-review-content .application-decision-more__options { display: grid; margin-block-start: 6px; gap: 6px; }
+.application-review-content .application-decision-more__options .btn { width: 100%; }
+.application-row-review-enabled [data-application-row] { cursor: pointer; }
+.application-row-review-enabled [data-application-row]:has([data-application-open][aria-current]) { box-shadow: inset -3px 0 0 var(--a-brand); }
+.applications-page .application-mobile-card__actions .application-review-row-actions { justify-content: flex-start; }
+.applications-page .application-mobile-card__actions .application-review-row-actions .btn { flex: 0 0 44px; }
+.application-notify-option { padding: 10px; margin-block-start: 14px; border: 1px solid var(--a-border); border-radius: 12px; background: var(--a-surface-2); }
+.application-notify-option [hidden] { display: none !important; }
+.application-notify-toggle { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.application-notify-toggle .form-check { min-height: 44px; align-content: center; }
+.application-notify-toggle .form-check-label { cursor: pointer; padding-block: 6px; }
+.application-notify-dialog { padding: 0; border: 1px solid var(--a-border); border-radius: 16px; inline-size: min(520px, calc(100vw - 28px)); max-height: min(86dvh, calc(100dvh - 24px)); color: var(--a-text); background: var(--a-surface); box-shadow: 0 18px 56px rgba(15, 23, 42, .32); }
+.application-notify-dialog[open] { display: flex; flex-direction: column; }
+.application-notify-dialog::backdrop { background: rgba(15, 23, 42, .5); }
+.application-notify-dialog__header, .application-notify-dialog__footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 12px 16px; }
+.application-notify-dialog__header { border-block-end: 1px solid var(--a-border); }
+.application-notify-dialog__header h2:focus { outline: none; }
+.application-notify-dialog__body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; }
+.application-notify-dialog__body .form-select { min-height: 44px; }
+.application-notify-dialog__footer { justify-content: flex-end; border-block-start: 1px solid var(--a-border); }
+.application-notify-dialog__footer .btn { min-height: 44px; }
+.application-notify-dialog .identity-review-close { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; border: 1px solid var(--a-border-strong); border-radius: 10px; color: var(--a-text-2); background: var(--a-surface); }
+html:has(.application-notify-dialog[open]) { overflow: hidden; }
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+    .application-review-workspace.has-application-review > .identity-review-dock { animation: application-review-from-left 180ms ease-out; }
+    @keyframes application-review-from-left { from { opacity: 0; transform: translateX(-100%); } to { opacity: 1; transform: translateX(0); } }
+}
+.application-review-content .application-inline-confirm .modal-header { padding-block: 7px 9px; }
+.application-review-content .application-inline-confirm .modal-title { font-weight: 750; font-size: 1rem; margin: 0; }
+.application-review-content .application-inline-confirm [data-decision-form] .modal-header > .btn-close { display: none; }
+.application-review-content .application-inline-confirm .modal-body { padding-block: 0; }
+.application-review-content .application-inline-confirm .modal-footer { border: 0; padding-block: 10px 0; }
+.application-review-content .application-inline-confirm .modal-content { box-shadow: none; }
+.application-notify-recipient bdi { overflow-wrap: anywhere; }
+.application-notify-dialog .form-label { font-weight: 650; }
+@media (max-width: 767.98px) {
+    .applications-page .u-list-title h1 { font-size: 1.15rem; }
+    .applications-page .u-list-title__actions .btn { font-size: .77rem; }
+    .applications-page .application-mobile-card__student { font-size: .86rem; }
+    .application-review-content .identity-review-heading { gap: 8px; padding: 14px 12px 10px; }
+    .admin-shell .application-review-content .identity-review-heading h2 { font-size: 1rem; }
+    .application-review-content .identity-review-heading p { font-size: .73rem; }
+    .application-review-content .identity-review-body { padding-inline: 12px; gap: 8px; }
+    .application-review-content .identity-review-name { margin-block-end: 8px; }
+    .application-review-content .identity-review-name strong { font-size: 1rem; }
+    .application-review-content .identity-review-contact strong { font-size: .86rem; }
+    .application-review-content .a-decision-btn, .application-review-content .application-inline-confirm .btn,
+    .application-notify-dialog__footer .btn { font-size: .80rem; min-height: 42px; padding-block: 5px; }
+    .application-review-content .application-panel-disclosure summary { min-height: 43px; font-size: .82rem; }
+    .application-review-content .application-inline-confirm .modal-title { font-size: .94rem; }
+    .application-review-content .application-inline-confirm .a-modal-summary { padding: 9px 10px; font-size: .85rem; }
+    .application-review-content .application-inline-confirm .a-modal-summary .small { font-size: .76rem; }
+    .application-review-content .application-inline-confirm .modal-footer > .btn { flex: 1 1 auto; }
+    .application-review-content .application-inline-confirm .modal-footer > [data-submit-button] { flex: 2 1 auto; }
+    .application-notify-option { margin-block-start: 8px; padding: 6px 10px 8px; font-size: .84rem; }
+    .application-notify-toggle .form-check { min-height: 36px; }
+    .application-notify-option .small { font-size: .75rem; }
+    .application-notify-dialog__header, .application-notify-dialog__footer { padding: 9px 12px; }
+    .application-notify-dialog__header h2 { font-size: 1.05rem; }
+    .application-notify-dialog__header p { font-size: .76rem; }
+    .application-notify-dialog__body { padding: 10px 12px; }
+    .application-notify-dialog__body .form-label { font-size: .82rem; }
+    .application-notify-dialog__body .form-select { font-size: .89rem; }
+    .application-notify-dialog__body textarea { font-size: 1rem; }
+    .application-notify-dialog__footer > .btn-primary { flex: 1; }
+}
+.application-review-initial { display: none; }
+@media (scripting: none) {
+    .application-review-initial { display: block; margin-block: 12px; }
+    .application-review-initial .identity-review-content { border: 1px solid var(--a-border); border-radius: 14px; }
+    .application-review-initial :is([data-app-close], .a-decision-card, form, [data-bs-toggle="modal"]) { display: none !important; }
+}

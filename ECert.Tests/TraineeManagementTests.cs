@@ -132,6 +132,10 @@ public class TraineeManagementTests
             using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             Assert.False(result.RootElement.GetProperty("review").GetBoolean());
             Assert.False(result.RootElement.GetProperty("waitlisted").GetBoolean());
+            var application = await LoadApplicationAsync($"متدرب اختبار {suffix}");
+            var panelUrl = $"/Applications?reviewId={application.ApplicationId}";
+            Assert.Equal(panelUrl, result.RootElement.GetProperty("detailsUrl").GetString());
+            Assert.Contains($"data-application-review=\"{application.ApplicationId}\"", await manager.GetStringAsync(panelUrl));
         }
 
         await RegisterAsync(full);

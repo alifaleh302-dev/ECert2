@@ -1,0 +1,14 @@
+@model ECert.Models.Application
+<section class="identity-review-content application-review-content" data-application-review="@Model.ApplicationId" aria-labelledby="applicationReviewHeading">
+    <header class="identity-review-heading">
+        <span class="identity-review-mark" aria-hidden="true"><i class="bi bi-file-earmark-person"></i></span>
+        <div class="identity-review-heading__text">
+            <h2 id="applicationReviewHeading" tabindex="-1">مراجعة طلب الالتحاق</h2>
+            <p><bdi dir="ltr">@Model.ApplicationNumber</bdi> · @Model.Course?.CourseNameArabic</p>
+        </div>
+        <button type="button" class="identity-review-close" aria-label="إغلاق مراجعة الطلب" data-app-close><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </header>
+    <div class="identity-review-body application-review-body">
+        <partial name="_DetailsBody" model="Model" />
+    </div>
+</section>

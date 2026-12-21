@@ -1,0 +1,303 @@
+@model ECert.Models.Application
+@using ECert.Models
+@using ECert.Models.ViewModels
+@{
+    bool canManage = ViewBag.CanManage is bool cm && cm;
+    bool canMessage = ViewBag.CanMessage is bool cmsg && cmsg;
+    var student = Model.Student;
+    var batch = Model.Batch;
+    var enrollment = Model.Enrollment;
+    var invoice = enrollment?.Invoice;
+    var returnUrl = ViewBag.ReturnUrl as string;
+    var identityUnresolved = Model.IsIdentityUnresolved;
+    var canDecide = canManage && !identityUnresolved &&
+        (Model.Stage is ApplicationStages.UnderReview
+            or ApplicationStages.Waitlisted
+            or ApplicationStages.CorrectionRequested);
+    var canCancel = canManage &&
+        (Model.Stage is ApplicationStages.UnderReview
+            or ApplicationStages.Waitlisted
+            or ApplicationStages.Approved
+            or ApplicationStages.CorrectionRequested);
+    var canReopen = canManage &&
+        (Model.Stage is ApplicationStages.Rejected
+            or ApplicationStages.Expired
+            or ApplicationStages.Cancelled);
+
+    var hasVerifiedContact = student?.HasVerifiedContact() == true;
+    var openModal = ViewBag.OpenModal as string;
+    var decisionReason = ViewBag.DecisionReason as string;
+    var selectedFeeTotal = Model.Fees.Where(f => f.IsSelected).Sum(f => f.Amount);
+    var holdHours = batch?.SeatHoldHours ?? 72;
+    var hasPaidInvoice = invoice is { PaidAmount: > 0 };
+
+    var stage = Model.Stage ?? ApplicationStages.UnderReview;
+    string StageTone(string s) => s switch
+    {
+        ApplicationStages.Enrolled => "success",
+        ApplicationStages.Approved => "warning",
+        ApplicationStages.Waitlisted => "warning",
+        ApplicationStages.CorrectionRequested => "warning",
+        ApplicationStages.UnderReview => "info",
+        ApplicationStages.Rejected => "danger",
+        ApplicationStages.Cancelled => "danger",
+        ApplicationStages.Expired => "neutral",
+        ApplicationStages.Withdrawn => "neutral",
+        _ => "neutral"
+    };
+
+    var currentTone = StageTone(stage);
+}
+<div data-app-summary>
+    <div class="identity-review-name">
+        <div><span class="identity-review-label">مقدم الطلب</span><strong>@(student?.FullName ?? Model.SubmittedFullNameArabic ?? "—")</strong></div>
+        <span class="a-badge a-badge--@currentTone">@ApplicationStages.Label(stage)</span>
+    </div>
+    <div class="application-panel-summary">
+        <div class="identity-review-contact"><span class="identity-review-label">الهاتف</span><strong><bdi dir="ltr">@(student?.Phone ?? Model.SubmittedPhone ?? "—")</bdi></strong></div>
+        <div class="identity-review-contact"><span class="identity-review-label">الدفعة</span><strong>@(batch?.BatchCode ?? "—")</strong></div>
+    </div>
+    @if (identityUnresolved)
+    {
+        <div class="a-note a-note--warning mt-2 mb-0"><i class="bi bi-person-badge" aria-hidden="true"></i><div>راجع الهوية أولاً قبل اتخاذ قرار القبول.</div></div>
+        <a asp-controller="IdentityReview" asp-action="Details" asp-route-id="@Model.ApplicationId" class="btn btn-outline-primary mt-2">مراجعة الهوية</a>
+    }
+</div>
+@if (canDecide || canCancel || canReopen)
+        {
+            <div class="a-card a-decision-card mb-3">
+                <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-check2-square" aria-hidden="true"></i> قرار الطلب</h2>
+                    @if (batch != null)
+                    {
+                        <div class="a-decision-meta">
+                            <span>المقعد: @batch.RemainingSeats متاح من @batch.Capacity</span>
+                            <span>مهلة الحجز: @holdHours ساعة</span>
+                        </div>
+                    }
+                </div>
+                <div class="a-card__body">
+                    @if (canDecide)
+                    {
+                        <div class="a-decision-bar" role="group" aria-label="إجراءات قرار الطلب">
+                            <button type="button" class="btn btn-success a-decision-btn" data-bs-toggle="modal" data-bs-target="#approveDecisionModal">
+                                <i class="bi bi-check-circle" aria-hidden="true"></i> قبول وحجز مقعد
+                            </button>
+                            <button type="button" class="btn btn-outline-warning a-decision-btn" data-bs-toggle="modal" data-bs-target="#waitlistDecisionModal">
+                                <i class="bi bi-hourglass-split" aria-hidden="true"></i> قائمة الانتظار
+                            </button>
+                            <details class="application-decision-more">
+                                <summary class="btn btn-outline-secondary a-decision-btn" aria-label="إجراءات أخرى" title="إجراءات أخرى"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+                                <div class="application-decision-more__options">
+                                    <button type="button" class="btn btn-outline-danger a-decision-btn" data-bs-toggle="modal" data-bs-target="#rejectDecisionModal">رفض الطلب</button>
+                                    @if (canCancel)
+                                    {
+                                        <button type="button" class="btn btn-outline-danger a-decision-btn" data-bs-toggle="modal" data-bs-target="#cancelDecisionModal">إلغاء الطلب</button>
+                                    }
+                                </div>
+                            </details>
+                        </div>
+                        @if (!hasVerifiedContact)
+                        {
+                            <div class="a-note a-note--warning mt-3 mb-0" role="status">
+                                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                                <div>التواصل غير موثق. سيُطلب تأكيد صريح عند القبول، ولن يُمنع الرفض أو الانتظار.</div>
+                            </div>
+                        }
+                    }
+                    else if (canCancel)
+                    {
+                        <div class="a-decision-bar">
+                            <button type="button" class="btn a-decision-btn a-decision-btn--danger-ghost" data-bs-toggle="modal" data-bs-target="#cancelDecisionModal">
+                                <i class="bi bi-slash-circle" aria-hidden="true"></i> إلغاء الطلب
+                            </button>
+                        </div>
+                    }
+
+                    @if (canReopen)
+                    {
+                        <form asp-action="Reopen" asp-route-id="@Model.ApplicationId" method="post" class="mt-3">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-outline-primary">
+                                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> إعادة فتح الطلب
+                            </button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+
+<details class="identity-review-disclosure application-panel-disclosure" data-app-record>
+    <summary>بيانات الطلب والرسوم والقيد</summary>
+    <partial name="_DetailLinks" model="Model" />
+    @await Html.PartialAsync("_DetailsRecord", Model)
+</details>
+        @if (canDecide)
+        {
+            <div class="modal fade" id="approveDecisionModal" tabindex="-1" aria-labelledby="approveDecisionModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <form asp-action="Approve" asp-route-id="@Model.ApplicationId" method="post" data-decision-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="approveDecisionModalLabel">قبول الطلب وحجز المقعد</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="a-modal-summary">
+                                    <div class="fw-bold">@(student?.FullName ?? Model.SubmittedFullNameArabic ?? "—")</div>
+                                    <div class="small text-muted">@Model.Course?.CourseNameArabic — @batch?.BatchCode</div>
+                                    <div class="small mt-2">المقعد: @(batch?.RemainingSeats ?? 0) متاح من @(batch?.Capacity ?? 0) • الفاتورة: @selectedFeeTotal.ToString("N2") @Currency.Symbol • مهلة الحجز: @holdHours ساعة</div>
+                                    @if (batch?.IsFull == true)
+                                    {
+                                        <div class="small text-warning-emphasis mt-1">الدفعة ممتلئة؛ سيبقى الطلب في قائمة الانتظار دون إصدار فاتورة.</div>
+                                    }
+                                </div>
+                                @if (!hasVerifiedContact)
+                                {
+                                    <div class="a-note a-note--warning mt-3">
+                                        <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                                        <div>التواصل غير موثق. راجع بيانات المتقدم قبل القبول.</div>
+                                    </div>
+                                    <div class="form-check mt-2">
+                                        <input class="form-check-input" type="checkbox" name="acknowledgeUnverified" value="true" id="approveUnverified" required />
+                                        <label class="form-check-label small" for="approveUnverified">أؤكد مراجعة بيانات المتقدم قبل القبول.</label>
+                                    </div>
+                                }
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionMessageComposer", "approve")
+                                }
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
+                                <button type="submit" class="btn btn-success" data-submit-button>تأكيد القبول وحجز المقعد</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal fade" id="waitlistDecisionModal" tabindex="-1" aria-labelledby="waitlistDecisionModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <form asp-action="Waitlist" asp-route-id="@Model.ApplicationId" method="post" data-decision-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="waitlistDecisionModalLabel">نقل الطلب إلى قائمة الانتظار</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="a-modal-summary">
+                                    <div class="fw-bold">لن تُصدر فاتورة الآن.</div>
+                                    <div class="small text-muted">سيبقى الطلب في الانتظار حتى توفر مقعد.</div>
+                                    <div class="small mt-2">الدفعة: @batch?.BatchCode • في الانتظار: @(batch?.WaitlistedCount ?? 0)</div>
+                                </div>
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionMessageComposer", "waitlist")
+                                }
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
+                                <button type="submit" class="btn btn-warning" data-submit-button>تأكيد قائمة الانتظار</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal fade" id="rejectDecisionModal" tabindex="-1" aria-labelledby="rejectDecisionModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <form asp-action="Reject" asp-route-id="@Model.ApplicationId" method="post" data-decision-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="rejectDecisionModalLabel">رفض الطلب</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="a-note a-note--danger">
+                                    <i class="bi bi-x-octagon" aria-hidden="true"></i>
+                                    <div>قرار نهائي. يمكن إعادة فتح الطلب لاحقاً من نفس الصفحة.</div>
+                                </div>
+                                <label class="form-label small mt-3" for="rejectReason">سبب الرفض <span class="text-danger">*</span></label>
+                                <textarea id="rejectReason" name="reason" rows="3" class="form-control" maxlength="500" required placeholder="اكتب سبب الرفض...">@decisionReason</textarea>
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionMessageComposer", "reject")
+                                }
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
+                                <button type="submit" class="btn btn-danger" data-submit-button>تأكيد الرفض</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (canCancel)
+        {
+            <div class="modal fade" id="cancelDecisionModal" tabindex="-1" aria-labelledby="cancelDecisionModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <form asp-action="Cancel" asp-route-id="@Model.ApplicationId" method="post" data-decision-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="cancelDecisionModalLabel">إلغاء الطلب</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="a-note a-note--danger">
+                                    <i class="bi bi-x-octagon" aria-hidden="true"></i>
+                                    <div>
+                                        <div class="fw-bold">سيُحرر المقعد وتُلغى الفاتورة غير المدفوعة.</div>
+                                        <div class="small">لا يمكن التراجع إلا بإعادة فتح الطلب.</div>
+                                    </div>
+                                </div>
+                                @if (hasPaidInvoice)
+                                {
+                                    <div class="a-note a-note--danger mt-3">
+                                        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                        <div>سُجّل سداد على هذا الطلب. استخدم «انسحاب القيد» بدل الإلغاء.</div>
+                                    </div>
+                                }
+                                <label class="form-label small mt-3" for="cancelReason">سبب الإلغاء (اختياري)</label>
+                                <textarea id="cancelReason" name="reason" rows="2" class="form-control" maxlength="500" placeholder="اكتب سبب الإلغاء إن وجد...">@decisionReason</textarea>
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionMessageComposer", "cancel")
+                                }
+                                <div class="form-check mt-3">
+                                    <input class="form-check-input" type="checkbox" id="confirmCancel" required />
+                                    <label class="form-check-label small" for="confirmCancel">أؤكد تحرير المقعد وإلغاء الفاتورة غير المدفوعة.</label>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
+                                <button type="submit" class="btn btn-danger" data-submit-button disabled="@(hasPaidInvoice ? "disabled" : null)">تأكيد إلغاء الطلب</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div id="decisionModalState" data-open-modal="@openModal" hidden></div>
+
+@if (canMessage)
+{
+    <details class="identity-review-disclosure application-panel-disclosure" data-app-record open="@(ViewBag.MessageConfirmation != null ? "open" : null)">
+        <summary>الرسائل والإشعارات</summary>
+        @await Html.PartialAsync("_WhatsAppReviews")
+        @await Html.PartialAsync("_MessageConfirmation")
+        @await Html.PartialAsync("_MessageTimeline")
+    </details>
+}

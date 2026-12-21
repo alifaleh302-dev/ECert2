@@ -30,7 +30,7 @@
     <div class="page-actions">
         @if (linkedApplicationId.HasValue)
         {
-            <a asp-controller="Applications" asp-action="Details" asp-route-id="@linkedApplicationId.Value" class="btn btn-outline-primary">
+            <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@linkedApplicationId.Value" class="btn btn-outline-primary">
                 <i class="bi bi-file-earmark-person"></i> تفاصيل الطلب
             </a>
         }
