@@ -288,13 +288,13 @@
                         @foreach (var application in applications)
                         {
                             <tr>
-                                <td><a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId">@application.ApplicationNumber</a></td>
+                                <td><a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@application.ApplicationId">@application.ApplicationNumber</a></td>
                                 <td>@application.Student?.FullName</td>
                                 <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@ApplicationStages.Label(application.Stage)</span></td>
                                 <td class="small">@ApplicationSources.Label(application.Source)</td>
                                 <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</td>
                                 <td class="text-end">
-                                    <a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
+                                    <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
                                 </td>
                             </tr>
                         }

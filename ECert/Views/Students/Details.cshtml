@@ -209,7 +209,7 @@
                                         <td class="text-end">
                                             @if (enrollmentApplicationIds.TryGetValue(enrollment.RegistrationId, out var applicationId))
                                             {
-                                                <a asp-controller="Applications" asp-action="Details" asp-route-id="@applicationId" class="btn btn-sm btn-outline-secondary">تفاصيل الطلب</a>
+                                                <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@applicationId" class="btn btn-sm btn-outline-secondary">تفاصيل الطلب</a>
                                             }
                                             else
                                             {
@@ -249,7 +249,7 @@
                                         <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@ApplicationStages.Label(application.Stage)</span></td>
                                         <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd")</td>
                                         <td class="text-end">
-                                            <a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
+                                            <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
                                         </td>
                                     </tr>
                                 }

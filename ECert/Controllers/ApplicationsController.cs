@@ -80,9 +80,30 @@ public class ApplicationsController : Controller
 
     public async Task<IActionResult> Index(
         string? stage, int? batchId, int? courseId, string? search,
-        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize)
+        int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize,
+        int? reviewId = null, bool panel = false)
     {
         if (!CanView) return Forbid();
+
+        if (reviewId is int id)
+        {
+            var review = await _query.GetDetailsAsync(id);
+            if (review == null) return NotFound();
+            if (!User.CanAccessCourse(review.Application.CourseId)) return Forbid();
+
+            var reviewUrl = Url.Action(nameof(Index), new { stage, batchId, courseId, search, page, pageSize, reviewId });
+            await PopulateDetailsAsync(review.Application, review.TransferBatches, reviewUrl, restoreDecision: !panel);
+            if (panel)
+            {
+                Response.Headers.CacheControl = "no-store";
+                return PartialView("_ReviewPanel", review.Application);
+            }
+            ViewBag.ActiveReview = review.Application;
+        }
+        else if (panel)
+        {
+            return BadRequest();
+        }
 
         var model = await _query.GetIndexAsync(
             new ApplicationFilter(stage, batchId, courseId, search, page, pageSize),
@@ -100,48 +121,46 @@ public class ApplicationsController : Controller
         return View(model.Page);
     }
 
-    public async Task<IActionResult> Details(int id)
+    // Keep bookmarked URLs working, but never render a separate details page.
+    [HttpGet]
+    public IActionResult Details(int id) => CanView
+        ? RedirectToAction(nameof(Index), new { reviewId = id })
+        : Forbid();
+
+    private async Task PopulateDetailsAsync(Application application, List<CourseBatch> transferBatches, string? returnUrl, bool restoreDecision)
     {
-        if (!CanView) return Forbid();
-
-        var model = await _query.GetDetailsAsync(id);
-        if (model == null) return NotFound();
-        if (!User.CanAccessCourse(model.Application.CourseId)) return Forbid();
-
         ViewBag.CanManage = CanManage;
         ViewBag.CanManageEnrollments = CanManageEnrollments;
-        ViewBag.CanCompleteBatch = CanManageEnrollments &&
-            model.Application.Batch?.Status == BatchStatuses.InProgress;
-        ViewBag.TransferBatches = model.TransferBatches;
+        ViewBag.CanCompleteBatch = CanManageEnrollments && application.Batch?.Status == BatchStatuses.InProgress;
+        ViewBag.TransferBatches = transferBatches;
         ViewBag.CanMessage = CanMessage;
-        ViewBag.ReturnUrl = Url.Action(nameof(Details), new { id });
-        ViewBag.OpenModal = TempData["OpenModal"];
-        ViewBag.DecisionReason = TempData["DecisionReason"];
-        ViewBag.DecisionMessage = TempData["DecisionMessage"];
+        ViewBag.ReturnUrl = returnUrl;
+        if (restoreDecision)
+        {
+            ViewBag.OpenModal = TempData["OpenModal"];
+            ViewBag.DecisionReason = TempData["DecisionReason"];
+            ViewBag.DecisionMessage = TempData["DecisionMessage"];
+        }
+        var id = application.ApplicationId;
         ViewBag.ApplicationId = id;
         ViewBag.MessageChannels = Array.Empty<ApplicationMessageChannelOption>();
-        ViewBag.MessageTemplates = Array.Empty<ApplicationMessageTemplate>();
         ViewBag.Messages = Array.Empty<ApplicationMessageTimelineItem>();
         if (CanMessage)
         {
             var actor = User.Identity?.Name ?? "System";
-            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(model.Application, model.Application.Student);
-            ViewBag.WhatsAppTarget = _whatsAppReviews.ManualTarget(model.Application, actor);
-            ViewBag.WhatsAppReviews = await _whatsAppReviews.ReviewsAsync(model.Application, actor);
-            ViewBag.MessageTemplates = ApplicationMessageTemplates.All
-                .Select(t => t with { Body = ApplicationMessageTemplates.Render(t.Key, model.Application) })
-                .ToList();
+            ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(application, application.Student);
+            ViewBag.WhatsAppTarget = _whatsAppReviews.ManualTarget(application, actor);
+            ViewBag.WhatsAppReviews = await _whatsAppReviews.ReviewsAsync(application, actor);
             ViewBag.Messages = await _messaging.GetTimelineAsync(id);
-            if (TempData["MessageConfirmationId"] is int confirmationId)
+            if (restoreDecision && TempData["MessageConfirmationId"] is int confirmationId)
                 ViewBag.MessageConfirmation = await _messaging.GetMessageAsync(id, confirmationId);
         }
-        return View(model.Application);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id, string? returnUrl,
-        bool sendMessage = false, string? messageChannel = null,
+        bool? sendMessage = null, string? messageChannel = null,
         string? messageTemplate = null, string? messageBody = null,
         bool acknowledgeUnverified = false, bool whatsAppAttested = false, string? whatsAppTarget = null,
         CancellationToken ct = default)
@@ -159,12 +178,13 @@ public class ApplicationsController : Controller
             TempData["Error"] = "المتقدم غير موثق. أكّد مراجعة بياناته قبل القبول.";
             TempData["OpenModal"] = "approve";
             TempData["DecisionMessage"] = messageBody;
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
         }
 
         try
         {
-            var result = await _workflow.ApproveAsync(id, User.Identity?.Name ?? "admin");
+            // An explicit choice uses only the optional message, never a second automatic notice.
+            var result = await _workflow.ApproveAsync(id, User.Identity?.Name ?? "admin", ct, notifyApplicant: sendMessage is null);
             if (result.Stage == ApplicationStages.Waitlisted)
             {
                 TempData["Error"] = "الدفعة ممتلئة؛ لم يُحجز مقعد ولم تُصدر فاتورة، وبقي الطلب في قائمة الانتظار.";
@@ -179,17 +199,17 @@ public class ApplicationsController : Controller
             TempData["Error"] = ex.Message;
             TempData["OpenModal"] = "approve";
             TempData["DecisionMessage"] = messageBody;
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        await TrySendDecisionMessageAsync(id, sendMessage == true, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Cancel(int id, string? reason, string? returnUrl,
-        bool sendMessage = false, string? messageChannel = null,
+        bool? sendMessage = null, string? messageChannel = null,
         string? messageTemplate = null, string? messageBody = null, bool whatsAppAttested = false,
         string? whatsAppTarget = null, CancellationToken ct = default)
     {
@@ -201,7 +221,7 @@ public class ApplicationsController : Controller
 
         try
         {
-            await _workflow.CancelAsync(id, User.Identity?.Name ?? "admin", reason?.Trim());
+            await _workflow.CancelAsync(id, User.Identity?.Name ?? "admin", reason?.Trim(), ct, notifyApplicant: sendMessage is null);
             TempData["Success"] = "تم إلغاء الطلب وتحرير المقعد إن كان محجوزاً.";
         }
         catch (InvalidOperationException ex)
@@ -210,11 +230,11 @@ public class ApplicationsController : Controller
             TempData["OpenModal"] = "cancel";
             TempData["DecisionReason"] = reason;
             TempData["DecisionMessage"] = messageBody;
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        await TrySendDecisionMessageAsync(id, sendMessage == true, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -237,13 +257,13 @@ public class ApplicationsController : Controller
             TempData["Error"] = ex.Message;
         }
 
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Waitlist(int id, string? returnUrl,
-        bool sendMessage = false, string? messageChannel = null,
+        bool? sendMessage = null, string? messageChannel = null,
         string? messageTemplate = null, string? messageBody = null, bool whatsAppAttested = false,
         string? whatsAppTarget = null, CancellationToken ct = default)
     {
@@ -263,17 +283,17 @@ public class ApplicationsController : Controller
             TempData["Error"] = ex.Message;
             TempData["OpenModal"] = "waitlist";
             TempData["DecisionMessage"] = messageBody;
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        await TrySendDecisionMessageAsync(id, sendMessage == true, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reject(int id, string reason, string? returnUrl,
-        bool sendMessage = false, string? messageChannel = null,
+        bool? sendMessage = null, string? messageChannel = null,
         string? messageTemplate = null, string? messageBody = null, bool whatsAppAttested = false,
         string? whatsAppTarget = null, CancellationToken ct = default)
     {
@@ -285,7 +305,7 @@ public class ApplicationsController : Controller
             TempData["OpenModal"] = "reject";
             TempData["DecisionReason"] = reason;
             TempData["DecisionMessage"] = messageBody;
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
         }
 
         var application = await _db.Applications.FirstOrDefaultAsync(a => a.ApplicationId == id);
@@ -294,7 +314,7 @@ public class ApplicationsController : Controller
 
         try
         {
-            await _workflow.RejectAsync(id, User.Identity?.Name ?? "admin", reason.Trim());
+            await _workflow.RejectAsync(id, User.Identity?.Name ?? "admin", reason.Trim(), ct, notifyApplicant: sendMessage is null);
             TempData["Success"] = "تم رفض الطلب.";
         }
         catch (InvalidOperationException ex)
@@ -303,11 +323,11 @@ public class ApplicationsController : Controller
             TempData["OpenModal"] = "reject";
             TempData["DecisionReason"] = reason;
             TempData["DecisionMessage"] = messageBody;
-            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+            return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
         }
 
-        await TrySendDecisionMessageAsync(id, sendMessage, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        await TrySendDecisionMessageAsync(id, sendMessage == true, messageChannel, messageTemplate, messageBody, whatsAppAttested, whatsAppTarget, ct);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -365,7 +385,7 @@ public class ApplicationsController : Controller
             id, channel, messageBody, template, User.Identity?.Name ?? "System",
             User.AllowedCourseIds(), ct, StaffCheck(whatsAppAttested, whatsAppTarget));
         ApplyMessageResult(result);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -384,7 +404,7 @@ public class ApplicationsController : Controller
         var result = await _messaging.RetryAsync(
             id, messageId, User.Identity?.Name ?? "System", User.AllowedCourseIds(), ct);
         ApplyMessageResult(result);
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     /// <summary>
@@ -416,7 +436,7 @@ public class ApplicationsController : Controller
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("application-messaging")]
     public async Task<IActionResult> ReviewWhatsApp(int id, int messageId, string token, string decision,
-        bool attested, CancellationToken ct)
+        bool attested, CancellationToken ct, string? returnUrl = null)
     {
         if (!CanMessage) return Forbid();
         var app = await _db.Applications.AsNoTracking().Include(a => a.Student)
@@ -430,7 +450,7 @@ public class ApplicationsController : Controller
             TempData["Success"] = decision == "send" ? "تمت إضافة الرسالة إلى قائمة الإرسال." : "أُلغي إرسال الإشعار. لم يتغيّر قرار الطلب.";
         else
             TempData["Error"] = "لم تُرسل الرسالة. راجع الرقم وحالة الطلب وتأكد من أن إشعار واتساب ما زال متاحًا.";
-        return RedirectToAction(nameof(Details), new { id });
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     private void ApplyMessageResult(ApplicationMessageSendResult result)

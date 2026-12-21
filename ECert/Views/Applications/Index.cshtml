@@ -20,6 +20,12 @@
     var hasSecondaryFilters = selectedCourseId.HasValue || selectedBatchId.HasValue;
     var returnUrl = Url.Action("Index", new { stage = activeStage, search = activeSearch, batchId = selectedBatchId, courseId = selectedCourseId }) ?? "/Applications";
 
+    string? ReviewUrl(int id) => Url.Action("Index", new
+    {
+        stage = activeStage, search = activeSearch, batchId = selectedBatchId, courseId = selectedCourseId,
+        page = Model.Page, pageSize = Model.PageSize, reviewId = id
+    });
+
     var tabs = new (string Stage, string Label)[]
     {
         ("", "الكل"),
@@ -38,54 +44,32 @@
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/applications.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-list-patterns.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/identity-review.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/application-review.css" asp-append-version="true" />
 }
 
 <div class="applications-page">
-<div class="page-header">
-    <partial name="_PageHeader" />
-    <div class="page-actions d-flex flex-wrap gap-2">
+<header class="u-list-title">
+    <h1>@ViewData["Title"]</h1>
+    <div class="u-list-title__actions">
         @if (canManage)
         {
-            <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" class="btn btn-primary"><i class="bi bi-person-check"></i> تسجيل طالب موجود</a>
-            <a asp-action="Import" class="btn btn-outline-primary"><i class="bi bi-cloud-arrow-up"></i> استيراد</a>
+            <a asp-controller="Pos" asp-action="Index" asp-route-mode="register" class="btn btn-sm btn-primary"><i class="bi bi-person-check" aria-hidden="true"></i> تسجيل طالب موجود</a>
         }
-        <a asp-action="ExportXlsx" asp-route-stage="@activeStage" asp-route-search="@activeSearch"
-           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId"
-           class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> تصدير Excel</a>
+        <details class="u-list-more">
+            <summary class="btn btn-sm btn-outline-secondary" aria-label="خيارات طلبات الالتحاق"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+            <div>
+                @if (canManage)
+                {
+                    <a asp-action="Import"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> استيراد الطلبات</a>
+                }
+                <a asp-action="ExportXlsx" asp-route-stage="@activeStage" asp-route-search="@activeSearch"
+                   asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i> تصدير Excel</a>
+            </div>
+        </details>
     </div>
-</div>
-
-<nav class="a-segmented mb-3" aria-label="تصفية الطلبات حسب المرحلة">
-    @foreach (var tab in tabs)
-    {
-        var isActive = string.Equals(activeStage, tab.Stage, StringComparison.OrdinalIgnoreCase);
-        var count = string.IsNullOrEmpty(tab.Stage)
-            ? counts.Values.Sum()
-            : counts.GetValueOrDefault(tab.Stage);
-        <a asp-action="Index" asp-route-stage="@(string.IsNullOrEmpty(tab.Stage) ? null : tab.Stage)"
-           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId" asp-route-search="@activeSearch"
-           class="a-segmented__item @(isActive ? "is-active" : "")"
-           aria-current="@(isActive ? "page" : "false")">
-            @tab.Label <span class="a-segmented__count">@count</span>
-        </a>
-    }
-</nav>
-
-<div class="a-result-count mb-2" role="status" data-page="@Model.Page" data-page-size="@Model.PageSize" data-total="@Model.TotalCount">
-    <span>عرض <strong>@Model.TotalCount</strong> طلب</span>
-    @if (!string.IsNullOrEmpty(activeStage))
-    {
-        <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
-    }
-    <button type="button" class="applications-filter-toggle" id="applicationsFilterToggle"
-            aria-controls="applicationsFilterForm" aria-expanded="@(hasSecondaryFilters ? "true" : "false")">
-        <i class="bi bi-funnel" aria-hidden="true"></i> الفلاتر
-        @if (hasSecondaryFilters)
-        {
-            <span class="applications-filter-toggle__count">@((selectedCourseId.HasValue ? 1 : 0) + (selectedBatchId.HasValue ? 1 : 0))</span>
-        }
-    </button>
-</div>
+</header>
 
 <form method="get" class="a-toolbar @(hasSecondaryFilters ? "is-mobile-open" : "")" role="search" aria-label="تصفية طلبات الالتحاق" id="applicationsFilterForm">
     <input type="hidden" name="stage" value="@activeStage" />
@@ -136,6 +120,38 @@
     </div>
 </form>
 
+<nav class="a-segmented mb-3" aria-label="تصفية الطلبات حسب المرحلة">
+    @foreach (var tab in tabs)
+    {
+        var isActive = string.Equals(activeStage, tab.Stage, StringComparison.OrdinalIgnoreCase);
+        var count = string.IsNullOrEmpty(tab.Stage)
+            ? counts.Values.Sum()
+            : counts.GetValueOrDefault(tab.Stage);
+        <a asp-action="Index" asp-route-stage="@(string.IsNullOrEmpty(tab.Stage) ? null : tab.Stage)"
+           asp-route-batchId="@selectedBatchId" asp-route-courseId="@selectedCourseId" asp-route-search="@activeSearch"
+           class="a-segmented__item @(isActive ? "is-active" : "")"
+           aria-current="@(isActive ? "page" : "false")">
+            @tab.Label <span class="a-segmented__count">@count</span>
+        </a>
+    }
+</nav>
+
+<div class="a-result-count mb-2" role="status" data-page="@Model.Page" data-page-size="@Model.PageSize" data-total="@Model.TotalCount">
+    <span>عرض <strong>@Model.TotalCount</strong> طلب</span>
+    @if (!string.IsNullOrEmpty(activeStage))
+    {
+        <span class="text-muted">— @ApplicationStages.Label(activeStage)</span>
+    }
+    <button type="button" class="applications-filter-toggle" id="applicationsFilterToggle"
+            aria-controls="applicationsFilterForm" aria-expanded="@(hasSecondaryFilters ? "true" : "false")">
+        <i class="bi bi-funnel" aria-hidden="true"></i> الفلاتر
+        @if (hasSecondaryFilters)
+        {
+            <span class="applications-filter-toggle__count">@((selectedCourseId.HasValue ? 1 : 0) + (selectedBatchId.HasValue ? 1 : 0))</span>
+        }
+    </button>
+</div>
+
 @if (selectedCourse != null || selectedBatch != null)
 {
     <div class="a-filter-chips applications-filter-chips mb-3" aria-label="الفلاتر النشطة">
@@ -171,17 +187,11 @@
         <div data-bulk-ids></div>
     </form>
 
-    <div id="bulkActionBar" class="a-card applications-bulkbar mb-3 d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
-        <div class="a-card__body d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div>
-                <strong><span id="selectedApplicationsCount">0</span> طلب/طلبات محددة</strong>
-                <div class="text-muted small">يُطبَّق الإجراء على الطلبات المؤهلة فقط، وتُستثنى الطلبات المعالجة.</div>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
+    <div id="bulkActionBar" class="a-card u-list-selection d-none" role="region" aria-live="polite" aria-label="إجراءات على الطلبات المحددة">
+        <span class="u-list-selection__count">المحدّد: <strong id="selectedApplicationsCount">0</strong></span>
+        <div class="u-list-selection__actions">
                 <button type="button" class="btn btn-sm btn-success" id="bulkApproveBtn"><i class="bi bi-check-lg"></i> قبول المحدد</button>
                 <button type="button" class="btn btn-sm btn-outline-danger" id="bulkRejectBtn"><i class="bi bi-x-lg"></i> رفض المحدد</button>
-                <button type="button" class="btn btn-sm btn-light" id="clearApplicationSelection"><i class="bi bi-x-circle"></i> إلغاء</button>
-            </div>
         </div>
     </div>
 }
@@ -192,7 +202,7 @@
         <div class="applications-mobile-list__toolbar">
             <label class="applications-mobile-list__selectall">
                 <input type="checkbox" id="toggleAllApplicationsMobile" class="form-check-input"
-                       aria-label="تحديد كل الطلبات المؤهلة" />
+                       aria-label="تحديد أو إلغاء تحديد طلبات الصفحة المؤهلة" />
                 <span>تحديد المؤهل</span>
             </label>
             <span>@Model.TotalCount طلب</span>
@@ -214,8 +224,7 @@
             ApplicationStages.Withdrawn => "neutral",
             _ => "neutral"
         };
-        var invoice = application.Enrollment?.Invoice;
-        <article class="application-mobile-card application-mobile-card--@stageTone">
+        <article class="application-mobile-card application-mobile-card--@stageTone" data-application-row="@application.ApplicationId">
             <div class="application-mobile-card__top">
                 <div class="application-mobile-card__lead">
                     @if (canManage)
@@ -232,7 +241,7 @@
                         }
                     }
                     <div class="application-mobile-card__identity">
-                        <a asp-action="Details" asp-route-id="@application.ApplicationId"
+                        <a href="@ReviewUrl(application.ApplicationId)" data-application-open="@application.ApplicationId"
                            class="application-mobile-card__number">@application.ApplicationNumber</a>
                         <div class="application-mobile-card__student">@application.Student?.FullName</div>
                         <div class="application-mobile-card__phone" dir="ltr">@application.Student?.Phone</div>
@@ -251,22 +260,10 @@
                     </span>
                 }
             </div>
-            <div class="application-mobile-card__actions">
-                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-primary">مراجعة</a>
-                @if (invoice != null)
-                {
-                    <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId"
-                       class="btn btn-sm btn-outline-primary">الفاتورة</a>
-                }
-                @if (canManage && IsDecidable(application.Stage))
-                {
-                    <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                        <button type="submit" class="btn btn-sm btn-success">قبول</button>
-                    </form>
-                }
-            </div>
+            @if (canManage && !application.IsIdentityUnresolved && application.Stage is ApplicationStages.UnderReview or ApplicationStages.Waitlisted or ApplicationStages.CorrectionRequested)
+            {
+                <div class="application-mobile-card__actions"><partial name="_RowActions" model="application" view-data='new ViewDataDictionary(ViewData) { ["ApplicationReviewUrl"] = ReviewUrl(application.ApplicationId) }' /></div>
+            }
         </article>
     }
     @if (!Model.Items.Any())
@@ -276,6 +273,7 @@
 </div>
 
 
+<div id="applicationReviewWorkspace" class="application-review-workspace">
 <div class="a-card applications-table-card">
     <div class="a-card__body a-card__body--flush">
         <div class="a-table-wrap">
@@ -286,7 +284,7 @@
                         @if (canManage)
                         {
                             <th scope="col" style="width:2.5rem">
-                                <input type="checkbox" id="toggleAllApplications" class="form-check-input" aria-label="تحديد كل الطلبات المؤهلة" />
+                                <input type="checkbox" id="toggleAllApplications" class="form-check-input" aria-label="تحديد أو إلغاء تحديد طلبات الصفحة المؤهلة" />
                             </th>
                         }
                         <th scope="col">الطلب</th>
@@ -317,8 +315,7 @@
                                 ApplicationStages.Withdrawn => "neutral",
                                 _ => "neutral"
                             };
-                            var invoice = application.Enrollment?.Invoice;
-                            <tr>
+                            <tr data-application-row="@application.ApplicationId">
                                 @if (canManage)
                                 {
                                     <td>
@@ -333,13 +330,13 @@
                                         }
                                     </td>
                                 }
-                                <td><a asp-action="Details" asp-route-id="@application.ApplicationId" class="fw-semibold">@application.ApplicationNumber</a></td>
+                                <td><a href="@ReviewUrl(application.ApplicationId)" data-application-open="@application.ApplicationId" class="fw-semibold"><bdi dir="ltr">@application.ApplicationNumber</bdi></a></td>
                                 <td>
                                     @if (application.StudentId > 0)
                                     {
                                         <a asp-controller="Students" asp-action="Details" asp-route-id="@application.StudentId">@application.Student?.FullName</a>
                                     }
-                                    <div class="text-muted small" dir="ltr">@application.Student?.Phone</div>
+                                    <div class="text-muted small"><bdi dir="ltr">@application.Student?.Phone</bdi></div>
                                 </td>
                                 <td class="small">
                                     <div>@application.Batch?.BatchCode</div>
@@ -360,21 +357,7 @@
                                     }
                                 </td>
                                 <td class="text-end">
-                                    <div class="d-flex flex-wrap gap-1 justify-content-end">
-                                        <a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-secondary" aria-label="مراجعة الطلب @application.ApplicationNumber">مراجعة</a>
-                                        @if (invoice != null)
-                                        {
-                                            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId" class="btn btn-sm btn-outline-primary" aria-label="عرض فاتورة @application.ApplicationNumber">الفاتورة</a>
-                                        }
-                                        @if (canManage && IsDecidable(application.Stage))
-                                        {
-                                            <form asp-action="Approve" asp-route-id="@application.ApplicationId" method="post" class="d-inline">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                                <button type="submit" class="btn btn-sm btn-success" aria-label="قبول الطلب @application.ApplicationNumber">قبول</button>
-                                            </form>
-                                        }
-                                    </div>
+                                    <partial name="_RowActions" model="application" view-data='new ViewDataDictionary(ViewData) { ["ApplicationReviewUrl"] = ReviewUrl(application.ApplicationId) }' />
                                 </td>
                             </tr>
                         }
@@ -390,6 +373,32 @@
         </div>
     </div>
 </div>
+
+<aside id="applicationReviewDock" class="identity-review-dock" aria-label="مراجعة طلب الالتحاق" hidden></aside>
+</div>
+<dialog id="applicationReviewSheet" class="identity-review-dialog" aria-label="مراجعة طلب الالتحاق"></dialog>
+<template id="applicationReviewStatus">
+    <div class="identity-review-content application-review-content">
+        <header class="identity-review-heading">
+            <div class="identity-review-heading__text"><h2>مراجعة طلب الالتحاق</h2></div>
+            <button type="button" class="identity-review-close" aria-label="إغلاق مراجعة الطلب" data-app-close><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </header>
+        <div class="identity-review-body application-review-status">
+            <p class="mb-0" role="status" data-app-status>جارٍ تحميل بيانات الطلب...</p>
+            <div class="d-flex flex-wrap gap-2" data-app-error hidden>
+                <button type="button" class="btn btn-outline-primary" data-app-retry>إعادة المحاولة</button>
+                <a class="btn btn-outline-secondary" data-app-fallback>إعادة تحميل القائمة مع الطلب</a>
+            </div>
+        </div>
+    </div>
+</template>
+@if (ViewBag.ActiveReview is Application activeReview)
+{
+    <div id="applicationReviewInitial" class="application-review-initial">
+        <partial name="_ReviewPanel" model="activeReview" />
+        <noscript><p class="alert alert-info mt-2">بيانات الطلب معروضة داخل القائمة. فعّل جافاسكربت لاستخدام إجراءات القرار.</p></noscript>
+    </div>
+}
 
 <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم طلبات الالتحاق"))" />
 
@@ -422,18 +431,26 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/application-details.js" asp-append-version="true"></script>
+    <script src="~/js/application-review.js" asp-append-version="true"></script>
     <script nonce="@Context.Items["CspNonce"]">
         (() => {
             const checkboxes = Array.from(document.querySelectorAll('.application-checkbox'));
             const toggleAll = document.getElementById('toggleAllApplications');
             const toggleAllMobile = document.getElementById('toggleAllApplicationsMobile');
-            const clearSelection = document.getElementById('clearApplicationSelection');
             const bar = document.getElementById('bulkActionBar');
             const count = document.getElementById('selectedApplicationsCount');
             const form = document.getElementById('bulkApplicationsForm');
             const actionInput = document.getElementById('bulkAction');
             const noteInput = document.getElementById('bulkNote');
             const formIds = form?.querySelector('[data-bulk-ids]');
+            const more = document.querySelector('.applications-page .u-list-more');
+            document.addEventListener('click', event => { if (more?.open && !more.contains(event.target)) more.open = false; });
+            more?.addEventListener('keydown', event => {
+                if (event.key !== 'Escape' || !more.open) return;
+                more.open = false;
+                more.querySelector('summary')?.focus();
+            });
             const filterToggle = document.getElementById('applicationsFilterToggle');
             const filterForm = document.getElementById('applicationsFilterForm');
             document.querySelector('.applications-page .a-segmented__item.is-active')
@@ -455,10 +472,11 @@
                 const eligible = eligibleIds().length;
                 if (count) count.textContent = total;
                 bar?.classList.toggle('d-none', total === 0);
-                document.body.classList.toggle('has-app-selection', total > 0);
+                checkboxes.forEach(c => c.closest('tr, article')?.classList.toggle('u-list-selected', c.checked));
                 [toggleAll, toggleAllMobile].forEach(toggle => {
                     if (!toggle) return;
                     toggle.checked = eligible > 0 && total === eligible;
+                    toggle.disabled = eligible === 0;
                     toggle.indeterminate = total > 0 && total < eligible;
                 });
             };
@@ -477,7 +495,6 @@
 
             toggleAll?.addEventListener('change', () => setAll(toggleAll.checked));
             toggleAllMobile?.addEventListener('change', () => setAll(toggleAllMobile.checked));
-            clearSelection?.addEventListener('click', () => setAll(false));
             checkboxes.forEach(c => c.addEventListener('change', () => {
                 checkboxes.filter(other => other.value === c.value).forEach(other => other.checked = c.checked);
                 update();

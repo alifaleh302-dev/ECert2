@@ -96,7 +96,7 @@
                             {
                                 <tr>
                                     <td class="a-table__primary">
-                                        <a asp-controller="Applications" asp-action="Details" asp-route-id="@application.ApplicationId">@application.Student?.FullName</a>
+                                        <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@application.ApplicationId">@application.Student?.FullName</a>
                                     </td>
                                     <td>@application.Course?.CourseName</td>
                                     <td>

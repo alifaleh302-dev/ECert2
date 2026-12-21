@@ -17,7 +17,7 @@ public class EnrollmentLifecycleUiTests
     public EnrollmentLifecycleUiTests(AppFixture fixture) => _fixture = fixture;
 
     [Fact]
-    public async Task Admin_reviews_and_cancels_an_application_from_its_page()
+    public async Task Admin_reviews_and_cancels_an_application_in_the_list_workspace()
     {
         var (_, batchId) = await CreateBatchWithCourseAsync();
         var application = await SubmitAsync(batchId, "0771112501");
@@ -28,7 +28,12 @@ public class EnrollmentLifecycleUiTests
             db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
                 .Select(a => a.Stage).SingleAsync()));
 
-        var detailsHtml = await client.GetStringAsync(detailsPath);
+        using var legacy = await client.GetAsync(detailsPath);
+        legacy.EnsureSuccessStatusCode();
+        Assert.Equal($"?reviewId={application.ApplicationId}", legacy.RequestMessage!.RequestUri!.Query);
+        var detailsHtml = await legacy.Content.ReadAsStringAsync();
+        Assert.Contains($"data-application-review=\"{application.ApplicationId}\"", detailsHtml);
+        Assert.DoesNotContain("applicationFullDetails", detailsHtml);
         Assert.Contains("قبول وحجز مقعد", detailsHtml);
         Assert.Contains("قائمة الانتظار", detailsHtml);
         Assert.Contains("رفض", detailsHtml);
@@ -38,7 +43,8 @@ public class EnrollmentLifecycleUiTests
         Assert.Contains("waitlistDecisionModal", detailsHtml);
         Assert.Contains("rejectDecisionModal", detailsHtml);
         Assert.Contains("cancelDecisionModal", detailsHtml);
-        Assert.Contains("تغيير القالب", detailsHtml);
+        Assert.DoesNotContain("تغيير القالب", detailsHtml);
+        Assert.Contains("إرسال إشعار للطالب", detailsHtml);
         Assert.DoesNotContain("بيانات الدخول", detailsHtml);
         Assert.DoesNotContain("مراسلة المتقدم", detailsHtml);
         Assert.DoesNotContain("بدء المراجعة", detailsHtml);
@@ -57,6 +63,30 @@ public class EnrollmentLifecycleUiTests
         Assert.Equal(ApplicationStages.Cancelled, await _fixture.Factory.WithDbAsync(db =>
             db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
                 .Select(a => a.Stage).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Related_admin_pages_link_directly_to_the_applications_panel()
+    {
+        var (_, batchId) = await CreateBatchWithCourseAsync();
+        var application = await SubmitAsync(batchId, "0771112588");
+        using var scope = _fixture.Factory.Services.CreateScope();
+        var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+        var accepted = await workflow.ApproveAsync(application.ApplicationId, "test", notifyApplicant: false);
+        var invoiceId = await _fixture.Factory.WithDbAsync(db => db.Invoices
+            .Where(i => i.RegistrationId == accepted.EnrollmentId).Select(i => i.InvoiceId).SingleAsync());
+        var client = await SignInAdminAsync();
+        var expectedLink = $"href=\"/Applications?reviewId={application.ApplicationId}\"";
+        foreach (var path in new[]
+        {
+            "/Dashboard", $"/BatchesManage/Details/{batchId}", $"/Invoices/Details/{invoiceId}",
+            $"/Students/Details/{application.StudentId}"
+        })
+        {
+            var html = await client.GetStringAsync(path);
+            Assert.True(html.Contains(expectedLink, StringComparison.Ordinal), $"Application panel link missing on {path}.");
+            Assert.DoesNotContain($"/Applications/Details/{application.ApplicationId}", html);
+        }
     }
 
     [Fact]

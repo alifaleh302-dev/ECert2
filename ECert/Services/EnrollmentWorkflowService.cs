@@ -148,7 +148,8 @@ public class EnrollmentWorkflowService
         return application;
     }
 
-    public async Task<Application> ApproveAsync(int applicationId, string by, CancellationToken ct = default)
+    public async Task<Application> ApproveAsync(int applicationId, string by, CancellationToken ct = default,
+        bool notifyApplicant = true)
     {
         await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
@@ -157,7 +158,7 @@ public class EnrollmentWorkflowService
 
         await LoadAndLockBatchAsync(application.BatchId, ct);
         await _db.Entry(application).ReloadAsync(ct);
-        await ApproveCoreAsync(application, by, ct);
+        await ApproveCoreAsync(application, by, ct, notifyApplicant);
 
         await transaction.CommitAsync(ct);
         return application;
@@ -207,7 +208,7 @@ public class EnrollmentWorkflowService
     }
 
     public async Task<Application> RejectAsync(int applicationId, string by, string reason,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool notifyApplicant = true)
     {
         var application = await LoadApplicationAsync(applicationId, ct)
             ?? throw new InvalidOperationException("الطلب غير موجود.");
@@ -228,12 +229,15 @@ public class EnrollmentWorkflowService
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(by, "Reject", "Application", application.ApplicationId, null, $"Reason: {reason}");
 
-        var student = application.Student;
-        if (student == null && application.StudentId is int studentId)
-            student = await _db.Students.FindAsync(new object?[] { studentId }, ct);
-        await NotifyApplicantAsync(student, "ApplicationRejected",
-            $"نأسف لإبلاغك بأن طلبك {application.ApplicationNumber} لم يُقبل. السبب: {reason}",
-            "Application", application.ApplicationId, ct);
+        if (notifyApplicant)
+        {
+            var student = application.Student;
+            if (student == null && application.StudentId is int studentId)
+                student = await _db.Students.FindAsync(new object?[] { studentId }, ct);
+            await NotifyApplicantAsync(student, "ApplicationRejected",
+                $"نأسف لإبلاغك بأن طلبك {application.ApplicationNumber} لم يُقبل. السبب: {reason}",
+                "Application", application.ApplicationId, ct);
+        }
 
         return application;
     }
@@ -243,7 +247,7 @@ public class EnrollmentWorkflowService
     /// its unpaid invoice is voided and the waitlist moves up; active enrollments must be withdrawn.
     /// </summary>
     public async Task<Application> CancelAsync(int applicationId, string by, string? reason,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool notifyApplicant = true)
     {
         await using var transaction = await BeginWorkflowTransactionAsync(ct);
 
@@ -283,10 +287,13 @@ public class EnrollmentWorkflowService
         await _audit.LogAsync(by, "Cancel", "Application", application.ApplicationId, null,
             $"Reason: {reason ?? "-"}");
 
-        await NotifyApplicantAsync(application.Student, "ApplicationCancelled",
-            $"تم إلغاء طلبك {application.ApplicationNumber}." +
-            (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
-            "Application", application.ApplicationId, ct);
+        if (notifyApplicant)
+        {
+            await NotifyApplicantAsync(application.Student, "ApplicationCancelled",
+                $"تم إلغاء طلبك {application.ApplicationNumber}." +
+                (string.IsNullOrWhiteSpace(reason) ? string.Empty : $" السبب: {reason}"),
+                "Application", application.ApplicationId, ct);
+        }
 
         if (application.BatchId > 0)
         {
@@ -790,7 +797,7 @@ public class EnrollmentWorkflowService
         return promoted;
     }
 
-    private async Task ApproveCoreAsync(Application application, string by, CancellationToken ct)
+    private async Task ApproveCoreAsync(Application application, string by, CancellationToken ct, bool notifyApplicant = true)
     {
         if (application.IsIdentityUnresolved || application.StudentId is null)
             throw new InvalidOperationException("لا يمكن قبول طلب هويته غير محلولة؛ اربط الطلب بطالب أو أنشئ طالباً أولاً.");
@@ -893,6 +900,8 @@ public class EnrollmentWorkflowService
                   (invoice.TotalAmount <= 0 ? "zero total auto-confirmed" : "exemption-covered auto-confirmed")
                 : $"Enrollment {enrollment.RegistrationId}; invoice {invoice.InvoiceNumber}; " +
                   $"hold until {application.SeatHeldUntil:yyyy-MM-dd HH:mm}");
+
+        if (!notifyApplicant) return;
 
         if (activated)
         {

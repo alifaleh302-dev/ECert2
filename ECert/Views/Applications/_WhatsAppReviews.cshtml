@@ -57,6 +57,7 @@
                                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق دون تغيير الإشعار"></button>
                                 </div>
                                 <form asp-action="ReviewWhatsApp" asp-route-id="@applicationId" method="post" class="a-wa-review-form" data-wa-review-form>
+                                    <input type="hidden" name="returnUrl" value='@(ViewBag.ReturnUrl as string)' />
                                     @Html.AntiForgeryToken()
                                     <input name="messageId" type="hidden" value="@review.Id" />
                                     <input name="token" type="hidden" value="@review.Token" />

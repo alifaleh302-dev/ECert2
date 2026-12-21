@@ -16,7 +16,7 @@ namespace ECert.Tests;
 [Collection(AppCollection.Name)]
 public class PaginationTests
 {
-    private static readonly Regex DetailLink = new("/Applications/Details/(\\d+)", RegexOptions.Compiled);
+    private static readonly Regex DetailLink = new("data-application-row=\"(\\d+)\"", RegexOptions.Compiled);
 
     private readonly AppFixture _fixture;
 

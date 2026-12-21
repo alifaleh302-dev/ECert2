@@ -1,0 +1,28 @@
+@model ECert.Models.Application
+@{
+    var student = Model.Student;
+    var batch = Model.Batch;
+    var invoice = Model.Enrollment?.Invoice;
+    var identityUnresolved = Model.IsIdentityUnresolved;
+}
+<div class="application-detail-links">
+        @if (student != null)
+        {
+            <a asp-controller="Students" asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-outline-primary">ملف الطالب</a>
+        }
+        @if (identityUnresolved)
+        {
+            <a asp-controller="IdentityReview" asp-action="Details" asp-route-id="@Model.ApplicationId"
+               class="btn btn-warning"><i class="bi bi-person-badge"></i> مراجعة الهوية</a>
+        }
+        @if (invoice != null)
+        {
+            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice.InvoiceId" class="btn btn-primary">
+                <i class="bi bi-receipt"></i> عرض الفاتورة
+            </a>
+        }
+        @if (batch != null)
+        {
+            <a asp-controller="BatchesManage" asp-action="Details" asp-route-id="@batch.BatchId" class="btn btn-outline-primary">الدفعة</a>
+        }
+</div>

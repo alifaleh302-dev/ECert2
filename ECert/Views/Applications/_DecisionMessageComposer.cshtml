@@ -1,105 +1,77 @@
-@model ECert.Models.ViewModels.ApplicationDecisionMessageComposerModel
+@model string
 @using ECert.Models
 @using ECert.Models.ViewModels
 @using ECert.Services
 @{
     var channels = ViewBag.MessageChannels as IReadOnlyList<ApplicationMessageChannelOption>
         ?? Array.Empty<ApplicationMessageChannelOption>();
-    var templates = ViewBag.MessageTemplates as IReadOnlyList<ApplicationMessageTemplate>
-        ?? Array.Empty<ApplicationMessageTemplate>();
     var available = channels.Where(c => c.Available).ToList();
     var whatsAppTarget = ViewBag.WhatsAppTarget as ApplicationWhatsAppTarget;
     var unverifiedWhatsApp = whatsAppTarget is not null && !available.Any(c => c.Channel == ApplicationMessageChannels.WhatsApp);
     if (unverifiedWhatsApp)
         available.Add(new ApplicationMessageChannelOption(ApplicationMessageChannels.WhatsApp, "واتساب", null, false, null));
-    var selectedChannel = available.FirstOrDefault();
-    var needsStaffCheck = selectedChannel is { Available: false };
-    var allowed = Model.AllowedTemplateKeys.Count == 0
-        ? templates
-        : templates.Where(t => Model.AllowedTemplateKeys.Contains(t.Key, StringComparer.OrdinalIgnoreCase)).ToList();
-    var defaultTemplate = allowed.FirstOrDefault(t =>
-        string.Equals(t.Key, Model.DefaultTemplateKey, StringComparison.OrdinalIgnoreCase)) ?? allowed.FirstOrDefault();
-    var body = ViewBag.DecisionMessage as string;
-    if (string.IsNullOrWhiteSpace(body))
-        body = defaultTemplate?.Body ?? string.Empty;
     var canSend = available.Count > 0;
 }
-<div class="a-decision-composer" data-decision-composer data-can-send="@(canSend ? "true" : "false")">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-        <label class="form-label small mb-0" for="messageBody-@Model.Prefix">@Model.Label</label>
-        @if (allowed.Count > 1)
-        {
-            <button type="button" class="btn btn-link btn-sm p-0 a-template-toggle" data-decision-template-toggle>تغيير القالب</button>
-        }
-    </div>
-
-    @if (allowed.Count > 1)
+<div class="application-notify-option" data-decision-composer>
+    <input type="hidden" name="sendMessage" value="false" data-decision-send />
+    @if (canSend)
     {
-        <select id="messageTemplate-@Model.Prefix" class="form-select form-select-sm mb-2 d-none" data-decision-template name="messageTemplate">
-            @foreach (var template in allowed)
-            {
-                <option value="@template.Key" data-body="@template.Body" selected="@(template.Key == defaultTemplate?.Key)">@template.Label</option>
-            }
-        </select>
+        <input type="hidden" name="messageBody" data-decision-result />
+        <input type="hidden" name="messageChannel" data-decision-result-channel />
+        <input type="hidden" name="whatsAppAttested" data-decision-result-check value="false" />
+        @if (unverifiedWhatsApp)
+        {
+            <input type="hidden" name="whatsAppTarget" value="@whatsAppTarget!.Token" />
+        }
+        <div class="application-notify-toggle js-application-notify" hidden>
+            <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="sendNotice-@Model" data-decision-switch
+                       aria-describedby="noticeStatus-@Model" />
+                <label class="form-check-label fw-semibold" for="sendNotice-@Model">إرسال إشعار للطالب</label>
+            </div>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-decision-edit hidden>تعديل الإشعار</button>
+        </div>
+        <div class="small text-muted mt-1" id="noticeStatus-@Model" data-decision-state aria-live="polite">سيُحفظ القرار دون إرسال إشعار.</div>
+        <dialog class="application-notify-dialog" data-decision-compose-dialog aria-labelledby="noticeTitle-@Model">
+            <div class="application-notify-dialog__header">
+                <div><h2 class="h5 mb-1" id="noticeTitle-@Model">كتابة الإشعار</h2><p class="small text-muted mb-0">لن يُرسل النص حتى تؤكد القرار.</p></div>
+                <button type="button" class="identity-review-close" aria-label="إغلاق كتابة الإشعار" data-decision-discard><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+            <div class="application-notify-dialog__body">
+                <label class="form-label" for="messageChannel-@Model">قناة الإرسال</label>
+                <select id="messageChannel-@Model" class="form-select" data-decision-channel>
+                    @foreach (var option in available)
+                    {
+                        <option value="@option.Channel" data-destination="@option.MaskedRecipient" data-verified="@(option.Available ? "true" : "false")">@option.Label</option>
+                    }
+                </select>
+                <div class="small text-muted mt-1 application-notify-recipient" data-notice-recipient hidden>المستلم: <bdi dir="ltr"></bdi></div>
+                @if (unverifiedWhatsApp)
+                {
+                    <div class="a-note a-note--warning mt-2 mb-0" data-whatsapp-attestation hidden>
+                        <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                        <div>
+                            <div class="fw-bold">رقم واتساب غير موثّق: <bdi dir="ltr">@whatsAppTarget!.Phone</bdi></div>
+                            <div class="form-check mt-1">
+                                <input id="whatsAppAttested-@Model" type="checkbox" class="form-check-input" data-whatsapp-check />
+                                <label class="form-check-label" for="whatsAppAttested-@Model">تأكدت أن الرقم يخص صاحب الطلب.</label>
+                            </div>
+                        </div>
+                    </div>
+                }
+                <label class="form-label mt-3" for="messageBody-@Model">نص الإشعار</label>
+                <textarea id="messageBody-@Model" rows="4" class="form-control" maxlength="@ApplicationMessagingRules.MaxBodyLength"
+                          data-decision-body placeholder="اكتب نص الإشعار هنا...">@(string.Equals(ViewBag.OpenModal as string, Model, StringComparison.Ordinal) ? ViewBag.DecisionMessage as string : null)</textarea>
+                <div class="small text-muted mt-1" dir="ltr" data-decision-count></div>
+            </div>
+            <footer class="application-notify-dialog__footer">
+                <button type="button" class="btn btn-outline-secondary" data-decision-discard>رجوع</button>
+                <button type="button" class="btn btn-primary" data-decision-save disabled>حفظ نص الإشعار</button>
+            </footer>
+        </dialog>
     }
     else
     {
-        <input type="hidden" name="messageTemplate" value="@(defaultTemplate?.Key ?? ApplicationMessageTemplates.Custom)" />
-    }
-
-    <textarea id="messageBody-@Model.Prefix" name="messageBody" rows="4" class="form-control"
-              maxlength="@ApplicationMessagingRules.MaxBodyLength"
-              data-decision-body
-              placeholder="اكتب رسالة للمتقدم...">@body</textarea>
-    <input type="hidden" name="sendMessage" value="@(canSend && !needsStaffCheck && !string.IsNullOrWhiteSpace(body) ? "true" : "false")" data-decision-send />
-
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
-        @if (canSend)
-        {
-            <div class="a-channel-line small text-muted">
-                القناة: <span class="fw-semibold" data-channel-label>@selectedChannel!.Label</span>
-                <bdi class="fw-semibold" dir="ltr" data-channel-masked>@selectedChannel.MaskedRecipient</bdi>
-                @if (available.Count > 1)
-                {
-                    <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-decision-channel-toggle>تغيير</button>
-                }
-            </div>
-        }
-        else
-        {
-            <div class="a-note a-note--warning mb-0">لا توجد قناة موثقة. سيُحفظ القرار دون إرسال رسالة.</div>
-        }
-        <span class="small text-muted" data-decision-count>@body.Length / @ApplicationMessagingRules.MaxBodyLength</span>
-    </div>
-
-    @if (available.Count > 1)
-    {
-        <select name="messageChannel" class="form-select form-select-sm mt-2 d-none" data-decision-channel>
-            @foreach (var option in available)
-            {
-                <option value="@option.Channel" data-label="@option.Label" data-masked="@option.MaskedRecipient" data-verified="@(option.Available ? "true" : "false")" selected="@(option.Channel == selectedChannel!.Channel)">@option.Label — @option.MaskedRecipient</option>
-            }
-        </select>
-    }
-    else if (canSend)
-    {
-        <input type="hidden" name="messageChannel" data-decision-channel value="@selectedChannel!.Channel"
-               data-verified="@(selectedChannel.Available ? "true" : "false")" />
-    }
-    @if (unverifiedWhatsApp)
-    {
-        <div class="a-note a-note--warning mt-2 mb-0 @(!needsStaffCheck ? "d-none" : "")" data-whatsapp-attestation>
-            <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
-            <div>
-                <div class="fw-bold">رقم واتساب غير موثّق: <bdi dir="ltr">@whatsAppTarget!.Phone</bdi></div>
-                <div class="form-check mt-1">
-                    <input id="whatsAppAttested-@Model.Prefix" name="whatsAppAttested" value="true" type="checkbox"
-                           class="form-check-input" data-whatsapp-check disabled="@(!needsStaffCheck ? "disabled" : null)" />
-                    <label class="form-check-label" for="whatsAppAttested-@Model.Prefix">تأكدت أن الرقم يخص صاحب الطلب.</label>
-                </div>
-                <div class="small" data-whatsapp-state aria-live="polite">يُحفظ القرار دون إرسال الرسالة إذا لم تؤكّد الرقم.</div>
-                <input type="hidden" name="whatsAppTarget" value="@whatsAppTarget.Token" />
-            </div>
-        </div>
+        <div class="small text-muted">لا توجد قناة متاحة. سيُحفظ القرار دون إرسال إشعار.</div>
     }
 </div>

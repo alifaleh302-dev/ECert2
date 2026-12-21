@@ -20,10 +20,3 @@ public sealed record ApplicationMessageChannelOption(
     string? MaskedRecipient,
     bool Available,
     string? Reason);
-
-/// <summary>Compact composer used inside a decision modal: one default template and an optional picker.</summary>
-public sealed record ApplicationDecisionMessageComposerModel(
-    string Prefix,
-    string DefaultTemplateKey,
-    string Label,
-    IReadOnlyList<string> AllowedTemplateKeys);

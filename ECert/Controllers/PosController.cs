@@ -473,7 +473,7 @@ public class PosController : Controller
                 return BadRequest(new
                 {
                     error = $"لدى الطالب طلب قائم ({pendingApplication.ApplicationNumber}) لهذه الدورة — راجعه أو انقله من شاشة الطلبات.",
-                    detailsUrl = Url.Action("Details", "Applications", new { id = pendingApplication.ApplicationId })
+                    detailsUrl = Url.Action("Index", "Applications", new { reviewId = pendingApplication.ApplicationId })
                 });
 
             var activeEnrollment = await _db.Registrations.AsNoTracking()
@@ -546,7 +546,7 @@ public class PosController : Controller
                 invoiceId = (int?)null,
                 invoiceNumber = (string?)null,
                 waitlisted = false,
-                detailsUrl = Url.Action("Details", "Applications", new { id = application.ApplicationId }),
+                detailsUrl = Url.Action("Index", "Applications", new { reviewId = application.ApplicationId }),
                 message = $"أُنشئ الطلب {application.ApplicationNumber}، لكن تعذّر اعتماده: {ex.Message}"
             });
         }
@@ -565,7 +565,7 @@ public class PosController : Controller
             invoiceId = invoice?.InvoiceId,
             invoiceNumber = invoice?.InvoiceNumber,
             waitlisted,
-            detailsUrl = Url.Action("Details", "Applications", new { id = application.ApplicationId }),
+            detailsUrl = Url.Action("Index", "Applications", new { reviewId = application.ApplicationId }),
             message = waitlisted
                 ? $"أُنشئ الطلب {application.ApplicationNumber} لكن الدفعة ممتلئة؛ بقي في قائمة الانتظار دون فاتورة."
                 : invoice is null
