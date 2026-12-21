@@ -4,7 +4,9 @@ window.initApplicationDetails = function (root, showDecision) {
         if (!dialog?.showModal) return;
         const toggle = composer.querySelector('[data-decision-switch]');
         const edit = composer.querySelector('[data-decision-edit]');
-        const status = composer.querySelector('[data-decision-state]');
+        const form = composer.closest('form');
+        const status = form.querySelector('[data-decision-state]');
+        const noNotice = status.textContent;
         const body = composer.querySelector('[data-decision-body]');
         const channel = composer.querySelector('[data-decision-channel]');
         const attestation = composer.querySelector('[data-whatsapp-attestation]');
@@ -16,7 +18,6 @@ window.initApplicationDetails = function (root, showDecision) {
         const resultBody = composer.querySelector('[data-decision-result]');
         const resultChannel = composer.querySelector('[data-decision-result-channel]');
         const resultCheck = composer.querySelector('[data-decision-result-check]');
-        const form = composer.closest('form');
         let draft;
         let opener;
         let priorChoice;
@@ -37,7 +38,7 @@ window.initApplicationDetails = function (root, showDecision) {
             resultChannel.value = sending ? draft.channel : '';
             resultCheck.value = String(sending && draft.check);
             edit.hidden = !sending;
-            status.textContent = sending ? 'سيُرسل الإشعار المكتوب بعد تأكيد القرار.' : 'سيُحفظ القرار دون إرسال إشعار.';
+            status.textContent = sending ? 'سيُرسل الإشعار المكتوب بعد تأكيد القرار.' : noNotice;
         }
         function openCompose(source, previous) {
             opener = source;

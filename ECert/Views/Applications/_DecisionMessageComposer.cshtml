@@ -31,7 +31,6 @@
             </div>
             <button type="button" class="btn btn-outline-primary btn-sm" data-decision-edit hidden>تعديل الإشعار</button>
         </div>
-        <div class="small text-muted mt-1" id="noticeStatus-@Model" data-decision-state aria-live="polite">سيُحفظ القرار دون إرسال إشعار.</div>
         <dialog class="application-notify-dialog" data-decision-compose-dialog aria-labelledby="noticeTitle-@Model">
             <div class="application-notify-dialog__header">
                 <div><h2 class="h5 mb-1" id="noticeTitle-@Model">كتابة الإشعار</h2><p class="small text-muted mb-0">لن يُرسل النص حتى تؤكد القرار.</p></div>
@@ -72,6 +71,6 @@
     }
     else
     {
-        <div class="small text-muted">لا توجد قناة متاحة. سيُحفظ القرار دون إرسال إشعار.</div>
+        <div class="small text-muted">لا توجد قناة متاحة.</div>
     }
 </div>

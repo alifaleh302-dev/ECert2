@@ -18,6 +18,7 @@
 .application-review-content .application-inline-confirm .modal-body,
 .application-review-content .application-inline-confirm .modal-footer { padding-inline: 4px; }
 .application-review-content .application-inline-confirm .modal-footer { gap: 8px; }
+.application-review-content .application-inline-confirm [data-decision-state] { color: var(--a-text-2); }
 .application-review-content .application-inline-confirm .modal-footer > * { margin: 0; }
 .application-review-content .application-inline-confirm .btn-close { min-width: 44px; min-height: 44px; }
 .application-review-content [hidden] { display: none !important; }
@@ -101,6 +102,7 @@ html:has(.application-notify-dialog[open]) { overflow: hidden; }
     .application-review-content .application-inline-confirm .modal-title { font-size: .94rem; }
     .application-review-content .application-inline-confirm .a-modal-summary { padding: 9px 10px; font-size: .85rem; }
     .application-review-content .application-inline-confirm .a-modal-summary .small { font-size: .76rem; }
+    .application-review-content .application-inline-confirm .modal-footer > [data-decision-state] { order: 1; }
     .application-review-content .application-inline-confirm .modal-footer > .btn { flex: 1 1 auto; }
     .application-review-content .application-inline-confirm .modal-footer > [data-submit-button] { flex: 2 1 auto; }
     .application-notify-option { margin-block-start: 8px; padding: 6px 10px 8px; font-size: .84rem; }
