@@ -102,7 +102,6 @@ html:has(.application-notify-dialog[open]) { overflow: hidden; }
     .application-review-content .application-inline-confirm .modal-title { font-size: .94rem; }
     .application-review-content .application-inline-confirm .a-modal-summary { padding: 9px 10px; font-size: .85rem; }
     .application-review-content .application-inline-confirm .a-modal-summary .small { font-size: .76rem; }
-    .application-review-content .application-inline-confirm .modal-footer > [data-decision-state] { order: 1; }
     .application-review-content .application-inline-confirm .modal-footer > .btn { flex: 1 1 auto; }
     .application-review-content .application-inline-confirm .modal-footer > [data-submit-button] { flex: 2 1 auto; }
     .application-notify-option { margin-block-start: 8px; padding: 6px 10px 8px; font-size: .84rem; }
@@ -116,6 +115,10 @@ html:has(.application-notify-dialog[open]) { overflow: hidden; }
     .application-notify-dialog__body .form-select { font-size: .89rem; }
     .application-notify-dialog__body textarea { font-size: 1rem; }
     .application-notify-dialog__footer > .btn-primary { flex: 1; }
+}
+/* Match the column-reverse footer breakpoint in admin.css. */
+@media (max-width: 575.98px) {
+    .application-review-content .application-inline-confirm .modal-footer > [data-decision-state] { order: 1; }
 }
 .application-review-initial { display: none; }
 @media (scripting: none) {
