@@ -30,6 +30,7 @@
     var selectedFeeTotal = Model.Fees.Where(f => f.IsSelected).Sum(f => f.Amount);
     var holdHours = batch?.SeatHoldHours ?? 72;
     var hasPaidInvoice = invoice is { PaidAmount: > 0 };
+    var hasWhatsAppReviews = ViewBag.WhatsAppReviews is IReadOnlyList<ECert.Services.ApplicationWhatsAppReviewRow> { Count: > 0 };
 
     var stage = Model.Stage ?? ApplicationStages.UnderReview;
     string StageTone(string s) => s switch
@@ -308,12 +309,11 @@
 
         <div id="decisionModalState" data-open-modal="@openModal" hidden></div>
 
-@if (canMessage)
+@if (canMessage && (hasWhatsAppReviews || ViewBag.MessageConfirmation is not null))
 {
     <details class="identity-review-disclosure application-panel-disclosure" data-app-record open="@(ViewBag.MessageConfirmation != null ? "open" : null)">
         <summary>الرسائل والإشعارات</summary>
         @await Html.PartialAsync("_WhatsAppReviews")
         @await Html.PartialAsync("_MessageConfirmation")
-        @await Html.PartialAsync("_MessageTimeline")
     </details>
 }

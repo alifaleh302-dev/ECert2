@@ -152,6 +152,10 @@ public class ApplicationMessagingTests
                 });
 
             response.EnsureSuccessStatusCode();
+            var receipt = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+            Assert.Contains("تأكيد آخر رسالة", receipt);
+            Assert.Contains(body, receipt);
+            Assert.DoesNotContain("سجل رسائل الطلب", receipt);
 
             var rejected = await LoadApplicationAsync(application.ApplicationId);
             Assert.Equal(ApplicationStages.Rejected, rejected.Stage);
@@ -162,9 +166,10 @@ public class ApplicationMessagingTests
 
             var html = WebUtility.HtmlDecode(
                 await manager.GetStringAsync($"/Applications/Details/{application.ApplicationId}"));
-            Assert.Contains(body, html);
-            Assert.Contains("فشل الإرسال", html);
-            Assert.Contains("إعادة المحاولة", html);
+            Assert.DoesNotContain(body, html);
+            Assert.DoesNotContain("سجل رسائل الطلب", html);
+            Assert.DoesNotContain("action=\"/Applications/RetryMessage\"", html);
+            Assert.Equal(body, message.Body);
 
             var retry = await manager.PostFormAsync(
                 $"/Applications/Details/{application.ApplicationId}",

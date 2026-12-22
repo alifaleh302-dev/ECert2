@@ -144,14 +144,13 @@ public class ApplicationsController : Controller
         var id = application.ApplicationId;
         ViewBag.ApplicationId = id;
         ViewBag.MessageChannels = Array.Empty<ApplicationMessageChannelOption>();
-        ViewBag.Messages = Array.Empty<ApplicationMessageTimelineItem>();
         if (CanMessage)
         {
             var actor = User.Identity?.Name ?? "System";
             ViewBag.MessageChannels = await _messagingPolicy.GetChannelOptionsAsync(application, application.Student);
             ViewBag.WhatsAppTarget = _whatsAppReviews.ManualTarget(application, actor);
             ViewBag.WhatsAppReviews = await _whatsAppReviews.ReviewsAsync(application, actor);
-            ViewBag.Messages = await _messaging.GetTimelineAsync(id);
+            await _messaging.RefreshDeliveryStatusesAsync(id);
             if (restoreDecision && TempData["MessageConfirmationId"] is int confirmationId)
                 ViewBag.MessageConfirmation = await _messaging.GetMessageAsync(id, confirmationId);
         }
@@ -445,7 +444,7 @@ public class ApplicationsController : Controller
 
     /// <summary>
     /// Sends the optional decision message after the decision transaction committed. A delivery
-    /// failure never rolls the decision back: the error is shown and the timeline row can be retried.
+    /// failure never rolls the decision back: the result is shown in the immediate confirmation.
     /// </summary>
     private async Task TrySendDecisionMessageAsync(
         int applicationId, bool sendMessage, string? channel, string? template, string? body,
