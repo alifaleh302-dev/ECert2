@@ -628,7 +628,7 @@
         window.location.href = url.toString();
     }
 
-    async function reportRegistrationFailure(message, detailsUrl) {
+    async function reportRegistrationFailure(message, detailsUrl, source) {
         const url = detailsUrl || null;
         if (!url) {
             await Notify.alert(message, { title: 'تعذر إتمام التسجيل', danger: true });
@@ -637,11 +637,12 @@
         const open = await Notify.confirm({
             title: 'تعذر إتمام التسجيل',
             text: message,
-            confirmLabel: 'فتح شاشة الطلبات',
+            confirmLabel: 'مراجعة الطلب',
             cancelLabel: 'إغلاق',
             danger: true
         });
-        if (open) window.location.href = url;
+        if (open && !window.openOriginApplicationReview?.(url, source)) window.location.href = url;
+        if (!open) source?.focus({ preventScroll: true });
     }
 
     function registrationBlockReason() {
@@ -669,7 +670,8 @@
 
         const buttons = [$('#sendToCashierBtn'), $('#createAndPayBtn')];
         buttons.forEach((btn) => { if (btn) btn.disabled = true; });
-        const activeBtn = payNow ? $('#createAndPayBtn') : $('#sendToCashierBtn');
+        const activeButton = () => $(payNow ? '#createAndPayBtn' : '#sendToCashierBtn');
+        const activeBtn = activeButton();
         if (activeBtn) activeBtn.innerHTML = `${icon('clock')} جارٍ الإنشاء...`;
 
         const form = new FormData();
@@ -699,7 +701,7 @@
             if (!response.ok) {
                 buttons.forEach((btn) => { if (btn) btn.disabled = false; });
                 renderRegistrationSummary();
-                await reportRegistrationFailure(data.error || 'تعذر إنشاء التسجيل. راجع البيانات وحاول مرة أخرى.', data.detailsUrl);
+                await reportRegistrationFailure(data.error || 'تعذر إنشاء التسجيل. راجع البيانات وحاول مرة أخرى.', data.detailsUrl, activeButton());
                 return;
             }
             showToast(data.message || 'تم إنشاء الطلب');
@@ -719,8 +721,11 @@
                 return;
             }
             if (data.review) {
-                // A pending application is reviewed on the applications screen, not at the till.
-                setTimeout(() => { if (data.detailsUrl) window.location.href = data.detailsUrl; }, 900);
+                buttons.forEach(btn => { if (btn) btn.disabled = false; });
+                renderRegistrationSummary();
+                if (data.detailsUrl && !window.openOriginApplicationReview?.(data.detailsUrl, activeButton())) {
+                    window.location.href = data.detailsUrl;
+                }
                 return;
             }
             const delay = payNow && data.invoiceId ? 450 : 900;

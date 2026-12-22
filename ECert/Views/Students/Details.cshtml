@@ -26,8 +26,15 @@
     string? university = Model.UniversityNameSnapshot ?? Model.University?.UniversityName;
 
 }
-@section Styles { <link rel="stylesheet" href="~/css/students-workspace.css" asp-append-version="true" /> }
-@section Scripts { <script src="~/js/students-workspace.js" asp-append-version="true" defer></script> }
+@section Styles {
+    <link rel="stylesheet" href="~/css/students-workspace.css" asp-append-version="true" />
+    <partial name="~/Views/Applications/_OriginReviewStyles.cshtml" />
+}
+@section Scripts {
+    <script src="~/js/students-workspace.js" asp-append-version="true" defer></script>
+    <partial name="~/Views/Applications/_OriginReviewScripts.cshtml" />
+}
+<partial name="~/Views/Applications/_OriginReviewHost.cshtml" />
 <div class="st-workspace st-profile">
     <div class="st-profile-tools">
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right" aria-hidden="true"></i> كل الطلاب</a>
@@ -209,7 +216,7 @@
                                         <td class="text-end">
                                             @if (enrollmentApplicationIds.TryGetValue(enrollment.RegistrationId, out var applicationId))
                                             {
-                                                <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@applicationId" class="btn btn-sm btn-outline-secondary">تفاصيل الطلب</a>
+                                                <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@applicationId" data-application-open="@applicationId" class="btn btn-sm btn-outline-secondary">تفاصيل الطلب</a>
                                             }
                                             else
                                             {
@@ -246,10 +253,10 @@
                                     <tr>
                                         <td class="small">@application.ApplicationNumber</td>
                                         <td class="small">@(application.Batch?.BatchCode ?? "—") — @application.Course?.CourseNameArabic</td>
-                                        <td><span class="badge bg-secondary-subtle text-secondary-emphasis">@ApplicationStages.Label(application.Stage)</span></td>
+                                        <td><span class="badge bg-secondary-subtle text-secondary-emphasis" data-application-stage-for="@application.ApplicationId">@ApplicationStages.Label(application.Stage)</span></td>
                                         <td class="small">@application.SubmittedAt.ToString("yyyy-MM-dd")</td>
                                         <td class="text-end">
-                                            <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
+                                            <a asp-controller="Applications" asp-action="Index" asp-route-reviewId="@application.ApplicationId" data-application-open="@application.ApplicationId" class="btn btn-sm btn-outline-secondary">مراجعة</a>
                                         </td>
                                     </tr>
                                 }
