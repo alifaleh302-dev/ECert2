@@ -484,18 +484,19 @@ public class GuestApplicationIdentityTests
     public async Task Quick_review_opens_the_next_unresolved_application_in_the_queue_with_skip_and_finish()
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
-        await SubmitGuestAsync(courseId);
+        var current = await SubmitGuestAsync(courseId);
+        var next = await SubmitGuestAsync(courseId);
         var admin = await AdminAsync();
-        using var response = await admin.GetAsync("/IdentityReview/Quick?returnUrl=%2FPos");
+        using var response = await admin.GetAsync($"/IdentityReview/Quick?afterId={current.ApplicationId}&returnUrl=%2FPos");
         response.EnsureSuccessStatusCode();
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.Contains("reviewId=", response.RequestMessage?.RequestUri?.Query);
+        Assert.Contains($"reviewId={next.ApplicationId}&", response.RequestMessage?.RequestUri?.Query);
+        Assert.Contains($"data-identity-review=\"{next.ApplicationId}\"", html);
         Assert.Contains("id=\"identityQueuePanes\"", html);
         Assert.Contains("data-review-quick", html);
         Assert.Contains("تخطّي", html);
         Assert.Contains("إنهاء المراجعة السريعة", html);
         Assert.Contains("href=\"/Pos\"", html);
-        Assert.Contains("طالب جديد", html);
     }
 
     [Fact]
