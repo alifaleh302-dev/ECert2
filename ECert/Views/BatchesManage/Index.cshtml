@@ -1,19 +1,38 @@
 @model ECert.Models.ViewModels.PagedResult<ECert.Models.CourseBatch>
 @using ECert.Models
 @{
-    ViewData["Title"] = "الدفعات";
+    var selectedCourseId = (int?)ViewBag.CourseId;
+    var courses = ViewBag.Courses as List<Course> ?? new();
+    var selectedCourse = courses.FirstOrDefault(c => c.CourseId == selectedCourseId);
+    bool canViewCourses = User.CanAccessSection("CoursesManage");
+    ViewData["Title"] = selectedCourse is null ? "الدفعات" : "دفعات الدورة";
     ViewData["PageIcon"] = "bi-calendar3-range";
-    ViewData["PageDesc"] = "كل دفعة هي تشغيل مستقل بدورته وتواريخه ومقاعده وسعره. التسجيل مفتوح فقط عندما تكون حالة الدفعة «التسجيل مفتوح».";
+    ViewData["PageDesc"] = selectedCourse?.CourseNameArabic ?? "تابع مواعيد الدفعات ومقاعدها وحالة التسجيل.";
     Layout = "_AdminLayout";
 
-    var courses = ViewBag.Courses as List<Course> ?? new();
     bool canManage = ViewBag.CanManage is bool cm && cm;
     var activeStatus = (string?)ViewBag.Status ?? string.Empty;
     var activeSearch = (string?)ViewBag.Search ?? string.Empty;
-    var selectedCourseId = (int?)ViewBag.CourseId;
+    var frequentStatuses = new[] { "", BatchStatuses.Open, BatchStatuses.InProgress };
+    var otherStatuses = new[] { BatchStatuses.Draft, BatchStatuses.Published, BatchStatuses.Completed, BatchStatuses.Cancelled };
+    var listReturn = Url.Action("Index", new { courseId = selectedCourseId, search = string.IsNullOrEmpty(activeSearch) ? null : activeSearch,
+        status = string.IsNullOrEmpty(activeStatus) ? null : activeStatus, page = Model.Page > 1 ? Model.Page : (int?)null, pageSize = Model.PageSize });
+    string? DetailsUrl(int id) => Url.Action("Details", new { id, returnTo = listReturn });
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-list-patterns.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/training-workspace.css" asp-append-version="true" />
+}
+@section Scripts { <script src="~/js/training-workspace.js" asp-append-version="true" defer></script> }
 <div class="page-header">
-    <partial name="_PageHeader" />
+    @if (selectedCourse is not null && canViewCourses)
+    {
+        <div class="page-header__title-row">
+            <a asp-controller="CoursesManage" asp-action="Index" class="tw-back" aria-label="الرجوع إلى الدورات" title="الرجوع إلى الدورات"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            <div><h1 class="page-header__title">@ViewData["Title"]</h1><p class="page-desc">@ViewData["PageDesc"]</p></div>
+        </div>
+    }
+    else { <partial name="_PageHeader" /> }
     <div class="page-actions">
         @if (canManage)
         {
@@ -24,154 +43,119 @@
     </div>
 </div>
 
-<form method="get" class="a-toolbar" role="search">
+<form method="get" class="a-toolbar tw-filter @(selectedCourse is null ? "" : "tw-filter--scoped")" role="search" aria-label="تصفية الدفعات">
+    <input type="hidden" name="pageSize" value="@Model.PageSize" />
     <div class="a-toolbar__field a-toolbar__field--grow">
         <label class="a-field__label visually-hidden" for="pageSearch">بحث</label>
         <div class="a-search">
             <i class="bi bi-search" aria-hidden="true"></i>
-            <input id="pageSearch" type="search" name="search" value="@activeSearch" class="form-control" placeholder="ابحث برمز الدفعة أو اسم الدورة..." />
+            <input id="pageSearch" type="search" name="search" value="@activeSearch" class="form-control" placeholder="ابحث برمز الدفعة أو اسمها" />
         </div>
     </div>
-    <div class="a-toolbar__field">
-        <label class="a-field__label visually-hidden" for="courseId">الدورة</label>
-        <select id="courseId" name="courseId" class="form-select">
-            <option value="">كل الدورات</option>
-            @foreach (var course in courses)
-            {
-                if (selectedCourseId == course.CourseId)
+    @if (selectedCourse is not null)
+    {
+        <input type="hidden" name="courseId" value="@selectedCourseId" />
+    }
+    else
+    {
+        <div class="a-toolbar__field">
+            <label class="a-field__label visually-hidden" for="courseId">الدورة</label>
+            <select id="courseId" name="courseId" class="form-select">
+                <option value="">كل الدورات</option>
+                @foreach (var course in courses)
                 {
-                    <option value="@course.CourseId" selected>@course.CourseNameArabic</option>
-                }
-                else
-                {
-                    <option value="@course.CourseId">@course.CourseNameArabic</option>
-                }
-            }
-        </select>
-    </div>
-    <div class="a-toolbar__field">
-        <label class="a-field__label visually-hidden" for="status">الحالة</label>
-        <select id="status" name="status" class="form-select">
-            <option value="">كل الحالات</option>
-            @foreach (var status in new[] { BatchStatuses.Draft, BatchStatuses.Published, BatchStatuses.Open, BatchStatuses.InProgress, BatchStatuses.Completed, BatchStatuses.Cancelled })
-            {
-                if (activeStatus == status)
-                {
-                    <option value="@status" selected>@BatchStatuses.Label(status)</option>
-                }
-                else
-                {
-                    <option value="@status">@BatchStatuses.Label(status)</option>
-                }
-            }
-        </select>
-    </div>
-    <div class="a-toolbar__actions">
-        <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
-        @if (!string.IsNullOrEmpty(activeSearch) || selectedCourseId.HasValue || !string.IsNullOrEmpty(activeStatus))
-        {
-            <a asp-action="Index" class="btn btn-outline-secondary">مسح</a>
-        }
-    </div>
-</form>
-
-<div class="a-card">
-    <div class="a-card__body a-card__body--flush">
-        <div class="a-table-wrap">
-            <table class="table a-table table-hover align-middle">
-                <caption class="visually-hidden">قائمة الدفعات ومقاعدها وحالة التسجيل فيها</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">الدفعة</th>
-                        <th scope="col">الدورة</th>
-                        <th scope="col">المواعيد</th>
-                        <th scope="col">النمط</th>
-                        <th scope="col">المقاعد</th>
-                        <th scope="col">التسجيل</th>
-                        <th scope="col">الحالة</th>
-                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (Model.Items.Any())
+                    if (selectedCourseId == course.CourseId)
                     {
-                        @foreach (var batch in Model.Items)
-                        {
-                            var remaining = batch.Capacity <= 0 ? (int?)null : batch.RemainingSeats;
-                            <tr>
-                                <td>
-                                    <a asp-action="Details" asp-route-id="@batch.BatchId" class="fw-semibold">@batch.BatchCode</a>
-                                    @if (!string.IsNullOrWhiteSpace(batch.Name))
-                                    {
-                                        <div class="text-muted small">@batch.Name</div>
-                                    }
-                                </td>
-                                <td>@batch.Course?.CourseNameArabic</td>
-                                <td class="small">
-                                    @(batch.StartDate?.ToString("yyyy-MM-dd") ?? "—")
-                                    <span class="text-muted">←</span>
-                                    @(batch.EndDate?.ToString("yyyy-MM-dd") ?? "—")
-                                </td>
-                                <td class="small">@DeliveryModes.Label(batch.DeliveryMode)</td>
-                                <td class="small">
-                                    <span class="fw-semibold">@batch.OccupiedSeats</span>
-                                    @if (batch.Capacity > 0)
-                                    {
-                                        <span class="text-muted">/ @batch.Capacity</span>
-                                        @if (remaining == 0)
-                                        {
-                                            <span class="badge bg-danger ms-1">مكتملة</span>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">/ بلا حد</span>
-                                    }
-                                    @if (batch.WaitlistedCount > 0)
-                                    {
-                                        <span class="badge bg-warning text-dark ms-1">انتظار @batch.WaitlistedCount</span>
-                                    }
-                                </td>
-                                <td class="small">
-                                    @if (batch.IsAcceptingApplications)
-                                    {
-                                        <span class="badge bg-success-subtle text-success-emphasis">مفتوح</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-secondary-subtle text-secondary-emphasis">مغلق</span>
-                                    }
-                                </td>
-                                <td><span class="badge bg-primary-subtle text-primary-emphasis">@BatchStatuses.Label(batch.Status)</span></td>
-                                <td class="text-end">
-                                    <a asp-action="Details" asp-route-id="@batch.BatchId" class="btn btn-sm btn-outline-secondary">عرض</a>
-                                    @if (canManage)
-                                    {
-                                        <a asp-action="Edit" asp-route-id="@batch.BatchId" class="btn btn-sm btn-outline-primary">تعديل</a>
-                                    }
-                                </td>
-                            </tr>
-                        }
+                        <option value="@course.CourseId" selected>@course.CourseNameArabic</option>
                     }
                     else
                     {
-                        <tr>
-                            <td colspan="8" class="p-0">
-                                <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState
-                                {
-                                    Icon = "bi-calendar3-range",
-                                    Title = "لا توجد دفعات",
-                                    Text = "أنشئ دفعة لدورة حتى يبدأ التسجيل فيها.",
-                                    ActionText = canManage ? "دفعة جديدة" : null,
-                                    ActionHref = canManage ? Url.Action("Create") : null
-                                })" />
-                            </td>
-                        </tr>
+                        <option value="@course.CourseId">@course.CourseNameArabic</option>
                     }
+                }
+            </select>
+        </div>
+    }
+    <div class="a-toolbar__actions">
+        <button type="submit" name="status" value="@activeStatus" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
+        @if (!string.IsNullOrEmpty(activeSearch))
+        {
+            <a asp-action="Index" asp-route-courseId="@selectedCourseId" asp-route-status="@activeStatus" class="btn btn-outline-secondary">مسح البحث</a>
+        }
+    </div>
+    <div class="tw-status-strip" role="group" aria-label="تصفية الدفعات حسب الحالة">
+        @foreach (var statusOption in frequentStatuses)
+        {
+            var active = activeStatus == statusOption;
+            <button type="submit" name="status" value="@statusOption" class="tw-status-chip @(active ? "is-active" : "")"
+                    aria-pressed="@(active ? "true" : "false")">@(string.IsNullOrEmpty(statusOption) ? "الكل" : BatchStatuses.Label(statusOption))</button>
+        }
+        <details class="u-list-more tw-more tw-status-more">
+            <summary class="tw-status-chip @(otherStatuses.Contains(activeStatus) ? "is-active" : "")">
+                @(otherStatuses.Contains(activeStatus) ? BatchStatuses.Label(activeStatus) : "المزيد") <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div>
+                @foreach (var statusOption in otherStatuses)
+                {
+                    <button type="submit" name="status" value="@statusOption" class="tw-menu-button"
+                            aria-pressed="@(activeStatus == statusOption ? "true" : "false")">@BatchStatuses.Label(statusOption)</button>
+                }
+            </div>
+        </details>
+    </div>
+</form>
+
+@if (!Model.Items.Any())
+{
+    <div class="a-card">
+        <partial name="_EmptyState" model='@(new ECert.ViewModels.EmptyState { Icon = "bi-calendar3-range", Title = "لا توجد دفعات", Text = !string.IsNullOrEmpty(activeSearch) || !string.IsNullOrEmpty(activeStatus) ? "لا توجد نتائج تطابق البحث أو الحالة." : "أنشئ دفعة لدورة حتى يبدأ التسجيل فيها.", ActionText = null, ActionHref = null })' />
+    </div>
+}
+else
+{
+    <div class="a-card tw-desktop">
+        <div class="a-table-wrap">
+            <table class="table a-table table-hover align-middle">
+                <caption class="visually-hidden">قائمة الدفعات ومقاعدها وحالة التسجيل</caption>
+                <thead><tr>
+                    <th scope="col">الدفعة</th>
+                    @if (selectedCourse is null) { <th scope="col">الدورة</th> }
+                    <th scope="col">المواعيد والنمط</th><th scope="col">المقاعد والسعر</th><th scope="col">الحالة</th>
+                    @if (canManage) { <th scope="col"><span class="visually-hidden">إجراءات الدفعة</span></th> }
+                </tr></thead>
+                <tbody>
+                @foreach (var batch in Model.Items)
+                {
+                    <tr data-tw-target="@DetailsUrl(batch.BatchId)">
+                        <td><partial name="_BatchIdentity" model="batch" view-data='new ViewDataDictionary(ViewData) { ["BatchListReturn"] = listReturn }' /></td>
+                        @if (selectedCourse is null) { <td>@batch.Course?.CourseNameArabic</td> }
+                        <td><partial name="_BatchTiming" model="batch" /></td>
+                        <td><partial name="_BatchSeats" model="batch" /></td>
+                        <td><partial name="_BatchStatus" model="batch" /></td>
+                        @if (canManage)
+                        {
+                            <td><div class="tw-actions"><a asp-action="Edit" asp-route-id="@batch.BatchId" class="btn btn-sm btn-outline-secondary" aria-label="تعديل الدفعة @batch.BatchCode"><i class="bi bi-pencil" aria-hidden="true"></i> تعديل</a></div></td>
+                        }
+                    </tr>
+                }
                 </tbody>
             </table>
         </div>
     </div>
-</div>
+    <section class="tw-cards" aria-label="قائمة الدفعات">
+        @foreach (var batch in Model.Items)
+        {
+            <article class="a-card tw-card" data-tw-target="@DetailsUrl(batch.BatchId)">
+                <div class="tw-card__heading"><partial name="_BatchIdentity" model="batch" view-data='new ViewDataDictionary(ViewData) { ["BatchListReturn"] = listReturn }' /><partial name="_BatchStatus" model="batch" /></div>
+                @if (selectedCourse is null) { <p class="tw-course-name">@batch.Course?.CourseNameArabic</p> }
+                <div class="tw-card__meta"><div><span>المواعيد والنمط</span><partial name="_BatchTiming" model="batch" /></div><div><span>المقاعد والسعر</span><partial name="_BatchSeats" model="batch" /></div></div>
+                @if (canManage)
+                {
+                    <div class="tw-actions"><a asp-action="Edit" asp-route-id="@batch.BatchId" class="btn btn-sm btn-outline-secondary" aria-label="تعديل الدفعة @batch.BatchCode"><i class="bi bi-pencil" aria-hidden="true"></i> تعديل</a></div>
+                }
+            </article>
+        }
+    </section>
+}
 
 <partial name="_Pagination" model="@(new ECert.Models.ViewModels.PaginationViewModel(Model, "page", "ترقيم الدفعات"))" />

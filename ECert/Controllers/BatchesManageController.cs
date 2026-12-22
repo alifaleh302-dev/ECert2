@@ -39,9 +39,9 @@ public class BatchesManageController : Controller
     private bool HasPermission(string permission) =>
         User.HasClaim(c => c.Type == "Permission" && c.Value == permission);
 
-    private bool CanView => User.HasAnyPermission(AdminPermissions.ManageBatches,
-        AdminPermissions.ViewBatches, AdminPermissions.ManageExemptionControl,
-        AdminPermissions.ViewExemptions, AdminPermissions.ApproveExemptions);
+    private bool CanView => User.HasAnyPermission(AdminPermissions.ManageBatches, AdminPermissions.ViewBatches,
+        AdminPermissions.ReopenBatch, AdminPermissions.ManageBatchRegistrationDuringStudy,
+        AdminPermissions.ManageExemptionControl, AdminPermissions.ViewExemptions, AdminPermissions.ApproveExemptions);
     private bool CanManage => HasPermission(AdminPermissions.ManageBatches);
     private bool CanManageExemptionControl => HasPermission(AdminPermissions.ManageExemptionControl);
     private bool CanViewExemptionCap => User.HasAnyPermission(AdminPermissions.ViewExemptions,
@@ -63,7 +63,10 @@ public class BatchesManageController : Controller
         if (courseId.HasValue)
             query = query.Where(b => b.CourseId == courseId.Value);
 
-        if (!string.IsNullOrWhiteSpace(status))
+        if (status == BatchStatuses.Open)
+            query = query.Where(b => b.Status == BatchStatuses.Open ||
+                (b.Status == BatchStatuses.InProgress && b.RegistrationOpenDuringStudy));
+        else if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(b => b.Status == status);
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -91,7 +94,7 @@ public class BatchesManageController : Controller
         return View(batches);
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(int id, [FromQuery] string? returnTo = null)
     {
         if (!CanView) return Forbid();
 
@@ -99,6 +102,7 @@ public class BatchesManageController : Controller
             .AsNoTracking()
             .Include(b => b.Course)
             .Include(b => b.Enrollments).ThenInclude(r => r.Student)
+            .Include(b => b.Enrollments).ThenInclude(r => r.Invoice)
             .Include(b => b.Applications).ThenInclude(a => a.Student)
             .AsSplitQuery()
             .FirstOrDefaultAsync(b => b.BatchId == id);
@@ -110,6 +114,7 @@ public class BatchesManageController : Controller
         batch.WaitlistedCount = batch.Applications.Count(a => a.Stage == ApplicationStages.Waitlisted);
 
         ViewBag.CanManage = CanManage;
+        ViewBag.BatchListReturn = ValidBatchListReturn(returnTo);
         ViewBag.CanManageExemptionControl = CanManageExemptionControl;
         ViewBag.CanViewExemptionCap = CanViewExemptionCap;
         ViewBag.ExemptionUsage = CanViewExemptionCap
@@ -172,6 +177,7 @@ public class BatchesManageController : Controller
         }
 
         batch.CreatedAt = DateTime.Now;
+        batch.RegistrationOpenDuringStudy = false;
         if (CanManageExemptionControl)
         {
             batch.ExemptionCapAmount = batch.ExemptionCapAmount is > 0
@@ -350,23 +356,23 @@ public class BatchesManageController : Controller
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetExemptionCap(int id, decimal? exemptionCapAmount, bool confirmBelowUsage)
+    public async Task<IActionResult> SetExemptionCap(int id, decimal? exemptionCapAmount, bool confirmBelowUsage, [FromQuery] string? returnTo = null)
     {
         if (!CanManageExemptionControl) return Forbid();
         if (!ModelState.IsValid)
         {
             TempData["Error"] = "قيمة سقف الإعفاء غير صالحة.";
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
         }
 
         var result = await _exemptions.SetCapAsync(User, id, exemptionCapAmount, confirmBelowUsage);
         TempData[result.Success ? "Success" : "Error"] = result.Message;
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangeStatus(int id, string status)
+    public async Task<IActionResult> ChangeStatus(int id, string status, [FromQuery] string? returnTo = null)
     {
         if (!CanManage) return Forbid();
 
@@ -384,13 +390,13 @@ public class BatchesManageController : Controller
 
         var previous = batch.Status;
         if (previous == status)
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
 
         if (!BatchStatuses.CanTransition(previous, status))
         {
             TempData["Error"] =
                 $"لا يمكن الانتقال من «{BatchStatuses.Label(previous)}» إلى «{BatchStatuses.Label(status)}».";
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
         }
 
         var by = User.Identity?.Name ?? "admin";
@@ -402,14 +408,14 @@ public class BatchesManageController : Controller
             if (course is null || course.IsDeleted || course.Status != CourseStatuses.Published)
             {
                 TempData["Error"] = "انشر الدورة أولاً قبل نشر الدفعة أو فتح التسجيل.";
-                return RedirectToAction(nameof(Details), new { id });
+                return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
             }
         }
 
         if (status == BatchStatuses.Open && (!batch.StartDate.HasValue || !batch.EndDate.HasValue))
         {
             TempData["Error"] = "أدخل تاريخ بداية ونهاية الدفعة قبل فتح التسجيل.";
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
         }
 
         if (status == BatchStatuses.Completed)
@@ -424,7 +430,7 @@ public class BatchesManageController : Controller
                 TempData["Error"] = ex.Message;
             }
 
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
         }
 
         if (status == BatchStatuses.Cancelled)
@@ -439,7 +445,7 @@ public class BatchesManageController : Controller
                 TempData["Error"] = ex.Message;
             }
 
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
         }
 
         if (status == BatchStatuses.Draft)
@@ -449,7 +455,7 @@ public class BatchesManageController : Controller
             if (hasData)
             {
                 TempData["Error"] = "لا يمكن إرجاع دفعة لديها طلبات أو قيود إلى المسودة.";
-                return RedirectToAction(nameof(Details), new { id });
+                return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
             }
         }
 
@@ -458,12 +464,43 @@ public class BatchesManageController : Controller
 
         await _audit.LogAsync(by, "Status", "CourseBatch", batch.BatchId, previous, status);
         TempData["Success"] = $"حالة الدفعة الآن: {BatchStatuses.Label(status)}.";
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CompleteEnrollment(int id, int enrollmentId, string? note)
+    public async Task<IActionResult> ReopenCompleted(int id, string? reason, [FromQuery] string? returnTo = null)
+    {
+        if (!HasPermission(AdminPermissions.ReopenBatch)) return Forbid();
+        try
+        {
+            if (!await _workflow.ReopenCompletedBatchAsync(id, User, reason, HttpContext.RequestAborted)) return NotFound();
+            TempData["Success"] = "أُعيد فتح الدفعة للتصحيح. التسجيل لا يزال مغلقاً.";
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (InvalidOperationException ex) { TempData["Error"] = ex.Message; }
+        return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetRegistrationDuringStudy(int id, bool? open, [FromQuery] string? returnTo = null)
+    {
+        if (!HasPermission(AdminPermissions.ManageBatchRegistrationDuringStudy)) return Forbid();
+        if (!open.HasValue || !ModelState.IsValid) return BadRequest();
+        try
+        {
+            if (!await _workflow.SetRegistrationDuringStudyAsync(id, open.Value, User, HttpContext.RequestAborted)) return NotFound();
+            TempData["Success"] = open.Value ? "فُتح التسجيل وبقيت الدفعة جارية." : "أُوقف التسجيل وبقيت الدفعة جارية.";
+        }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (InvalidOperationException ex) { TempData["Error"] = ex.Message; }
+        return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CompleteEnrollment(int id, int enrollmentId, string? note, [FromQuery] string? returnTo = null)
     {
         if (!CanManage) return Forbid();
 
@@ -481,12 +518,12 @@ public class BatchesManageController : Controller
             TempData["Error"] = ex.Message;
         }
 
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PromoteWaitlist(int id)
+    public async Task<IActionResult> PromoteWaitlist(int id, [FromQuery] string? returnTo = null)
     {
         if (!CanManage) return Forbid();
 
@@ -506,90 +543,14 @@ public class BatchesManageController : Controller
             TempData["Error"] = ex.Message;
         }
 
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnTo = ValidBatchListReturn(returnTo) });
     }
 
-    /// <summary>Copies a batch into a fresh draft so the next intake starts from the previous one.</summary>
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Duplicate(int id)
+    private string? ValidBatchListReturn(string? value)
     {
-        if (!CanManage) return Forbid();
-
-        var source = await _db.CourseBatches.FirstOrDefaultAsync(b => b.BatchId == id);
-        if (source == null) return NotFound();
-        if (!User.CanAccessCourse(source.CourseId)) return Forbid();
-
-        var copy = new CourseBatch
-        {
-            CourseId = source.CourseId,
-            BatchCode = await _numbers.NextBatchCodeAsync(),
-            Name = source.Name,
-            Schedule = source.Schedule,
-            DeliveryMode = source.DeliveryMode,
-            Location = source.Location,
-            Capacity = source.Capacity,
-            Price = source.Price,
-            DiscountType = source.DiscountType,
-            DiscountValue = source.DiscountValue,
-            SeatHoldHours = source.SeatHoldHours,
-            PaymentPolicy = source.PaymentPolicy,
-            Status = BatchStatuses.Draft,
-            // The ceiling is copied only for a user who is allowed to control it.
-            ExemptionCapAmount = CanManageExemptionControl ? source.ExemptionCapAmount : null,
-            ExemptionCapUpdatedBy = CanManageExemptionControl && source.ExemptionCapAmount.HasValue
-                ? User.Identity?.Name ?? "System"
-                : null,
-            ExemptionCapUpdatedAt = CanManageExemptionControl && source.ExemptionCapAmount.HasValue
-                ? DateTime.Now
-                : null,
-            CreatedAt = DateTime.Now
-        };
-
-        _db.CourseBatches.Add(copy);
-        await _db.SaveChangesAsync();
-
-        var sourceInstructors = await _db.CourseInstructors
-            .Where(ci => ci.BatchId == source.BatchId)
-            .ToListAsync();
-        foreach (var row in sourceInstructors)
-        {
-            _db.CourseInstructors.Add(new CourseInstructor
-            {
-                BatchId = copy.BatchId,
-                InstructorId = row.InstructorId,
-                SortOrder = row.SortOrder
-            });
-        }
-
-        var sourceFees = await _db.CourseFees
-            .Where(f => f.BatchId == source.BatchId)
-            .ToListAsync();
-        foreach (var fee in sourceFees)
-        {
-            _db.CourseFees.Add(new CourseFee
-            {
-                BatchId = copy.BatchId,
-                Name = fee.Name,
-                FeeType = fee.FeeType,
-                Description = fee.Description,
-                Amount = fee.Amount,
-                IsOptional = fee.IsOptional,
-                IsActive = fee.IsActive,
-                SortOrder = fee.SortOrder,
-                CreatedAt = DateTime.Now
-            });
-        }
-        await _db.SaveChangesAsync();
-
-        await _audit.LogAsync(User.Identity?.Name ?? "", "Duplicate", "CourseBatch", copy.BatchId, id.ToString(), copy.BatchCode);
-        if (copy.ExemptionCapAmount is decimal copiedCap)
-        {
-            await _audit.LogAsync(User.Identity?.Name ?? "", "UpdateExemptionCap", "CourseBatch", copy.BatchId,
-                null, $"{copiedCap:N2}; Copied from batch {id}");
-        }
-        TempData["Success"] = "تم إنشاء نسخة جديدة من الدفعة كمسودة.";
-        return RedirectToAction(nameof(Edit), new { id = copy.BatchId });
+        if (value is null || value.Length > 2048 || !Url.IsLocalUrl(value)) return null;
+        var path = value.Split('?', 2)[0];
+        return string.Equals(path, Url.Action(nameof(Index)), StringComparison.OrdinalIgnoreCase) ? value : null;
     }
 
     private async Task SetBatchExemptionViewBagAsync(int batchId)

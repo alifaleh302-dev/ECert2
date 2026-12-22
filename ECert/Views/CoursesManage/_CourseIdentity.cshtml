@@ -1,0 +1,14 @@
+@model Course
+<div class="tw-identity">
+    <span class="tw-icon" aria-hidden="true"><i class="bi bi-book"></i></span>
+    <div>
+        @if (User.CanAccessSection("BatchesManage"))
+        {
+            <a class="tw-main-link tw-course-link" asp-controller="BatchesManage" asp-action="Index" asp-route-courseId="@Model.CourseId"
+               aria-label="دفعات الدورة: @Model.CourseName">@Model.CourseName</a>
+        }
+        else { <strong>@Model.CourseName</strong> }
+        @if (Model.IsFeatured) { <i class="bi bi-star-fill text-warning" title="مميزة"></i> }
+        @if (Model.RequiresAcademicDetails) { <small>دورة جامعية</small> }
+    </div>
+</div>

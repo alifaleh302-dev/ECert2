@@ -498,7 +498,8 @@ public class RegistrationController : Controller
                 .Include(b => b.Fees)
                 .FirstOrDefaultAsync(b => b.BatchId == batchId.Value &&
                                           b.CourseId == courseId &&
-                                          (b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open));
+                                          (b.Status == BatchStatuses.Open ||
+                                           (b.Status == BatchStatuses.InProgress && b.RegistrationOpenDuringStudy)));
 
             return chosen is { } batch && batch.IsAcceptingApplications ? batch : null;
         }
@@ -506,7 +507,8 @@ public class RegistrationController : Controller
         var candidates = await _db.CourseBatches
             .Include(b => b.Fees)
             .Where(b => b.CourseId == courseId &&
-                        (b.Status == BatchStatuses.Open || b.Status == BatchStatuses.Published))
+                        (b.Status == BatchStatuses.Open ||
+                         (b.Status == BatchStatuses.InProgress && b.RegistrationOpenDuringStudy)))
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .ToListAsync();

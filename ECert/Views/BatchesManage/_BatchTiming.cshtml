@@ -1,0 +1,5 @@
+@model CourseBatch
+<div class="tw-stack">
+    <span><bdi dir="ltr">@(Model.StartDate?.ToString("yyyy-MM-dd") ?? "—")</bdi> <span aria-hidden="true">←</span><span class="visually-hidden">إلى</span> <bdi dir="ltr">@(Model.EndDate?.ToString("yyyy-MM-dd") ?? "—")</bdi></span>
+    <small>@DeliveryModes.Label(Model.DeliveryMode)</small>
+</div>

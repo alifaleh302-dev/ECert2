@@ -1,0 +1,67 @@
+/* A record header, one operational summary, then the employee's working list. */
+.tw-batch-detail { display: grid; gap: 12px; min-width: 0; }
+.tw-record-header { display: flex; align-items: start; gap: 8px; }
+.tw-record-header h1 { font-size: clamp(1.18rem, 2.2vw, 1.45rem); margin: 1px 0 3px; overflow-wrap: anywhere; }
+.tw-record-header p { margin: 0; color: var(--a-text-2); font-size: .88rem; }
+.tw-record-identity { min-width: 0; overflow-wrap: anywhere; }
+.tw-record-summary { padding: 13px 16px; background: var(--a-surface); border: 1px solid var(--a-border); border-radius: 12px; min-width: 0; }
+.tw-record-summary:has(.tw-more[open]) { position: relative; z-index: 2; }
+.tw-record-facts { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px 12px; margin: 0; }
+.tw-record-facts dt { color: var(--a-text-2); font-size: .79rem; font-weight: 600; }
+.tw-record-facts dd { margin: 2px 0 0; overflow-wrap: anywhere; font-size: .91rem; }
+.tw-record-facts dd > small { display: block; color: var(--a-text-2); }
+.tw-record-facts .tw-record-accent { color: var(--a-warning); }
+.tw-record-facts .tw-stack { row-gap: 1px; }
+.tw-record-dates bdi { white-space: nowrap; }
+.tw-record-actions { margin-block-start: 10px; padding-block-start: 8px; border-block-start: 1px solid var(--a-border); }
+.tw-record-actions .tw-reopen:not([open]) { flex-basis: auto; }
+.tw-record-actions .tw-record-menu > div { inset-inline-start: 0; inset-inline-end: auto; min-inline-size: min(220px, 72vw); }
+.tw-record-notice { display: flex; align-items: start; gap: 6px; margin: 6px 0 0; font-size: .85rem; color: var(--a-text-2); }
+.tw-record-notice--blocking { color: var(--a-danger); }
+.tw-record-notice--warning { color: var(--a-warning); }
+.tw-readiness summary { min-block-size: 32px; font-size: .83rem; color: var(--a-brand-strong); }
+.tw-readiness p,.tw-readiness ul { margin: 2px 0 6px; font-size: .85rem; }
+.tw-record-section { min-width: 0; }
+.tw-record-section h2 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; font-size: 1.03rem; }
+.tw-record-count { display: inline-grid; place-items: center; min-inline-size: 24px; block-size: 22px; padding-inline: 5px; border-radius: 999px; background: var(--a-brand-soft); color: var(--a-brand-strong); font-size: .77rem; }
+.tw-record-empty { margin: 0; padding-block: 6px; font-size: .87rem; color: var(--a-text-2); }
+.tw-detail-list { list-style: none; margin: 0; padding: 0; }
+.tw-detail-list > li { display: grid; align-items: center; grid-template-columns: minmax(0,2fr) minmax(75px,.8fr) minmax(0,1fr) minmax(0,1fr) 48px; gap: 4px 10px; padding: 8px 4px; border-block-end: 1px solid var(--a-border); }
+.tw-detail-main { font-size: .96rem; font-weight: 700; overflow-wrap: anywhere; }
+.tw-detail-list small { display: block; font-size: .79rem; color: var(--a-text-2); font-weight: 400; overflow-wrap: anywhere; }
+.tw-detail-payment { font-size: .85rem; overflow-wrap: anywhere; }
+.tw-detail-date { font-size: .85rem; }
+.tw-enrollment-actions summary,.tw-record-disclosure summary,.tw-readiness summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
+:is(.tw-enrollment-actions,.tw-record-disclosure,.tw-readiness) summary::-webkit-details-marker { display: none; }
+.tw-enrollment-actions { grid-column: 5; }
+.tw-enrollment-actions > summary { inline-size: fit-content; min-block-size: 34px; }
+.tw-enrollment-actions[open] { grid-column: 1 / -1; }
+.tw-enrollment-actions__content { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-block-start: 6px; }
+.tw-enrollment-actions__content form { margin: 0 !important; }
+.tw-record-disclosure { border-block-start: 1px solid var(--a-border); }
+.tw-record-disclosure summary { min-block-size: 40px; font-size: .94rem; font-weight: 700; }
+:is(.tw-record-disclosure,.tw-readiness)[open] summary > i { transform: rotate(180deg); }
+.tw-application-list > li { grid-template-columns: minmax(0,2fr) minmax(85px,.8fr) minmax(0,1.2fr); }
+.tw-exemption-form { display: grid; gap: 5px; max-inline-size: 440px; margin-block-end: 6px; }
+.tw-exemption-form > .btn { justify-self: start; }
+.tw-exemption-check { display: inline-flex; align-items: center; gap: 6px; font-size: .83rem; }
+.tw-exemption-facts { padding-block-start: 5px; }
+.tw-exemption-section > .tw-record-notice { margin-block-start: 0; }
+
+@media (max-width: 767.98px) {
+    .tw-batch-detail { gap: 9px; }
+    .tw-record-summary { padding: 9px 11px; }
+    .tw-record-facts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 9px; }
+    .tw-record-actions { margin-block-start: 7px; padding-block-start: 7px; }
+    .tw-record-actions .tw-record-menu > div { inset-inline-start: auto; inset-inline-end: 0; }
+    .tw-record-disclosure summary,.tw-enrollment-actions > summary { min-block-size: 44px; }
+    .tw-detail-list > li { grid-template-columns: minmax(0,1fr) auto auto; gap: 2px 7px; }
+    .tw-detail-main { grid-column: 1; }
+    .tw-detail-state { grid-column: 2; }
+    .tw-detail-payment,.tw-detail-date { grid-column: 1; }
+    .tw-enrollment-actions { grid-column: 3; grid-row: 1; }
+    .tw-enrollment-actions[open] { grid-column: 1 / -1; grid-row: auto; }
+    .tw-application-list > li { grid-template-columns: minmax(0,1fr) auto; }
+    .tw-enrollment-actions > summary { min-inline-size: 44px; justify-content: center; }
+    .tw-enrollment-actions__content form { max-inline-size: 100%; }
+}

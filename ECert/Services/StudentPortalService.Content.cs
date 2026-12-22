@@ -182,7 +182,8 @@ public partial class StudentPortalService
         var candidates = await _db.Courses.AsNoTracking()
             .Include(c => c.Category)
             .Include(c => c.Batches.Where(b =>
-                b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open))
+                b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open ||
+                (b.Status == BatchStatuses.InProgress && b.RegistrationOpenDuringStudy)))
             .Where(c => c.Status == CourseStatuses.Published && !c.IsDeleted &&
                         !scope.CourseIds.Contains(c.CourseId) &&
                         !scope.ApplicationCourseIds.Contains(c.CourseId))
@@ -254,7 +255,7 @@ public partial class StudentPortalService
 
     private static CourseBatch? BestBatch(Course course) =>
         course.Batches
-            .Where(b => b.Status == BatchStatuses.Published || b.Status == BatchStatuses.Open)
+            .Where(b => b.IsPubliclyListed)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .FirstOrDefault();
