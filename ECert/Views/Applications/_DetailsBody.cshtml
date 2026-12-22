@@ -172,8 +172,12 @@
                                 }
                             </div>
                             <div class="modal-footer">
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionNoticeStatus", "approve")
+                                }
                                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
-                                <button type="submit" class="btn btn-success" data-submit-button>تأكيد القبول وحجز المقعد</button>
+                                <button type="submit" class="btn btn-success" data-submit-button aria-describedby="@(canMessage ? "noticeStatus-approve" : null)">تأكيد القبول وحجز المقعد</button>
                             </div>
                         </form>
                     </div>
@@ -202,8 +206,12 @@
                                 }
                             </div>
                             <div class="modal-footer">
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionNoticeStatus", "waitlist")
+                                }
                                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
-                                <button type="submit" class="btn btn-warning" data-submit-button>تأكيد قائمة الانتظار</button>
+                                <button type="submit" class="btn btn-warning" data-submit-button aria-describedby="@(canMessage ? "noticeStatus-waitlist" : null)">تأكيد قائمة الانتظار</button>
                             </div>
                         </form>
                     </div>
@@ -233,8 +241,12 @@
                                 }
                             </div>
                             <div class="modal-footer">
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionNoticeStatus", "reject")
+                                }
                                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
-                                <button type="submit" class="btn btn-danger" data-submit-button>تأكيد الرفض</button>
+                                <button type="submit" class="btn btn-danger" data-submit-button aria-describedby="@(canMessage ? "noticeStatus-reject" : null)">تأكيد الرفض</button>
                             </div>
                         </form>
                     </div>
@@ -281,8 +293,12 @@
                                 </div>
                             </div>
                             <div class="modal-footer">
+                                @if (canMessage)
+                                {
+                                    @await Html.PartialAsync("_DecisionNoticeStatus", "cancel")
+                                }
                                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">رجوع للطلب</button>
-                                <button type="submit" class="btn btn-danger" data-submit-button disabled="@(hasPaidInvoice ? "disabled" : null)">تأكيد إلغاء الطلب</button>
+                                <button type="submit" class="btn btn-danger" data-submit-button aria-describedby="@(canMessage ? "noticeStatus-cancel" : null)" disabled="@(hasPaidInvoice ? "disabled" : null)">تأكيد إلغاء الطلب</button>
                             </div>
                         </form>
                     </div>

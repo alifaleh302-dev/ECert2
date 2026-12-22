@@ -47,6 +47,15 @@ public class EnrollmentLifecycleUiTests
         Assert.Contains("cancelDecisionModal", detailsHtml);
         Assert.DoesNotContain("تغيير القالب", detailsHtml);
         Assert.Contains("إرسال إشعار للطالب", detailsHtml);
+        foreach (var action in new[] { "approve", "waitlist", "reject", "cancel" })
+        {
+            var footerStart = detailsHtml.IndexOf("<div class=\"modal-footer\">",
+                detailsHtml.IndexOf($"id=\"{action}DecisionModal\"", StringComparison.Ordinal), StringComparison.Ordinal);
+            var formEnd = detailsHtml.IndexOf("</form>", footerStart, StringComparison.Ordinal);
+            var footer = detailsHtml[footerStart..formEnd];
+            Assert.Contains($"id=\"noticeStatus-{action}\" data-decision-state aria-live=\"polite\">سيُحفظ القرار بدون إشعار الطالب", footer);
+            Assert.Contains($"data-submit-button aria-describedby=\"noticeStatus-{action}\"", footer);
+        }
         Assert.DoesNotContain("بيانات الدخول", detailsHtml);
         Assert.DoesNotContain("مراسلة المتقدم", detailsHtml);
         Assert.DoesNotContain("بدء المراجعة", detailsHtml);

@@ -18,6 +18,7 @@
 .application-review-content .application-inline-confirm .modal-body,
 .application-review-content .application-inline-confirm .modal-footer { padding-inline: 4px; }
 .application-review-content .application-inline-confirm .modal-footer { gap: 8px; }
+.application-review-content .application-inline-confirm [data-decision-state] { color: var(--a-text-2); }
 .application-review-content .application-inline-confirm .modal-footer > * { margin: 0; }
 .application-review-content .application-inline-confirm .btn-close { min-width: 44px; min-height: 44px; }
 .application-review-content [hidden] { display: none !important; }
@@ -114,6 +115,10 @@ html:has(.application-notify-dialog[open]) { overflow: hidden; }
     .application-notify-dialog__body .form-select { font-size: .89rem; }
     .application-notify-dialog__body textarea { font-size: 1rem; }
     .application-notify-dialog__footer > .btn-primary { flex: 1; }
+}
+/* Match the column-reverse footer breakpoint in admin.css. */
+@media (max-width: 575.98px) {
+    .application-review-content .application-inline-confirm .modal-footer > [data-decision-state] { order: 1; }
 }
 .application-review-initial { display: none; }
 @media (scripting: none) {
