@@ -64,8 +64,10 @@
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/pos.css" asp-append-version="true" />
+    <partial name="~/Views/Applications/_OriginReviewStyles.cshtml" />
 }
 
+<partial name="~/Views/Applications/_OriginReviewHost.cshtml" />
 <partial name="_PosIcons" />
 <div class="pos" id="posApp">
 
@@ -492,5 +494,6 @@
             createRegistrationUrl: @Html.Raw(JsonSerializer.Serialize(Url.Action("CreateRegistration", "Pos")))
         };
     </script>
+    <partial name="~/Views/Applications/_OriginReviewScripts.cshtml" />
     <script src="~/js/pos.js" asp-append-version="true"></script>
 }

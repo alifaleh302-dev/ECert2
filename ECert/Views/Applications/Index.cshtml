@@ -377,21 +377,7 @@
 <aside id="applicationReviewDock" class="identity-review-dock" aria-label="مراجعة طلب الالتحاق" hidden></aside>
 </div>
 <dialog id="applicationReviewSheet" class="identity-review-dialog" aria-label="مراجعة طلب الالتحاق"></dialog>
-<template id="applicationReviewStatus">
-    <div class="identity-review-content application-review-content">
-        <header class="identity-review-heading">
-            <div class="identity-review-heading__text"><h2>مراجعة طلب الالتحاق</h2></div>
-            <button type="button" class="identity-review-close" aria-label="إغلاق مراجعة الطلب" data-app-close><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-        </header>
-        <div class="identity-review-body application-review-status">
-            <p class="mb-0" role="status" data-app-status>جارٍ تحميل بيانات الطلب...</p>
-            <div class="d-flex flex-wrap gap-2" data-app-error hidden>
-                <button type="button" class="btn btn-outline-primary" data-app-retry>إعادة المحاولة</button>
-                <a class="btn btn-outline-secondary" data-app-fallback>إعادة تحميل القائمة مع الطلب</a>
-            </div>
-        </div>
-    </div>
-</template>
+<partial name="_ReviewLoadingStatus" />
 @if (ViewBag.ActiveReview is Application activeReview)
 {
     <div id="applicationReviewInitial" class="application-review-initial">

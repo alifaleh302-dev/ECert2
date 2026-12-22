@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using ECert.Data;
 using ECert.Models;
 using ECert.Services;
@@ -63,6 +65,86 @@ public class EnrollmentLifecycleUiTests
         Assert.Equal(ApplicationStages.Cancelled, await _fixture.Factory.WithDbAsync(db =>
             db.Applications.Where(a => a.ApplicationId == application.ApplicationId)
                 .Select(a => a.Stage).SingleAsync()));
+    }
+
+    [Theory]
+    [InlineData("Approve", ApplicationStages.Approved)]
+    [InlineData("Waitlist", ApplicationStages.Waitlisted)]
+    [InlineData("Reject", ApplicationStages.Rejected)]
+    [InlineData("Cancel", ApplicationStages.Cancelled)]
+    [InlineData("Approve", ApplicationStages.Waitlisted, true)]
+    [InlineData("Reject", ApplicationStages.UnderReview, false, true)]
+    public async Task Origin_panel_returns_toast_data_for_saved_decisions_and_retains_failed_confirmation(
+        string action, string expectedStage, bool fullBatch = false, bool invalid = false)
+    {
+        var (_, batchId) = await CreateBatchWithCourseAsync();
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var batch = await db.CourseBatches.SingleAsync(b => b.BatchId == batchId);
+            batch.PriceOverride = 15000;
+            if (fullBatch) batch.Capacity = 1;
+            return await db.SaveChangesAsync();
+        });
+        var application = await SubmitAsync(batchId, $"07711125{action.Length:00}{(int)action[0] % 10}{(fullBatch ? 1 : invalid ? 2 : 0)}");
+        if (fullBatch)
+        {
+            var seatHolder = await SubmitAsync(batchId, "07711125777");
+            using var scope = _fixture.Factory.Services.CreateScope();
+            var workflow = scope.ServiceProvider.GetRequiredService<EnrollmentWorkflowService>();
+            var reserved = await workflow.ApproveAsync(seatHolder.ApplicationId, "test", notifyApplicant: false);
+            Assert.Equal(ApplicationStages.Approved, reserved.Stage);
+        }
+        using var http = _fixture.Factory.CreateClient();
+        var client = new AppClient(http);
+        Assert.Equal("/Dashboard", await client.LoginAsync("admin", TestAppFactory.AdminPassword));
+        var path = $"/Applications/{action}/{application.ApplicationId}";
+        var tokenPath = $"/Applications?reviewId={application.ApplicationId}&panel=true";
+        var token = await client.FetchTokenAsync(tokenPath);
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add("X-Application-Decision-Panel", "1");
+        request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["reason"] = invalid ? "   " : "سبب تجريبي",
+            ["returnUrl"] = "/Students",
+            ["sendMessage"] = "false",
+            ["acknowledgeUnverified"] = "true",
+            ["__RequestVerificationToken"] = token
+        });
+        using var response = await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(path, response.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var body = await response.Content.ReadAsStringAsync();
+        if (invalid)
+        {
+            Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+            Assert.Contains($"data-application-review=\"{application.ApplicationId}\"", body);
+            Assert.Contains("data-open-modal=\"reject\"", body);
+            Assert.Contains("سبب الرفض مطلوب.", WebUtility.HtmlDecode(body));
+            Assert.DoesNotContain("alert-success", body);
+        }
+        else
+        {
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+            using var json = JsonDocument.Parse(body);
+            var feedback = json.RootElement;
+            Assert.Equal(application.ApplicationId, feedback.GetProperty("applicationId").GetInt32());
+            Assert.Equal(ApplicationStages.Label(expectedStage), feedback.GetProperty("stageLabel").GetString());
+            Assert.False(feedback.TryGetProperty("error", out _));
+            if (fullBatch)
+            {
+                Assert.Contains("الدفعة ممتلئة", feedback.GetProperty("warning").GetString());
+                Assert.False(feedback.TryGetProperty("success", out _));
+            }
+            else
+            {
+                Assert.StartsWith("تم", feedback.GetProperty("success").GetString());
+                Assert.False(feedback.TryGetProperty("warning", out _));
+            }
+        }
+
+        Assert.Equal(expectedStage, await _fixture.Factory.WithDbAsync(db => db.Applications
+            .Where(a => a.ApplicationId == application.ApplicationId).Select(a => a.Stage).SingleAsync()));
     }
 
     [Fact]

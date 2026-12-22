@@ -121,3 +121,39 @@ html:has(.application-notify-dialog[open]) { overflow: hidden; }
     .application-review-initial .identity-review-content { border: 1px solid var(--a-border); border-radius: 14px; }
     .application-review-initial :is([data-app-close], .a-decision-card, form, [data-bs-toggle="modal"]) { display: none !important; }
 }
+
+/* The shared panel sits above the originating page without changing its route or scroll. */
+.application-origin-review [hidden] { display: none !important; }
+.application-origin-review::backdrop { background: rgba(15, 23, 42, .35); }
+@media (min-width: 768px) {
+    html:has(.application-origin-review[open]) { overflow: hidden; }
+    .application-origin-review[open] {
+        display: flex;
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(460px, 48vw);
+        height: 100dvh;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        border: 1px solid var(--a-border);
+        border-radius: 0 16px 16px 0;
+        overflow: hidden;
+        background: var(--a-surface);
+        box-shadow: 12px 0 42px rgba(15, 23, 42, .2);
+    }
+    .application-origin-review > .application-review-content { width: 100%; }
+}
+@media (max-width: 767.98px) {
+    .application-origin-review > .application-review-content { max-height: 76dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    @media (min-width: 768px) {
+        .application-origin-review[open] { animation: application-review-from-left 180ms ease-out; }
+    }
+    @media (max-width: 767.98px) {
+        .application-origin-review[open] > .application-review-content { animation: application-review-from-bottom 180ms ease-out; }
+        @keyframes application-review-from-bottom { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    }
+}
