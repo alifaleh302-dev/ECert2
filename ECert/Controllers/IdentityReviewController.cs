@@ -50,13 +50,30 @@ public class IdentityReviewController : Controller
     private string? SafeReturnUrl(string? returnUrl) =>
         !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
 
+    [HttpGet]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> Index(
         string? search, int? courseId, int? batchId, bool staleOnly = false,
         int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize,
         string? accountStatus = null, bool? phoneVerified = null,
-        DateTime? submittedFrom = null, DateTime? submittedTo = null, string? sort = null)
+        DateTime? submittedFrom = null, DateTime? submittedTo = null, string? sort = null,
+        int? reviewId = null, bool reviewInline = false, bool quickReview = false,
+        string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (!CanView) return Forbid();
+
+        if (reviewId is int id)
+        {
+            var review = await _identity.GetDetailsAsync(id, User.AllowedCourseIds(), null, cancellationToken);
+            if (review is null) return NotFound();
+            ViewBag.InitialReview = review;
+            ViewBag.ReviewInline = reviewInline;
+            ViewBag.QuickReview = quickReview;
+            ViewBag.QuickReturnUrl = quickReview ? SafeReturnUrl(returnUrl) : null;
+            var listQuery = QueryString.Create(Request.Query.Where(pair =>
+                !new[] { "reviewId", "reviewInline", "quickReview", "returnUrl" }.Contains(pair.Key, StringComparer.OrdinalIgnoreCase)));
+            ViewBag.ReviewListUrl = Request.PathBase + Request.Path + listQuery;
+        }
 
         accountStatus = accountStatus is "new" or "matched" or "verified" or "unverified"
             ? accountStatus
@@ -92,19 +109,11 @@ public class IdentityReviewController : Controller
         return View(model);
     }
 
-    public async Task<IActionResult> Details(int id, string? studentSearch)
-    {
-        if (!CanView) return Forbid();
-
-        var model = await _identity.GetDetailsAsync(id, User.AllowedCourseIds(), studentSearch);
-        if (model is null) return NotFound();
-
-        ViewBag.CanManage = CanManageApplication;
-        ViewBag.CanManageStudents = CanManageStudents;
-        ViewBag.StudentSearch = studentSearch;
-        ViewBag.QuickMode = false;
-        return View(model);
-    }
+    // Preserve old bookmarks, but do not render a separate details surface.
+    [HttpGet]
+    public IActionResult Details(int id) => CanView
+        ? RedirectToAction(nameof(Index), new { reviewId = id })
+        : Forbid();
 
     [HttpGet]
     [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
@@ -120,7 +129,8 @@ public class IdentityReviewController : Controller
         return PartialView("_QueueReview", model);
     }
 
-    public async Task<IActionResult> Quick(int? afterId, string? studentSearch, string? returnUrl = null)
+    [HttpGet]
+    public async Task<IActionResult> Quick(int? afterId, string? returnUrl = null)
     {
         if (!CanView) return Forbid();
 
@@ -131,15 +141,7 @@ public class IdentityReviewController : Controller
             return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index))!);
         }
 
-        var model = await _identity.GetDetailsAsync(nextId.Value, User.AllowedCourseIds(), studentSearch);
-        if (model is null) return NotFound();
-
-        ViewBag.CanManage = CanManageApplication;
-        ViewBag.CanManageStudents = CanManageStudents;
-        ViewBag.StudentSearch = studentSearch;
-        ViewBag.QuickMode = true;
-        ViewBag.QuickReturnUrl = SafeReturnUrl(returnUrl);
-        return View(nameof(Details), model);
+        return RedirectToAction(nameof(Index), new { reviewId = nextId.Value, quickReview = true, returnUrl = SafeReturnUrl(returnUrl) });
     }
 
     [HttpPost]
@@ -153,7 +155,7 @@ public class IdentityReviewController : Controller
         TempData[result.Ok ? "Success" : "Error"] = result.Ok
             ? "تم تسجيل التحقق من رقم الهاتف."
             : result.Error;
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -169,7 +171,7 @@ public class IdentityReviewController : Controller
         TempData[result.Ok ? "Success" : "Error"] = result.Ok
             ? "تم ربط الطلب بالطالب المختار."
             : result.Error;
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -184,7 +186,7 @@ public class IdentityReviewController : Controller
         TempData[result.Ok ? "Success" : "Error"] = result.Ok
             ? "أُنشئ طالب جديد من بيانات الطلب ورُبط به."
             : result.Error;
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -408,7 +410,7 @@ public class IdentityReviewController : Controller
             TempData["Error"] = ex.Message;
         }
 
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     [HttpPost]
@@ -422,7 +424,7 @@ public class IdentityReviewController : Controller
         TempData[result.Ok ? "Success" : "Error"] = result.Ok
             ? "تم نقل الطلب إلى الدفعة الهدف."
             : result.Error;
-        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Details), new { id })!);
+        return Redirect(SafeReturnUrl(returnUrl) ?? Url.Action(nameof(Index), new { reviewId = id })!);
     }
 
     public async Task<IActionResult> Duplicates(int page = 1, int pageSize = PagedResult<Application>.DefaultPageSize)

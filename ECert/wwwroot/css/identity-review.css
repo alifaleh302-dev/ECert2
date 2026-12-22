@@ -3,100 +3,28 @@
 .identity-mobile-list { display: none; }
 .identity-filter-toggle { display: none; }
 
-/* Single request summary */
-.identity-detail-summary__head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-.identity-detail-summary__number {
-    margin: 0;
-    font-size: 1.15rem;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-}
-.identity-detail-summary__course {
-    margin-top: 3px;
-    color: var(--a-text-3);
-    font-size: 0.78rem;
-}
-.identity-detail-summary__course span { opacity: 0.55; }
-.identity-detail-summary__badges {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 5px;
-}
-.identity-detail-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
-}
-.identity-detail-field {
-    min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid var(--a-border);
-    border-radius: 10px;
-    background: var(--a-surface-2);
-}
-.identity-detail-field--wide { grid-column: 1 / -1; }
-.identity-detail-field > span {
-    display: block;
-    color: var(--a-text-3);
-    font-size: 0.68rem;
-    font-weight: 700;
-}
-.identity-detail-field > strong {
-    display: block;
-    margin-top: 2px;
-    color: var(--a-text);
-    font-size: 0.82rem;
-    font-weight: 700;
-    overflow-wrap: anywhere;
-}
-.identity-detail-note { border-radius: 12px; }
-.identity-action-card .a-card__body { padding: 16px; }
-.identity-action-card h3 { margin-bottom: 8px; }
-.identity-linked-card .a-card__body { padding: 14px 16px; }
-
 @media (max-width: 767.98px) {
-    .identity-review-page .page-header,
-    .identity-detail-page .page-header {
+    .identity-review-page .page-header {
         margin-bottom: 12px;
         align-items: center;
         gap: 8px;
     }
-    .identity-review-page .page-header__title-row,
-    .identity-detail-page .page-header__title-row { gap: 8px; }
-    .identity-review-page .page-header h1,
-    .identity-detail-page .page-header h1 {
+    .identity-review-page .page-header__title-row { gap: 8px; }
+    .identity-review-page .page-header h1 {
         font-size: 1.12rem;
         line-height: 1.25;
     }
-    .identity-review-page .page-header-icon,
-    .identity-detail-page .page-header-icon {
+    .identity-review-page .page-header-icon {
         width: 34px;
         height: 34px;
         border-radius: 10px;
         font-size: 0.95rem;
     }
-    .identity-review-page .page-desc,
-    .identity-detail-page .page-desc {
+    .identity-review-page .page-desc {
         margin-top: 3px;
         font-size: 0.72rem;
         line-height: 1.45;
     }
-    .identity-detail-page .page-actions { width: 100%; }
-    .identity-detail-page .page-actions .btn {
-        flex: 1;
-        min-height: 38px;
-        padding: 6px 10px;
-        font-size: 0.75rem;
-    }
-
     /* Queue summary */
     .identity-review-page .a-kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -326,46 +254,6 @@
         border-radius: 9px;
     }
 
-    /* Single request */
-    .identity-detail-page .a-card { border-radius: 14px; }
-    .identity-detail-page .a-card__body { padding: 12px; }
-    .identity-detail-page .identity-detail-summary .a-card__body { padding: 12px; }
-    .identity-detail-summary__head { margin-bottom: 9px; gap: 8px; }
-    .identity-detail-summary__number { font-size: 0.92rem; white-space: nowrap; }
-    .identity-detail-summary__course { font-size: 0.7rem; }
-    .identity-detail-summary__badges .a-badge { font-size: 0.64rem; padding: 2px 7px; }
-    .identity-detail-grid { gap: 6px; }
-    .identity-detail-field { padding: 7px 9px; border-radius: 9px; }
-    .identity-detail-field > span { font-size: 0.62rem; }
-    .identity-detail-field > strong { font-size: 0.75rem; }
-    .identity-detail-page .alert {
-        padding: 9px 11px;
-        margin-bottom: 8px;
-        border-radius: 12px;
-        font-size: 0.72rem;
-        line-height: 1.5;
-    }
-    .identity-detail-page .alert strong { font-size: 0.76rem; }
-    .identity-detail-page .alert .a-badge { font-size: 0.62rem; padding: 2px 7px; }
-    .identity-detail-page .identity-detail-note ul { padding-inline-start: 16px; }
-    .identity-detail-page .identity-action-grid {
-        --bs-gutter-x: 0;
-        --bs-gutter-y: 7px;
-        margin-bottom: 0;
-    }
-    .identity-action-card .a-card__body { padding: 11px; }
-    .identity-action-card h3 { font-size: 0.8rem; margin-bottom: 5px; }
-    .identity-action-card p { font-size: 0.7rem; margin-bottom: 7px; line-height: 1.45; }
-    .identity-action-card .border.rounded { padding: 8px !important; }
-    .identity-action-card .btn { min-height: 38px; font-size: 0.75rem; }
-    .identity-action-card .alert { margin-bottom: 6px !important; }
-    .identity-linked-card .a-card__body { padding: 11px; }
-    .identity-linked-card h3 { font-size: 0.8rem; }
-}
-
-@media (min-width: 992px) {
-    .identity-detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .identity-detail-field--wide { grid-column: span 2; }
 }
 
 @media (min-width: 1200px) {
@@ -381,20 +269,7 @@
     .identity-review-page .a-toolbar__advanced { grid-column: 1 / -1; }
 }
 
-@media (max-width: 767.98px) {
-    .identity-detail-page .page-actions {
-        width: 100%;
-        justify-content: flex-end;
-    }
-    .identity-detail-page .page-actions .btn {
-        flex: 0 0 auto;
-        min-height: 36px;
-        padding: 5px 12px;
-        font-size: 0.72rem;
-    }
-}
-
-/* In-queue review: one server-rendered review surface, docked or modal by viewport. */
+/* In-queue review uses the shared responsive overlay and a same-queue inline fallback. */
 .identity-review-link { color: var(--a-brand); text-underline-offset: 0.2em; }
 .identity-review-link:focus-visible,
 .identity-review-close:focus-visible,
@@ -514,6 +389,35 @@
 .identity-review-match input { flex: none; }
 .identity-review-match label { cursor: pointer; }
 .identity-review-delete summary { color: var(--a-text-2); }
+.identity-review-initial .identity-review-content { border: 1px solid var(--a-border); border-radius: 14px; overflow: hidden; }
+.identity-review-record .identity-review-close { text-decoration: none; }
+.identity-review-record .identity-review-body { scrollbar-gutter: stable; }
+.identity-review-facts { margin: 0 0 10px; }
+.identity-review-facts > div {
+    display: grid;
+    grid-template-columns: minmax(75px, auto) minmax(0, 1fr);
+    gap: 8px;
+    padding-block: 9px;
+    border-block-end: 1px solid var(--a-border);
+    font-size: .86rem;
+}
+.identity-review-facts dt, .identity-review-facts dd { margin: 0; overflow-wrap: anywhere; }
+.identity-review-facts dt { color: var(--a-text-2); }
+.identity-review-facts dd { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.identity-review-facts dd bdi { min-width: 0; }
+.identity-review-next { margin-block: 8px; color: var(--a-text-2); font-size: .86rem; }
+.identity-review-quick { display: flex; justify-content: space-between; gap: 8px; padding-block-end: 10px; }
+.identity-review-decision form { display: flex; justify-content: flex-end; margin-block-start: 0; }
+.identity-review-decision p + form { margin-block-start: 6px; }
+@media (min-width: 768px) {
+    /* Keep the decision beside the evidence for short reviews; long cases still scroll here only. */
+    .identity-review-record .identity-review-body { flex: 0 1 auto; }
+}
+@media (max-width: 767.98px) {
+    .identity-review-decision { padding-inline: 12px; padding-block-start: 8px; }
+    .identity-review-decision .btn { inline-size: 100%; }
+}
+
 .identity-review-footer {
     flex: 0 0 auto;
     padding: 12px 14px;
@@ -562,15 +466,6 @@
     .identity-queue-pagination { flex: none; }
     .identity-queue-pagination nav { margin-top: 8px !important; }
     .identity-queue-pagination .pagination { margin-bottom: 0 !important; }
-    .identity-queue-panes.has-identity-review {
-        display: grid;
-        align-items: start;
-        grid-template-columns: minmax(0, 1fr) minmax(260px, min(39%, 420px));
-        gap: 12px;
-    }
-    .identity-queue-panes.has-identity-review .identity-queue-extra { display: none !important; }
-    .identity-queue-panes.has-identity-review .a-table td,
-    .identity-queue-panes.has-identity-review .a-table th { padding-inline: 8px; }
     .identity-review-dock:not([hidden]) {
         display: flex;
         border: 1px solid var(--a-border);

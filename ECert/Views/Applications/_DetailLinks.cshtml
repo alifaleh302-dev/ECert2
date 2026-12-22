@@ -12,7 +12,7 @@
         }
         @if (identityUnresolved)
         {
-            <a asp-controller="IdentityReview" asp-action="Details" asp-route-id="@Model.ApplicationId"
+            <a asp-controller="IdentityReview" asp-action="Index" asp-route-reviewId="@Model.ApplicationId"
                class="btn btn-warning"><i class="bi bi-person-badge"></i> مراجعة الهوية</a>
         }
         @if (invoice != null)

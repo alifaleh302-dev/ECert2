@@ -170,7 +170,7 @@
                         <td dir="ltr">@application.SubmittedPhone</td>
                         <td>@application.Batch?.BatchCode</td>
                         <td>@application.SubmittedAt.ToString("yyyy-MM-dd")</td>
-                        <td><a asp-action="Details" asp-route-id="@application.ApplicationId" class="btn btn-sm btn-outline-primary">مراجعة</a></td>
+                        <td><a asp-action="Index" asp-route-reviewId="@application.ApplicationId" class="btn btn-sm btn-outline-primary">مراجعة</a></td>
                     </tr>
                 }
                 </tbody>

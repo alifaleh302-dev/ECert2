@@ -40,7 +40,7 @@ public class EnrollmentLifecycleUiTests
         Assert.Contains("قائمة الانتظار", detailsHtml);
         Assert.Contains("رفض", detailsHtml);
         Assert.Contains("إلغاء الطلب", detailsHtml);
-        Assert.Contains("سجل رسائل الطلب", detailsHtml);
+        Assert.DoesNotContain("سجل رسائل الطلب", detailsHtml);
         Assert.Contains("approveDecisionModal", detailsHtml);
         Assert.Contains("waitlistDecisionModal", detailsHtml);
         Assert.Contains("rejectDecisionModal", detailsHtml);

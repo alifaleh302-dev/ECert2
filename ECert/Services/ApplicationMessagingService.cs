@@ -249,7 +249,7 @@ public class ApplicationMessagingService
     public async Task<IReadOnlyList<ApplicationMessageTimelineItem>> GetTimelineAsync(
         int applicationId, CancellationToken ct = default)
     {
-        await RefreshQueuedAsync(applicationId, ct);
+        await RefreshDeliveryStatusesAsync(applicationId, ct);
 
         return await _db.ApplicationMessages.AsNoTracking()
             .Where(m => m.ApplicationId == applicationId)
@@ -266,7 +266,7 @@ public class ApplicationMessagingService
     public async Task<ApplicationMessageTimelineItem?> GetMessageAsync(
         int applicationId, int messageId, CancellationToken ct = default)
     {
-        await RefreshQueuedAsync(applicationId, ct);
+        await RefreshDeliveryStatusesAsync(applicationId, ct);
 
         return await _db.ApplicationMessages.AsNoTracking()
             .Where(m => m.ApplicationId == applicationId && m.MessageId == messageId)
@@ -285,7 +285,7 @@ public class ApplicationMessagingService
     public async Task<IReadOnlyList<ApplicationMessageTimelineItem>> GetGuestVisibleMessagesAsync(
         int applicationId, CancellationToken ct = default)
     {
-        await RefreshQueuedAsync(applicationId, ct);
+        await RefreshDeliveryStatusesAsync(applicationId, ct);
 
         return await _db.ApplicationMessages.AsNoTracking()
             .Where(m => m.ApplicationId == applicationId && m.Status == ApplicationMessageStatuses.Sent)
@@ -370,7 +370,8 @@ public class ApplicationMessagingService
         return notification;
     }
 
-    private async Task RefreshQueuedAsync(int applicationId, CancellationToken ct)
+    /// <summary>Reconciles queued message statuses without reading their full history.</summary>
+    public async Task RefreshDeliveryStatusesAsync(int applicationId, CancellationToken ct = default)
     {
         var queued = await _db.ApplicationMessages
             .Where(m => m.ApplicationId == applicationId && m.Status == ApplicationMessageStatuses.Queued)
