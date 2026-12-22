@@ -173,10 +173,16 @@
         if (decision === 'approve') showConfirmation(variants.find(variant => variant.id === 'approveDecisionModal'));
     }
 
-    function removeUrlState() {
+    function syncReviewUrl(id) {
+        if (originIndex) return;
         const url = new URL(location.href);
-        if (!url.searchParams.has('reviewId')) return;
-        url.searchParams.delete('reviewId');
+        if (id == null) {
+            if (!url.searchParams.has('reviewId')) return;
+            url.searchParams.delete('reviewId');
+        } else {
+            if (url.searchParams.get('reviewId') === id) return;
+            url.searchParams.set('reviewId', id);
+        }
         history.replaceState(history.state, '', url);
     }
 
@@ -196,7 +202,7 @@
         requestedDecision = undefined;
         currentId = undefined;
         backFromConfirmation = undefined;
-        if (!originIndex) removeUrlState();
+        syncReviewUrl();
         (nextFocus ?? document.getElementById('pageSearch'))?.focus({ preventScroll: true });
     }
 
@@ -225,7 +231,10 @@
             const documentHtml = new DOMParser().parseFromString(await response.text(), 'text/html');
             const content = documentHtml.querySelector('[data-application-review]');
             if (content?.dataset.applicationReview !== id) throw new Error('Unexpected application');
-            if (request === job) preparePanel(content, decision);
+            if (request === job) {
+                preparePanel(content, decision);
+                syncReviewUrl(id);
+            }
         } catch {
             if (request === job && (!job.signal.aborted || job.signal.reason === 'timeout')) showStatus(true);
         } finally {
