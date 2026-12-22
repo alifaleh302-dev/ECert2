@@ -2,6 +2,10 @@
 @using ECert.Models
 @{
     var app = Model.Application;
+    var listUrl = ViewBag.ReviewListUrl as string ?? Url.Action("Index");
+    var isQuick = ViewBag.QuickReview is true;
+    var returnUrl = isQuick ? ViewBag.QuickReturnUrl as string ?? Url.Action("Quick") : listUrl;
+    var closeUrl = isQuick ? ViewBag.QuickReturnUrl as string ?? listUrl : listUrl;
     var canManage = ViewBag.CanManage as bool? ?? false;
     var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
     var matches = Model.Suggestions;
@@ -19,19 +23,26 @@
     var fullName = app.SubmittedFullNameArabic ?? app.SubmittedFullNameEnglish ?? "—";
 }
 
-<section class="identity-review-content" data-identity-review="@app.ApplicationId">
+<section class="identity-review-content application-review-content identity-review-record" data-identity-review="@app.ApplicationId" aria-labelledby="identityReviewHeading">
     <header class="identity-review-heading">
         <span class="identity-review-mark" aria-hidden="true"><i class="bi bi-person-badge"></i></span>
         <div class="identity-review-heading__text">
-            <h2 data-review-heading tabindex="-1">مراجعة هوية الطلب</h2>
+            <h2 id="identityReviewHeading" data-review-heading tabindex="-1">@(isQuick ? "مراجعة سريعة للهوية" : "مراجعة هوية الطلب")</h2>
             <p><bdi dir="ltr">@app.ApplicationNumber</bdi> · @course</p>
         </div>
-        <button type="button" class="identity-review-close" data-review-close aria-label="إغلاق المراجعة">
+        <a href="@closeUrl" class="identity-review-close" data-review-close aria-label="إغلاق المراجعة">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
-        </button>
+        </a>
     </header>
 
     <div class="identity-review-body">
+        @if (isQuick)
+        {
+            <nav class="identity-review-quick" data-review-quick aria-label="المراجعة السريعة">
+                <a asp-action="Quick" asp-route-afterId="@app.ApplicationId" asp-route-returnUrl="@ViewBag.QuickReturnUrl">تخطّي</a>
+                <a href="@closeUrl">إنهاء المراجعة السريعة</a>
+            </nav>
+        }
         <div class="identity-review-name">
             <div>
                 <span class="identity-review-label">الاسم الكامل</span>
@@ -41,34 +52,18 @@
                 @(app.Student is null ? "لا يوجد طالب مرتبط" : "طالب مرتبط")
             </span>
         </div>
-        <div class="identity-review-contact">
-            <div class="identity-review-contact__label">
-                <span class="identity-review-label"><i class="bi bi-telephone" aria-hidden="true"></i> الهاتف</span>
-                @if (!string.IsNullOrWhiteSpace(app.SubmittedPhone))
-                {
-                    <span class="a-badge @(Model.PhoneVerification is null ? "a-badge--warning" : "a-badge--success")">@phoneLabel</span>
-                }
+        <dl class="identity-review-facts">
+            <div>
+                <dt>الهاتف</dt>
+                <dd><bdi dir="ltr">@(app.SubmittedPhone ?? "—")</bdi>
+                    @if (!string.IsNullOrWhiteSpace(app.SubmittedPhone))
+                    {
+                        <span class="a-badge @(Model.PhoneVerification is null ? "a-badge--warning" : "a-badge--success")">@phoneLabel</span>
+                    }
+                </dd>
             </div>
-            <strong><bdi dir="ltr">@(app.SubmittedPhone ?? "—")</bdi></strong>
-        </div>
-        <div class="identity-review-contact">
-            <span class="identity-review-label"><i class="bi bi-envelope" aria-hidden="true"></i> البريد المُدخل</span>
-            <strong><bdi dir="ltr">@(app.SubmittedEmail ?? "—")</bdi></strong>
-        </div>
-        <details class="identity-review-disclosure">
-            <summary>بيانات الطلب الأخرى</summary>
-            <dl>
-                @if (!string.IsNullOrWhiteSpace(app.SubmittedFullNameEnglish))
-                {
-                    <div><dt>الاسم بالإنجليزية</dt><dd><bdi dir="ltr">@app.SubmittedFullNameEnglish</bdi></dd></div>
-                }
-                <div><dt>الدفعة</dt><dd><bdi>@(app.Batch?.BatchCode ?? "—")</bdi></dd></div>
-                <div><dt>حالة الطلب</dt><dd>@ApplicationStages.Label(app.Stage)</dd></div>
-                <div><dt>حالة الهوية</dt><dd>@ApplicationIdentityStatuses.Label(app.IdentityStatus)</dd></div>
-                <div><dt>الجنس</dt><dd>@(app.SubmittedGender == "Female" ? "أنثى" : app.SubmittedGender == "Male" ? "ذكر" : "—")</dd></div>
-                <div><dt>تاريخ التقديم</dt><dd><bdi dir="ltr">@app.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></dd></div>
-            </dl>
-        </details>
+            <div><dt>البريد المُدخل</dt><dd><bdi dir="ltr">@(app.SubmittedEmail ?? "—")</bdi></dd></div>
+        </dl>
 
         @if (Model.Conflicts.Count > 0)
         {
@@ -130,6 +125,46 @@
             </fieldset>
         }
 
+        @if (canCreate)
+        {
+            <p class="identity-review-next">لا يوجد طالب مطابق. إنشاء ملف طالب جديد لا يحجز مقعدًا.</p>
+        }
+        else if (canLink && activeMatches.Count > 1)
+        {
+            <p class="identity-review-next">اختر الطالب المطابق أولًا. ربط الهوية لا يحجز مقعدًا.</p>
+        }
+        else if (!app.IsIdentityUnresolved)
+        {
+            <p class="identity-review-next">تمت مراجعة هوية هذا الطلب.</p>
+        }
+        else if (!canManage && !canManageStudents)
+        {
+            <p class="identity-review-next">لديك صلاحية العرض فقط.</p>
+        }
+        else if (matches.Count > 0 && activeMatches.Count == 0)
+        {
+            <p class="identity-review-next">راجع السجل المطابق أولًا. لا يمكن ربطه أو إنشاء ملف بديل من هنا.</p>
+        }
+        else if (!canLink)
+        {
+            <p class="identity-review-next">@(matches.Count > 0 ? "ليس لديك صلاحية لربط الطلبات." : "ليس لديك صلاحية لإنشاء الطلاب.")</p>
+        }
+
+        <details class="identity-review-disclosure">
+            <summary>بيانات الطلب الأخرى</summary>
+            <dl>
+                @if (!string.IsNullOrWhiteSpace(app.SubmittedFullNameEnglish))
+                {
+                    <div><dt>الاسم بالإنجليزية</dt><dd><bdi dir="ltr">@app.SubmittedFullNameEnglish</bdi></dd></div>
+                }
+                <div><dt>الدفعة</dt><dd><bdi>@(app.Batch?.BatchCode ?? "—")</bdi></dd></div>
+                <div><dt>حالة الطلب</dt><dd>@ApplicationStages.Label(app.Stage)</dd></div>
+                <div><dt>حالة الهوية</dt><dd>@ApplicationIdentityStatuses.Label(app.IdentityStatus)</dd></div>
+                <div><dt>الجنس</dt><dd>@(app.SubmittedGender == "Female" ? "أنثى" : app.SubmittedGender == "Male" ? "ذكر" : "—")</dd></div>
+                <div><dt>تاريخ التقديم</dt><dd><bdi dir="ltr">@app.SubmittedAt.ToString("yyyy-MM-dd HH:mm")</bdi></dd></div>
+            </dl>
+        </details>
+
         @if (app.IsIdentityUnresolved && canManage)
         {
             <details class="identity-review-disclosure identity-review-delete">
@@ -137,7 +172,7 @@
                 <form asp-action="Delete" method="post" data-review-form data-review-confirm="نقل الطلب إلى سلة المهملات؟">
                     <input type="hidden" name="id" value="@app.ApplicationId" />
                     <input type="hidden" name="reason" value="حذف من مراجعة الهوية" />
-                    <input type="hidden" name="returnUrl" value="@Url.Action("Index")" />
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
                     <p class="small text-muted">ينقل الطلب إلى سلة المهملات، وتُنظف السلة تلقائيًا بعد 30 يومًا.</p>
                     <button type="submit" class="btn btn-sm btn-outline-danger">حذف إلى المهملات</button>
                 </form>
@@ -145,47 +180,24 @@
         }
     </div>
 
-    <footer class="identity-review-footer">
-        @if (canCreate || canLink)
-        {
-            <h3>@(canCreate ? "إنشاء ملف طالب جديد" : "ربط الطلب بطالب موجود")</h3>
-            @if (canCreate)
-            {
-                <p>لا يوجد طالب مطابق. الاعتماد ينشئ ملف طالب ويربطه بالطلب، ولا يحجز مقعدًا.</p>
-            }
-            else if (activeMatches.Count > 1)
-            {
-                <p>اختر الطالب المطابق أولًا. ربط الهوية لا يحجز مقعدًا.</p>
-            }
+    @if (canCreate || canLink)
+    {
+        <footer class="identity-review-footer identity-review-decision">
             @if (Model.PhoneVerification is null)
             {
-                <p>اعتمد فقط بعد التحقّق من الهاتف مع المتقدّم. يُسجّل الاعتماد هذا التحقّق باسمك، دون إرسال رمز.</p>
+                <p id="identityPhoneDecisionHint">اعتمد فقط بعد التحقّق من الهاتف مع المتقدّم. يُسجّل التحقّق باسمك دون إرسال رمز.</p>
             }
-            <form asp-action="@(canCreate ? "CreateStudent" : "Link")" method="post" id="queueIdentityDecision" data-review-form>
+            <form asp-action="@(canCreate ? "CreateStudent" : "Link")" method="post" id="queueIdentityDecision" data-review-form
+                  data-review-confirm="@(canCreate ? "إنشاء طالب جديد وربطه بالطلب؟" : "ربط الطلب بالطالب المختار؟")">
                 <input type="hidden" name="id" value="@app.ApplicationId" />
                 <input type="hidden" name="phoneVerified" value="true" />
-                <input type="hidden" name="returnUrl" value="@Url.Action("Index")" />
-                <button type="submit" class="btn btn-primary w-100">
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <button type="submit" class="btn btn-primary"
+                        aria-describedby="@(Model.PhoneVerification is null ? "identityPhoneDecisionHint" : null)">
                     <i class="bi bi-check2" aria-hidden="true"></i>
                     @(canCreate ? "اعتماد الهوية وإنشاء الملف" : "اعتماد الهوية وربط الطالب")
                 </button>
             </form>
-        }
-        else if (!app.IsIdentityUnresolved)
-        {
-            <p><i class="bi bi-check-circle" aria-hidden="true"></i> تمت مراجعة هوية هذا الطلب.</p>
-        }
-        else if (!canManage && !canManageStudents)
-        {
-            <p>لديك صلاحية العرض فقط.</p>
-        }
-        else if (matches.Count > 0 && activeMatches.Count == 0)
-        {
-            <p>راجع السجل المطابق أولًا. لا يمكن ربطه أو إنشاء ملف بديل من هنا.</p>
-        }
-        else
-        {
-            <p>@(matches.Count > 0 ? "ليس لديك صلاحية لربط الطلبات." : "ليس لديك صلاحية لإنشاء الطلاب.")</p>
-        }
-    </footer>
+        </footer>
+    }
 </section>

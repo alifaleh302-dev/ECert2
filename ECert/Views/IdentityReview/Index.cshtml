@@ -8,6 +8,11 @@
     ViewData["PageDesc"] = "طلبات وصلت دون هوية طالب مؤكدة";
     Layout = "_AdminLayout";
 
+    var initialReview = ViewBag.InitialReview as ECert.Services.IdentityReviewDetails;
+    var reviewInline = ViewBag.ReviewInline is true;
+    var listUrl = ViewBag.ReviewListUrl as string ?? $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    string ReviewUrl(int id) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(listUrl, "reviewId", id.ToString());
+
     var canManage = ViewBag.CanManage as bool? ?? false;
     var canManageStudents = ViewBag.CanManageStudents as bool? ?? false;
     var activeSearch = ViewBag.Search as string ?? string.Empty;
@@ -128,7 +133,7 @@
     }
 }
 @section Styles {
-    <link rel="stylesheet" href="~/css/identity-review.css" asp-append-version="true" />
+    <partial name="~/Views/Applications/_OriginReviewStyles.cshtml" />
 }
 
 <div class="identity-review-page">
@@ -142,6 +147,13 @@
     <partial name="_KpiCard" model="@(new KpiCard { Label = "مطابقة لحساب", Value = matchedCount.ToString(), Icon = "bi-person-check", Tone = "info", Href = Url.Action("Index", new { accountStatus = "matched" }), Hint = "راجع الربط" })" />
     <partial name="_KpiCard" model="@(new KpiCard { Label = "معلّقة أكثر من 3 أيام", Value = staleCount.ToString(), Icon = "bi-hourglass-split", Tone = "warning", Href = Url.Action("Index", new { staleOnly = "true" }), Hint = "تحتاج متابعة" })" />
 </section>
+
+@if (initialReview is not null)
+{
+    <div class="identity-review-initial mt-3 mb-3" id="identityReviewInitial" data-review-inline="@(reviewInline ? "true" : "false")">
+        <partial name="_QueueReview" model="initialReview" />
+    </div>
+}
 
 <div class="identity-queue-controls" id="identityQueueControls">
 <nav class="a-segmented mb-3" aria-label="تصفية سريعة لطلبات الهوية">
@@ -360,7 +372,7 @@
                 <div class="identity-mobile-card__identity">
                     <span class="identity-mobile-card__avatar">@(application.SubmittedFullNameArabic?.Substring(0, Math.Min(2, application.SubmittedFullNameArabic.Length)) ?? "؟")</span>
                     <div>
-                        <b><a asp-action="Details" asp-route-id="@application.ApplicationId" class="identity-review-link"
+                        <b><a href="@ReviewUrl(application.ApplicationId)" class="identity-review-link"
                               data-review-url="@Url.Action("QueueReview", new { id = application.ApplicationId })">
                             <span class="visually-hidden">مراجعة هوية </span>@(application.SubmittedFullNameArabic ?? application.SubmittedFullNameEnglish ?? application.ApplicationNumber)
                         </a></b>
@@ -465,7 +477,7 @@
                                        aria-label="تحديد الطلب @application.ApplicationNumber" />
                             </td>
                             <td class="fw-semibold">
-                                <a asp-action="Details" asp-route-id="@application.ApplicationId" class="identity-review-link"
+                                <a href="@ReviewUrl(application.ApplicationId)" class="identity-review-link"
                                    data-review-url="@Url.Action("QueueReview", new { id = application.ApplicationId })">
                                     <span class="visually-hidden">مراجعة هوية الطلب </span><bdi dir="ltr">@application.ApplicationNumber</bdi>
                                 </a>
@@ -517,12 +529,11 @@
     <partial name="_Pagination" model="@(new PaginationViewModel(Model.Page, "page", "ترقيم طلبات الهوية"))" />
 </div>
 </div>
-<aside class="identity-review-dock" id="identityReviewDock" aria-label="معاينة مراجعة الهوية" hidden></aside>
 </div>
 
-<dialog class="identity-review-dialog" id="identityReviewDialog" aria-label="مراجعة هوية الطلب"></dialog>
+<dialog class="identity-review-dialog application-origin-review" id="identityReviewDialog" data-queue-url="@listUrl" aria-label="مراجعة هوية الطلب"></dialog>
 <template id="identityReviewFeedback">
-    <section class="identity-review-content">
+    <section class="identity-review-content application-review-content">
         <header class="identity-review-heading">
             <span class="identity-review-mark" aria-hidden="true"><i class="bi bi-person-badge"></i></span>
             <div class="identity-review-heading__text"><h2 data-review-heading tabindex="-1">مراجعة هوية الطلب</h2></div>
@@ -533,7 +544,7 @@
         <div class="identity-review-body identity-review-feedback">
             <p data-review-message role="status">جارٍ تحميل بيانات الطلب…</p>
             <button type="button" class="btn btn-outline-primary btn-sm" data-review-retry hidden>حاول مرة أخرى</button>
-            <a class="btn btn-link btn-sm" data-review-fallback hidden>فتح صفحة المراجعة</a>
+            <a class="btn btn-link btn-sm" data-review-fallback hidden>عرض المراجعة داخل القائمة</a>
         </div>
     </section>
 </template>

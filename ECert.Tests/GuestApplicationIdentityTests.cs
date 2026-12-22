@@ -481,19 +481,41 @@ public class GuestApplicationIdentityTests
     }
 
     [Fact]
-    public async Task Quick_review_opens_the_next_unresolved_application()
+    public async Task Quick_review_opens_the_next_unresolved_application_in_the_queue_with_skip_and_finish()
     {
         var courseId = await Factory.FirstOpenCourseIdAsync();
         await SubmitGuestAsync(courseId);
         var admin = await AdminAsync();
-
-        var response = await admin.GetAsync("/IdentityReview/Quick");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.Contains("مراجعة سريعة", html);
-        Assert.Contains("ربط بطالب موجود", html);
+        using var response = await admin.GetAsync("/IdentityReview/Quick?returnUrl=%2FPos");
+        response.EnsureSuccessStatusCode();
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("reviewId=", response.RequestMessage?.RequestUri?.Query);
+        Assert.Contains("id=\"identityQueuePanes\"", html);
+        Assert.Contains("data-review-quick", html);
+        Assert.Contains("تخطّي", html);
+        Assert.Contains("إنهاء المراجعة السريعة", html);
+        Assert.Contains("href=\"/Pos\"", html);
         Assert.Contains("طالب جديد", html);
+    }
+
+    [Fact]
+    public async Task Identity_bookmark_resolves_to_the_same_queue_panel_and_controls()
+    {
+        var courseId = await Factory.FirstOpenCourseIdAsync();
+        var app = await SubmitGuestAsync(courseId);
+        var admin = await AdminAsync();
+        using var response = await admin.GetAsync($"/IdentityReview/Details/{app.ApplicationId}");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal($"?reviewId={app.ApplicationId}", response.RequestMessage?.RequestUri?.Query);
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("id=\"identityQueuePanes\"", html);
+        Assert.Contains($"data-identity-review=\"{app.ApplicationId}\"", html);
+        Assert.DoesNotContain("identity-detail-page", html);
+        Assert.DoesNotContain("href=\"/IdentityReview/Details/", html);
+        Assert.Contains("action=\"/IdentityReview/CreateStudent\"", html);
+        var missing = await admin.GetAsync("/IdentityReview?reviewId=2147483647");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]
@@ -510,6 +532,8 @@ public class GuestApplicationIdentityTests
         var outsideClient = AppClient.Create(Factory);
         await outsideClient.LoginAsync(outside.Username, TestAppFactory.AdminPassword);
         Assert.Equal(HttpStatusCode.NotFound, (await outsideClient.GetAsync(fragmentPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsideClient.GetAsync($"/IdentityReview?reviewId={app.ApplicationId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outsideClient.GetAsync($"/IdentityReview/Details/{app.ApplicationId}")).StatusCode);
 
         var viewer = await Factory.CreateStaffUserAsync("view-review", new[] { AdminPermissions.ViewApplications }, courseId);
         var viewerClient = AppClient.Create(Factory);

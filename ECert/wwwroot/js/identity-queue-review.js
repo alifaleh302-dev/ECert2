@@ -2,15 +2,15 @@
     const panes = document.getElementById('identityQueuePanes');
     const list = document.getElementById('identityQueueList');
     const controls = document.getElementById('identityQueueControls');
-    const dock = document.getElementById('identityReviewDock');
+    const initial = document.getElementById('identityReviewInitial');
     const dialog = document.getElementById('identityReviewDialog');
     const feedback = document.getElementById('identityReviewFeedback');
-    if (!panes || !list || !controls || !dock || !dialog?.showModal || !feedback) return;
+    if (!panes || !list || !controls || !dialog?.showModal || !feedback) return;
 
     const mobile = matchMedia('(max-width: 767.98px)');
     const topbar = document.querySelector('.admin-topbar');
     const storageKey = 'ecert:identity-review:return-position';
-    const queueUrl = location.pathname + location.search;
+    const queueUrl = dialog.dataset.queueUrl;
     let trigger;
     let activeRow;
     let controller;
@@ -30,16 +30,6 @@
             // Cap the panel so it can't fill the area occupied by sticky controls.
             const limit = Math.floor(window.innerHeight - controls.getBoundingClientRect().bottom - 28);
             panes.style.setProperty('--identity-pane-height', `${Math.max(minimum, Math.min(available, limit))}px`);
-        });
-    }
-
-    function revealDesktopWorkspace() {
-        requestAnimationFrame(() => {
-            if (dock.hidden || mobile.matches) return;
-            const bottom = panes.getBoundingClientRect().bottom;
-            const room = controls.getBoundingClientRect().top - (topbar?.getBoundingClientRect().bottom ?? 0);
-            const offset = Math.min(bottom - window.innerHeight + 16, room);
-            if (offset > 0) window.scrollBy({ top: Math.ceil(offset), behavior: 'instant' });
         });
     }
 
@@ -66,21 +56,32 @@
         });
     }
 
-    function closeReview(restoreFocus = true) {
+    function selectRow(id) {
+        clearSelection();
+        const rows = Array.from(panes.querySelectorAll(`[data-review-row="${CSS.escape(id)}"]`));
+        activeRow = rows.find(row => row.getClientRects().length);
+        rows.forEach(row => {
+            row.classList.add('is-reviewing');
+            row.querySelector('[data-review-url]')?.setAttribute('aria-current', 'true');
+        });
+    }
+
+    function closeReview() {
+        if (dialog.querySelector('[data-review-quick]')) {
+            location.assign(dialog.querySelector('[data-review-close]').href);
+            return;
+        }
         controller?.abort();
         controller = undefined;
-        const nextFocus = activeRow && visibleTrigger(activeRow);
+        const nextFocus = (activeRow && visibleTrigger(activeRow)) ?? document.getElementById('identitySearch');
         clearSelection();
         activeRow = undefined;
         trigger = undefined;
         backdropPointerDown = false;
         if (dialog.open) dialog.close();
         dialog.replaceChildren();
-        dock.replaceChildren();
-        dock.hidden = true;
-        panes.classList.remove('has-identity-review');
-        sizeQueue();
-        if (restoreFocus) nextFocus?.focus({ preventScroll: true });
+        history.replaceState(history.state, '', queueUrl);
+        nextFocus?.focus({ preventScroll: true });
     }
 
     function showFeedback(host, link, error = false) {
@@ -89,7 +90,9 @@
             host.querySelector('[data-review-message]').textContent = 'تعذّر تحميل بيانات هذا الطلب.';
             host.querySelector('[data-review-retry]').hidden = false;
             const fallback = host.querySelector('[data-review-fallback]');
-            fallback.href = link.href;
+            const inline = new URL(link.href);
+            inline.searchParams.set('reviewInline', 'true');
+            fallback.href = inline.href;
             fallback.hidden = false;
         }
         host.querySelector('[data-review-close]').focus({ preventScroll: true });
@@ -99,22 +102,11 @@
         const row = link.closest('[data-review-row]');
         if (!row) return;
         controller?.abort();
-        clearSelection();
         trigger = link;
-        activeRow = row;
-        panes.querySelectorAll(`[data-review-row="${CSS.escape(row.dataset.reviewRow)}"]`).forEach(match => {
-            match.classList.add('is-reviewing');
-            match.querySelector('[data-review-url]')?.setAttribute('aria-current', 'true');
-        });
-
-        const host = mobile.matches ? dialog : dock;
-        if (host === dialog && !dialog.open) dialog.showModal();
-        if (host === dock) {
-            dock.hidden = false;
-            panes.classList.add('has-identity-review');
-        }
-        sizeQueue();
-        if (host === dock) revealDesktopWorkspace();
+        selectRow(row.dataset.reviewRow);
+        history.replaceState(history.state, '', link.href);
+        const host = dialog;
+        if (!dialog.open) dialog.showModal();
         showFeedback(host, link);
         const request = new AbortController();
         controller = request;
@@ -135,7 +127,6 @@
                 input.value = queueUrl;
             });
             if (moveFocus) panel.querySelector('[data-review-heading]').focus({ preventScroll: true });
-            if (host === dock) revealDesktopWorkspace();
         } catch {
             if (controller === request && (!request.signal.aborted || request.signal.reason === 'timeout')) {
                 showFeedback(host, link, true);
@@ -161,11 +152,13 @@
         if (trigger !== link) openReview(link);
     });
 
-    for (const host of [dock, dialog]) {
-        host.addEventListener('click', event => {
-            if (event.target.closest('[data-review-close]')) closeReview();
-            else if (event.target.closest('[data-review-retry]') && trigger) openReview(trigger);
-        });
+    dialog.addEventListener('click', event => {
+        if (event.target.closest('[data-review-close]')) {
+            event.preventDefault();
+            closeReview();
+        } else if (event.target.closest('[data-review-retry]') && trigger) openReview(trigger);
+    });
+    for (const host of [dialog, initial].filter(Boolean)) {
         host.addEventListener('submit', event => {
             const form = event.target;
             if (!form.matches('[data-review-form]')) return;
@@ -193,20 +186,22 @@
     });
     dialog.addEventListener('pointerdown', event => { backdropPointerDown = event.target === dialog; });
     dialog.addEventListener('click', event => {
-        if (backdropPointerDown && event.target === dialog) closeReview();
+        const box = dialog.getBoundingClientRect();
+        const outside = mobile.matches || event.clientX < box.left || event.clientX > box.right ||
+            event.clientY < box.top || event.clientY > box.bottom;
+        if (backdropPointerDown && event.target === dialog && outside) closeReview();
         backdropPointerDown = false;
     });
-    dock.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !event.defaultPrevented) {
-            event.preventDefault();
-            closeReview();
+    if (initial?.dataset.reviewInline === 'false') {
+        const panel = initial.querySelector('[data-identity-review]');
+        if (panel) {
+            selectRow(panel.dataset.identityReview);
+            dialog.append(panel);
+            initial.remove();
+            dialog.showModal();
+            panel.querySelector('[data-review-heading]')?.focus({ preventScroll: true });
         }
-    });
-    mobile.addEventListener('change', () => {
-        const nextTrigger = activeRow && visibleTrigger(activeRow);
-        closeReview(false);
-        if (nextTrigger) openReview(nextTrigger);
-    });
+    }
 
     try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey));
