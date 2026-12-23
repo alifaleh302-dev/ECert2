@@ -2,28 +2,37 @@
 @{
     ViewData["Title"] = "إدارة الدورات";
     ViewData["PageIcon"] = "bi-book";
-    ViewData["PageDesc"] = "إضافة وتعديل الدورات التدريبية ومتابعة حالاتها وأسعارها";
+    ViewData["PageDesc"] = "أدر الدورات وانتقل إلى دفعات كل دورة من قائمتها.";
     Layout = "_AdminLayout";
-    bool canManage = ViewBag.CanManage is bool cm && cm;
+    bool canManage = ViewBag.CanManage is true;
+    bool canCreate = canManage && !User.IsCourseRestricted();
+    bool canViewBatches = User.CanAccessSection("BatchesManage");
+    var search = ViewBag.Search as string;
+    bool HasSummary(Course course) => !string.IsNullOrWhiteSpace(course.ShortDescription) || !string.IsNullOrWhiteSpace(course.Objectives);
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-list-patterns.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/training-workspace.css" asp-append-version="true" />
+}
+@section Scripts { <script src="~/js/training-workspace.js" asp-append-version="true" defer></script> }
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
-        <a asp-action="Export" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> تصدير إلى Excel</a>
-        @if (canManage)
+        @if (canCreate)
         {
-            <a asp-action="Import" class="btn btn-outline-primary"><i class="bi bi-file-earmark-spreadsheet"></i> استيراد من Excel</a>
-            <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-circle"></i> إضافة دورة</a>
+            <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-circle" aria-hidden="true"></i> إضافة دورة</a>
         }
+        <details class="u-list-more tw-more">
+            <summary class="btn btn-outline-secondary"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel</summary>
+            <div>
+                <a asp-action="Export">تصدير إلى Excel</a>
+                @if (canCreate) { <a asp-action="Import">استيراد من Excel</a> }
+            </div>
+        </details>
     </div>
 </div>
 
-  <div class="alert alert-info d-flex gap-2 align-items-start">
-      <i class="bi bi-info-circle mt-1"></i>
-      <div>حالة الدورة تحدد ظهورها في الكتالوج فقط: <strong>مسودة</strong> أو <strong>منشورة</strong>. أما فتح التسجيل وإغلاقه فيتم من <strong>دفعات الدورة</strong>، ولكل دفعة تواريخها ومقاعدها وسعرها.</div>
-  </div>
-
-  <form method="get" class="a-toolbar" role="search">
+<form method="get" class="a-toolbar tw-filter" role="search" aria-label="بحث في الدورات">
     <div class="a-toolbar__field a-toolbar__field--grow">
         <label class="a-field__label visually-hidden" for="courseSearch">بحث</label>
         <div class="a-search">
@@ -33,102 +42,61 @@
     </div>
     <div class="a-toolbar__actions">
         <button type="submit" class="btn btn-primary"><i class="bi bi-search" aria-hidden="true"></i> بحث</button>
-        @if (!string.IsNullOrEmpty(ViewBag.Search)) { <a asp-action="Index" class="btn btn-outline-secondary">مسح</a> }
+        @if (!string.IsNullOrEmpty(search)) { <a asp-action="Index" class="btn btn-outline-secondary">مسح</a> }
     </div>
 </form>
 
-<div class="a-card">
-    <div class="a-card__body a-card__body--flush">
+@if (Model.Count == 0)
+{
+    <div class="a-card"><partial name="_EmptyState" model='@(new EmptyState { Icon = "bi-journal-bookmark", Title = "لا توجد دورات", Text = "جرّب تعديل البحث أو أضف دورة جديدة.", ActionText = canCreate ? "إضافة دورة" : null, ActionHref = canCreate ? Url.Action("Create") : null })' /></div>
+}
+else
+{
+    <div class="a-card tw-desktop">
         <div class="a-table-wrap">
             <table class="table a-table table-hover align-middle">
-                <caption class="visually-hidden">قائمة الدورات وحالاتها وأسعارها</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">الدورة</th>
-                        <th scope="col">الفئة</th>
-                        <th scope="col">المدربون</th>
-                        <th scope="col">السعر</th>
-                        <th scope="col">حالة الدورة</th>
-                        <th scope="col">التسجيل</th>
-                        <th scope="col">أقرب دفعة</th>
-                        <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-                    </tr>
-                </thead>
+                <caption class="visually-hidden">قائمة الدورات التدريبية</caption>
+                <thead><tr>
+                    <th scope="col">الدورة</th><th scope="col">الفئة</th><th scope="col">الحالة</th>
+                    <th scope="col"><span class="visually-hidden">إجراءات الدورة</span></th>
+                </tr></thead>
                 <tbody>
-                    @if (Model.Any())
+                @foreach (var course in Model)
+                {
+                    var summaryId = $"course-desktop-summary-{course.CourseId}";
+                    <tr data-tw-target="@(canViewBatches ? Url.Action("Index", "BatchesManage", new { courseId = course.CourseId }) : null)">
+                        <td><partial name="_CourseIdentity" model="course" /></td>
+                        <td>@(course.Category?.CategoryName ?? "غير مصنّفة")</td>
+                        <td><partial name="_PublicationStatus" model="course" /></td>
+                        <td><partial name="_CourseActions" model="course" view-data='new ViewDataDictionary(ViewData) { ["CourseSummaryId"] = HasSummary(course) ? summaryId : null }' /></td>
+                    </tr>
+                    @if (HasSummary(course))
                     {
-                        @foreach (var course in Model)
-                        {
-                            <tr>
-                                <td>
-                                    <strong>@course.CourseName</strong>
-                                    @if (course.IsFeatured) { <i class="bi bi-star-fill text-warning" title="مميزة"></i> }
-                                </td>
-                                <td>@course.Category?.CategoryName</td>
-                                <td>@course.InstructorNamesDisplay</td>
-                                <td>@course.Price.ToString("N0") @Currency.Symbol</td>
-                                <td>
-                                    @switch (course.Status)
-                                    {
-                                        case "Draft":
-                                            @:<span class="a-badge a-badge--neutral">مسودة</span>
-                                            break;
-                                        case "Published":
-                                            @:<span class="a-badge a-badge--info">منشورة</span>
-                                            break;
-                                    }
-                                </td>
-                                <td>
-                                    @if (course.HasAcceptingBatch)
-                                    {
-                                        <span class="a-badge a-badge--success">مفتوح</span>
-                                        @if (course.AcceptingBatches.Count > 1)
-                                        {
-                                            <span class="text-muted small d-block">@course.AcceptingBatches.Count دفعات</span>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <span class="a-badge a-badge--neutral">مغلق</span>
-                                    }
-                                </td>
-                                <td>
-                                    @if (course.NextBatch is { } next)
-                                    {
-                                        <span class="d-block">@(next.StartDate?.ToString("yyyy-MM-dd") ?? "بدون تاريخ")</span>
-                                        <span class="text-muted small">@next.BatchCode</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">لا توجد دفعات</span>
-                                    }
-                                </td>
-                                <td>
-                                    <div class="btn-group btn-group-sm">
-                                        <a asp-action="Edit" asp-route-id="@course.CourseId" class="btn btn-outline-primary" title="تعديل" aria-label="تعديل الدورة @course.CourseName"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="تغيير الحالة" aria-label="تغيير حالة الدورة @course.CourseName">
-                                            <i class="bi bi-gear" aria-hidden="true"></i>
-                                        </button>
-                                        <ul class="dropdown-menu">
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Draft" /><button class="dropdown-item">مسودة</button></form></li>
-                                            <li><form asp-action="ChangeStatus" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@course.CourseId" /><input type="hidden" name="status" value="Published" /><button class="dropdown-item">نشر</button></form></li>
-                                            <li><a class="dropdown-item" asp-controller="BatchesManage" asp-action="Index" asp-route-courseId="@course.CourseId">إدارة الدفعات</a></li>
-                                        </ul>
-                                    </div>
-                                </td>
-                            </tr>
-                        }
+                        <tr id="@summaryId" class="tw-summary" hidden><td colspan="4"><partial name="_CourseSummary" model="course" /></td></tr>
                     }
-                    else
-                    {
-                        <tr>
-                            <td colspan="8" class="p-0">
-                                <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-journal-bookmark", Title = "لا توجد دورات", Text = "لم تُضف أي دورة مطابقة. جرّب تعديل البحث أو أضف دورة جديدة.", ActionText = "إضافة دورة", ActionHref = Url.Action("Create") })" />
-                            </td>
-                        </tr>
-                    }
+                }
                 </tbody>
             </table>
         </div>
     </div>
-</div>
+    <section class="tw-cards" aria-label="قائمة الدورات التدريبية">
+        @foreach (var course in Model)
+        {
+            var summaryId = $"course-mobile-summary-{course.CourseId}";
+            <article class="a-card tw-card tw-course-card" data-tw-target="@(canViewBatches ? Url.Action("Index", "BatchesManage", new { courseId = course.CourseId }) : null)">
+                <div class="tw-card__heading"><partial name="_CourseIdentity" model="course" /><partial name="_PublicationStatus" model="course" /></div>
+                <div class="tw-course-footer">
+                    <span>@(course.Category?.CategoryName ?? "غير مصنّفة")</span>
+                    @if (canManage || HasSummary(course))
+                    {
+                        <partial name="_CourseActions" model="course" view-data='new ViewDataDictionary(ViewData) { ["CourseSummaryId"] = HasSummary(course) ? summaryId : null }' />
+                    }
+                </div>
+                @if (HasSummary(course))
+                {
+                    <div id="@summaryId" class="tw-summary" data-tw-no-nav hidden><partial name="_CourseSummary" model="course" /></div>
+                }
+            </article>
+        }
+    </section>
+}

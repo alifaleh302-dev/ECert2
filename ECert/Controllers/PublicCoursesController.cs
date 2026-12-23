@@ -73,7 +73,7 @@ public class PublicCoursesController : Controller
         if (course == null || !course.IsPubliclyVisible) return NotFound();
 
         var publicBatches = course.Batches
-            .Where(b => b.Status == BatchStatuses.Open || b.Status == BatchStatuses.Published)
+            .Where(b => b.IsPubliclyListed)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .ToList();

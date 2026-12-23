@@ -1,0 +1,2 @@
+@model Course
+<span class="a-badge @(Model.Status == CourseStatuses.Published ? "a-badge--info" : "a-badge--neutral")">@CourseStatuses.Label(Model.Status)</span>

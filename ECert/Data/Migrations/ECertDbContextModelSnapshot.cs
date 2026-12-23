@@ -1359,6 +1359,9 @@ namespace ECert.Data.Migrations
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(65,30)");
 
+                    b.Property<bool>("RegistrationOpenDuringStudy")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("Schedule")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");

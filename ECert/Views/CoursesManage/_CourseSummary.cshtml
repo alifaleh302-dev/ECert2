@@ -1,0 +1,6 @@
+@model Course
+@{
+    var summary = string.IsNullOrWhiteSpace(Model.ShortDescription) ? Model.Objectives?.Trim() : Model.ShortDescription.Trim();
+    if (summary?.Length > 230) { summary = $"{summary[..230].TrimEnd()}…"; }
+}
+<p class="tw-summary__text"><strong>نبذة عن الدورة</strong><span>@summary</span></p>

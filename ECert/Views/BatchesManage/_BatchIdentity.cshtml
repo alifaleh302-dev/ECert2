@@ -1,0 +1,8 @@
+@model CourseBatch
+<div class="tw-identity">
+    <span class="tw-icon" aria-hidden="true"><i class="bi bi-calendar3-range"></i></span>
+    <div>
+        <a asp-action="Details" asp-route-id="@Model.BatchId" asp-route-returnTo="@ViewBag.BatchListReturn" class="tw-main-link" aria-label="تفاصيل الدفعة @Model.BatchCode">@(string.IsNullOrWhiteSpace(Model.Name) ? Model.BatchCode : Model.Name)</a>
+        @if (!string.IsNullOrWhiteSpace(Model.Name)) { <small><bdi>@Model.BatchCode</bdi></small> }
+    </div>
+</div>

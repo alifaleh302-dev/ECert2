@@ -249,7 +249,7 @@ public class PublicCatalogService
         if (course is null || !course.IsPubliclyVisible) return null;
 
         var publicBatches = course.Batches
-            .Where(b => b.Status == BatchStatuses.Open || b.Status == BatchStatuses.Published)
+            .Where(b => b.IsPubliclyListed)
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .ToList();

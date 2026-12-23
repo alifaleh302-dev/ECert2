@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ECert.Models;
 
@@ -77,6 +78,10 @@ public class CourseBatch
     [StringLength(20)]
     [Display(Name = "حالة الدفعة")]
     public string Status { get; set; } = BatchStatuses.Draft;
+
+    /// <summary>Explicit public registration window while a batch remains in progress.</summary>
+    [BindNever]
+    public bool RegistrationOpenDuringStudy { get; set; }
 
     [Display(Name = "تاريخ الإغلاق")]
     public DateTime? CompletedAt { get; set; }
@@ -196,7 +201,11 @@ public class CourseBatch
     /// catalogue; an administrator must open it before it accepts applications.
     /// </summary>
     [NotMapped]
-    public bool IsAcceptingApplications => Status == BatchStatuses.Open;
+    public bool IsAcceptingApplications => Status == BatchStatuses.Open ||
+        (Status == BatchStatuses.InProgress && RegistrationOpenDuringStudy);
+
+    [NotMapped]
+    public bool IsPubliclyListed => Status == BatchStatuses.Published || IsAcceptingApplications;
 
     [NotMapped]
     public string DurationText => CourseDurationFormatter.Format(StartDate, EndDate);

@@ -129,6 +129,9 @@ public class GuestApplicationService
                 return new GuestSubmitResult(null, null, "انتهت صلاحية التحقق من رقم الهاتف. أعد إرسال الرمز.");
         }
 
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
+        await BatchWorkflowLock.AcquireAsync(_db, draft.BatchId, ct);
+
         var batch = await _db.CourseBatches
             .Include(b => b.Course)
             .Include(b => b.Fees)
@@ -138,8 +141,6 @@ public class GuestApplicationService
             return new GuestSubmitResult(null, null, "الدورة غير متاحة للتسجيل حالياً.");
         if (!batch.IsAcceptingApplications)
             return new GuestSubmitResult(null, null, "التسجيل غير متاح لهذه الدفعة حالياً.");
-
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
 
         var hasSeat = await _capacity.HasCapacityAsync(batch.BatchId, ct);
         var now = DateTime.Now;

@@ -1,0 +1,53 @@
+@model ECert.Models.CourseBatch
+@{
+    var usage = ViewBag.ExemptionUsage as ExemptionCapUsage;
+    var canManage = ViewBag.CanManageExemptionControl is true;
+    var canView = ViewBag.CanViewExemptionCap is true;
+    var isConfigured = usage?.IsConfigured is true;
+    var isExhausted = isConfigured && (usage!.Available ?? 0) <= 0;
+    var listReturn = ViewBag.BatchListReturn as string;
+}
+@if (canView)
+{
+    <section class="tw-exemption-section" aria-label="سقف الإعفاء">
+        <details class="tw-record-disclosure">
+            <summary><i class="bi bi-chevron-down" aria-hidden="true"></i> إدارة الإعفاء
+                <span class="a-badge @(!isConfigured || isExhausted ? "a-badge--warning" : "a-badge--success")">@(!isConfigured ? "غير محدد" : isExhausted ? "لا رصيد متاح" : "سقف نشط")</span>
+            </summary>
+            @if (isConfigured)
+            {
+                <dl class="tw-record-facts tw-exemption-facts">
+                    <div><dt>السقف</dt><dd>@usage!.Cap!.Value.ToString("N2") @Currency.Symbol</dd></div>
+                    <div><dt>المعتمد</dt><dd>@usage.Used.ToString("N2") @Currency.Symbol</dd></div>
+                    <div><dt>المحجوز</dt><dd>@usage.Reserved.ToString("N2") @Currency.Symbol</dd></div>
+                    <div><dt>المتبقي</dt><dd>@((usage.Available ?? 0).ToString("N2")) @Currency.Symbol</dd></div>
+                </dl>
+                <p class="tw-record-empty">آخر تعديل: @(string.IsNullOrWhiteSpace(usage.UpdatedBy) ? "—" : usage.UpdatedBy) @(usage.UpdatedAt?.ToString("yyyy/MM/dd HH:mm") ?? "")</p>
+            }
+            @if (canManage)
+            {
+                <form asp-action="SetExemptionCap" asp-route-id="@Model.BatchId" asp-route-returnTo="@listReturn" method="post" class="tw-exemption-form">
+                    <label for="exemptionCapAmount" class="a-field__label">سقف الإعفاء (الصفر أو الحقل الفارغ يوقف الطلبات)</label>
+                    <input id="exemptionCapAmount" name="exemptionCapAmount" type="number" min="0" step="0.01"
+                           value="@usage?.Cap?.ToString("0.################")" class="form-control form-control-sm" />
+                    @if (User.IsSuperAdmin())
+                    {
+                        <label class="tw-exemption-check"><input type="checkbox" name="confirmBelowUsage" value="true" /> تأكيد خفض السقف تحت المعتمد والمحجوز</label>
+                    }
+                    <button type="submit" class="btn btn-sm btn-outline-primary">حفظ السقف</button>
+                    <p class="tw-record-empty">خفض السقف تحت المعتمد والمحجوز يتطلب تأكيد مدير النظام.</p>
+                </form>
+            }
+            else
+            {
+                <p class="tw-record-empty">لديك صلاحية عرض فقط. تعديل السقف يتطلب صلاحية إدارة سقف الإعفاء.</p>
+            }
+        </details>
+        @if (!isConfigured || isExhausted)
+        {
+            <p class="tw-record-notice tw-record-notice--warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                <span>@(!isConfigured ? "طلبات الإعفاء متوقفة حتى يُحدد سقف أكبر من صفر." : "سقف الإعفاء مستنفد. لا تتوفر إعفاءات جديدة حالياً.")</span>
+            </p>
+        }
+    </section>
+}

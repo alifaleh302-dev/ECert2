@@ -1,0 +1,7 @@
+@model CourseBatch
+<div class="tw-stack">
+    <span><strong>@Model.OccupiedSeats</strong> @(Model.Capacity > 0 ? $"من {Model.Capacity}" : "(بلا حد)")</span>
+    @if (Model.WaitlistedCount > 0) { <span class="a-badge a-badge--warning">انتظار @Model.WaitlistedCount</span> }
+    else if (Model.Capacity > 0 && Model.RemainingSeats == 0) { <span class="a-badge a-badge--warning">المقاعد ممتلئة</span> }
+    <small>@(Model.FinalPrice <= 0 ? "مجاناً" : $"{Model.FinalPrice:N0} {Currency.Symbol}")</small>
+</div>

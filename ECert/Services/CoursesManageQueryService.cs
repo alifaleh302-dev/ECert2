@@ -27,10 +27,9 @@ public class CoursesManageQueryService
         CancellationToken ct = default)
     {
         IQueryable<Course> query = _db.Courses
+            .AsNoTracking()
             .Where(c => !c.IsDeleted)
-            .Include(c => c.Category)
-            .Include(c => c.Registrations)
-            .Include(c => c.Batches).ThenInclude(b => b.CourseInstructors).ThenInclude(ci => ci.Instructor);
+            .Include(c => c.Category);
         if (user is not null)
             query = query.InScope(user);
 

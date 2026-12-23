@@ -1,0 +1,30 @@
+@model Course
+@{
+    var published = Model.Status == CourseStatuses.Published;
+    var nextStatus = published ? CourseStatuses.Draft : CourseStatuses.Published;
+    var summaryId = ViewBag.CourseSummaryId as string;
+}
+<div class="tw-actions">
+    @if (!string.IsNullOrEmpty(summaryId))
+    {
+        <button type="button" class="btn tw-course-icon-button" data-tw-summary="@summaryId" aria-controls="@summaryId"
+                aria-expanded="false" aria-label="ملخص الدورة: @Model.CourseName"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+    }
+    @if (ViewBag.CanManage is true)
+    {
+        <details class="u-list-more tw-more">
+            <summary class="btn tw-course-icon-button" aria-label="إجراءات الدورة: @Model.CourseName"><i class="bi bi-three-dots" aria-hidden="true"></i></summary>
+            <div>
+                <a asp-action="Edit" asp-route-id="@Model.CourseId"><i class="bi bi-pencil" aria-hidden="true"></i> تعديل الدورة</a>
+                @if (CourseStatuses.CanTransition(Model.Status, nextStatus))
+                {
+                    <form asp-action="ChangeStatus" method="post">
+                        <input type="hidden" name="id" value="@Model.CourseId" />
+                        <input type="hidden" name="status" value="@nextStatus" />
+                        <button class="tw-menu-button" type="submit">@(published ? "إرجاع لمسودة" : "نشر الدورة")</button>
+                    </form>
+                }
+            </div>
+        </details>
+    }
+</div>

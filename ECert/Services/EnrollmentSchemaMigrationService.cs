@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS `ApplicationFees` (
     {
         await EnsureColumnAsync("CourseBatches", "CompletedAt", "DATETIME(6) NULL");
         await EnsureColumnAsync("CourseBatches", "CompletedBy", "VARCHAR(150) NULL");
+        await EnsureColumnAsync("CourseBatches", "RegistrationOpenDuringStudy", "TINYINT(1) NOT NULL DEFAULT 0");
     }
 
     /// <summary>One batch per course so existing offerings keep their dates, room and seats.</summary>

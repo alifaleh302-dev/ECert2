@@ -1,0 +1,14 @@
+@model CourseBatch
+@{
+    var tone = Model.Status switch
+    {
+        BatchStatuses.Open => "success",
+        BatchStatuses.InProgress or BatchStatuses.Published => "info",
+        BatchStatuses.Cancelled => "warning",
+        _ => "neutral"
+    };
+}
+<div class="tw-stack">
+    <span class="a-badge a-badge--@tone">@BatchStatuses.Label(Model.Status)</span>
+    @if (Model.Status != BatchStatuses.Open) { <small>@(Model.IsAcceptingApplications ? "التسجيل مفتوح" : "التسجيل مغلق")</small> }
+</div>

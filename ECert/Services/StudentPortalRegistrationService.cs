@@ -279,7 +279,8 @@ public class StudentPortalRegistrationService
 
         var batches = await _db.CourseBatches.AsNoTracking()
             .Include(b => b.Fees)
-            .Where(b => b.CourseId == course.CourseId && b.Status == BatchStatuses.Open)
+            .Where(b => b.CourseId == course.CourseId &&
+                (b.Status == BatchStatuses.Open || (b.Status == BatchStatuses.InProgress && b.RegistrationOpenDuringStudy)))
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .ToListAsync(ct);
@@ -321,7 +322,8 @@ public class StudentPortalRegistrationService
 
         var batches = await _db.CourseBatches.AsNoTracking()
             .Include(b => b.Fees)
-            .Where(b => b.CourseId == course.CourseId && b.Status == BatchStatuses.Open)
+            .Where(b => b.CourseId == course.CourseId &&
+                (b.Status == BatchStatuses.Open || (b.Status == BatchStatuses.InProgress && b.RegistrationOpenDuringStudy)))
             .OrderBy(b => b.StartDate ?? DateTime.MaxValue)
             .ThenBy(b => b.BatchId)
             .ToListAsync(ct);

@@ -17,6 +17,8 @@ public static class AdminPermissions
     public const string ViewApplications = "view-applications";
     public const string MessageApplicants = "message-applicants";
     public const string ManageBatches = "manage-batches";
+    public const string ReopenBatch = "reopen-batch";
+    public const string ManageBatchRegistrationDuringStudy = "manage-batch-registration-during-study";
     public const string ViewBatches = "view-batches";
     public const string ManageStudents = "manage-students";
     public const string ViewStudents = "view-students";
@@ -85,6 +87,8 @@ public static class AdminPermissions
         new(ViewApplications, "مشاهدة طلبات الالتحاق (قراءة فقط)", "إدارة التدريب"),
         new(MessageApplicants, "مراسلة المتقدمين يدوياً", "إدارة التدريب"),
         new(ManageBatches, "إدارة الدفعات", "إدارة التدريب"),
+        new(ReopenBatch, "إعادة فتح الدفعة المنتهية للتصحيح", "إدارة التدريب"),
+        new(ManageBatchRegistrationDuringStudy, "فتح وإيقاف التسجيل أثناء الدراسة", "إدارة التدريب"),
         new(ViewBatches, "مشاهدة الدفعات (قراءة فقط)", "إدارة التدريب"),
         new(ManageStudents, "إدارة الطلاب", "إدارة التدريب"),
         new(ViewStudents, "مشاهدة الطلاب (قراءة فقط)", "إدارة التدريب"),
@@ -156,7 +160,7 @@ public static class AdminPermissions
             // actions that now live on the application details page.
             ["Applications"] = new[] { ManageApplications, ViewApplications, MessageApplicants, ManageRegistrations, ViewRegistrations },
             ["IdentityReview"] = new[] { ManageApplications, ViewApplications, ManageStudents, ViewStudents },
-            ["BatchesManage"] = new[] { ManageBatches, ViewBatches, ManageExemptionControl, ViewExemptions, ApproveExemptions },
+            ["BatchesManage"] = new[] { ManageBatches, ViewBatches, ReopenBatch, ManageBatchRegistrationDuringStudy, ManageExemptionControl, ViewExemptions, ApproveExemptions },
             ["BatchReports"] = new[] { ManageBatches, ViewBatches },
             ["Students"] = new[] { ManageStudents, ViewStudents },
             ["CoursesManage"] = new[] { ManageCourses, ViewCourses },
@@ -298,6 +302,8 @@ public static class AdminPermissions
             new PermissionRow("طلبات الالتحاق", ViewApplications, ManageApplications, null),
             new PermissionRow("مراسلة المتقدمين", null, MessageApplicants, null),
             new PermissionRow("الدفعات", ViewBatches, ManageBatches, null),
+            new PermissionRow("إعادة فتح الدفعة المنتهية للتصحيح", null, ReopenBatch, null),
+            new PermissionRow("فتح وإيقاف التسجيل أثناء الدراسة", null, ManageBatchRegistrationDuringStudy, null),
             new PermissionRow("الطلاب", ViewStudents, ManageStudents, null),
             new PermissionRow("الدورات", ViewCourses, ManageCourses, null),
             new PermissionRow("المدربون", ViewInstructors, ManageInstructors, null),

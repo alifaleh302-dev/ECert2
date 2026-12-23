@@ -1,0 +1,13 @@
+@model CourseBatch
+@{
+    var opened = Model.RegistrationOpenDuringStudy;
+    var menu = ViewBag.RegistrationMenu is true;
+    var label = opened ? "إيقاف التسجيل أثناء الدراسة" : "فتح التسجيل أثناء الدراسة";
+    var confirmation = opened
+        ? "سيُوقف استقبال الطلبات الجديدة. ستبقى الدفعة جارية والطلبات الحالية محفوظة."
+        : "سيستطيع الطلاب إرسال طلبات التحاق جديدة. ستبقى الدفعة جارية.";
+}
+<form asp-action="SetRegistrationDuringStudy" asp-route-id="@Model.BatchId" asp-route-returnTo="@ViewBag.BatchListReturn" method="post">
+    <input type="hidden" name="open" value="@(opened ? "false" : "true")" />
+    <button type="submit" class="@(menu ? "tw-menu-button" : "btn btn-primary")" data-confirm="@confirmation">@label</button>
+</form>

@@ -77,24 +77,26 @@ public class BatchCodeTests
     }
 
     [Fact]
-    public async Task Duplicating_a_batch_allocates_a_new_code()
+    public async Task Batch_cannot_be_copied_from_details_or_the_retired_action()
     {
         var client = await SignInAdminAsync();
-        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة نسخ {Guid.NewGuid():N}"[..24]);
+        var courseId = await _fixture.Factory.CreateCourseAsync($"دورة بدون نسخ {Guid.NewGuid():N}"[..26]);
         var sourceId = await SeedBatchAsync(courseId, $"B-{DateTime.Now.Year}-LEGACY1");
+        var detailsPath = $"/BatchesManage/Details/{sourceId}";
 
-        var token = await client.FetchTokenAsync($"/BatchesManage/Details/{sourceId}");
+        var html = await client.GetStringAsync(detailsPath);
+        Assert.DoesNotContain("نسخ كدفعة جديدة", html);
+        Assert.DoesNotContain("/BatchesManage/Duplicate", html);
+
+        var token = await client.FetchTokenAsync(detailsPath);
         var response = await client.PostFormWithTokenAsync(
             token,
             $"/BatchesManage/Duplicate/{sourceId}",
             Array.Empty<KeyValuePair<string, string>>());
-        response.EnsureSuccessStatusCode();
-
-        var copy = await _fixture.Factory.WithDbAsync(db =>
-            db.CourseBatches.AsNoTracking()
-                .SingleAsync(b => b.CourseId == courseId && b.BatchId != sourceId));
-        Assert.NotEqual($"B-{DateTime.Now.Year}-LEGACY1", copy.BatchCode);
-        Assert.Matches($@"^{DateTime.Now.Year}-\d{{3,}}$", copy.BatchCode);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+        var count = await _fixture.Factory.WithDbAsync(db =>
+            db.CourseBatches.CountAsync(b => b.CourseId == courseId));
+        Assert.Equal(1, count);
     }
 
     [Fact]

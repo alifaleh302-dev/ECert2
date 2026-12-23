@@ -1,6 +1,8 @@
 using System.Data;
+using System.Security.Claims;
 using ECert.Data;
 using ECert.Models;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -37,6 +39,8 @@ public class EnrollmentWorkflowService
     private readonly ApplicationWhatsAppReviewService _whatsAppReviews;
     private readonly StudentEnrollmentStatusService _enrollmentStatus;
     private readonly NumberSequenceService _numbers;
+    private readonly IOutputCacheStore _publicCache;
+    private readonly ILogger<EnrollmentWorkflowService> _logger;
 
     public EnrollmentWorkflowService(
         ECertDbContext db,
@@ -48,7 +52,8 @@ public class EnrollmentWorkflowService
         ApplicationMessagingPolicy messagingPolicy,
         ApplicationWhatsAppReviewService whatsAppReviews,
         StudentEnrollmentStatusService enrollmentStatus,
-        NumberSequenceService numbers)
+        NumberSequenceService numbers,
+        IOutputCacheStore publicCache, ILogger<EnrollmentWorkflowService> logger)
     {
         _db = db;
         _students = students;
@@ -60,6 +65,8 @@ public class EnrollmentWorkflowService
         _whatsAppReviews = whatsAppReviews;
         _enrollmentStatus = enrollmentStatus;
         _numbers = numbers;
+        _publicCache = publicCache;
+        _logger = logger;
     }
 
     public async Task<Application> SubmitAsync(ApplicationSubmission submission, CancellationToken ct = default)
@@ -487,7 +494,9 @@ public class EnrollmentWorkflowService
         if (readiness.BlockingIssues.Count > 0)
             throw new InvalidOperationException(string.Join(" ", readiness.BlockingIssues));
 
+        var wasAccepting = batch.IsAcceptingApplications;
         batch.Status = BatchStatuses.Completed;
+        batch.RegistrationOpenDuringStudy = false;
         batch.CompletedAt = DateTime.Now;
         batch.CompletedBy = by;
         await _db.SaveChangesAsync(ct);
@@ -495,7 +504,75 @@ public class EnrollmentWorkflowService
         await _audit.LogAsync(by, "Complete", "Batch", batchId, null,
             $"Completed={readiness.CompletedCount}; Debtors={readiness.DebtorCount}; Outstanding={readiness.OutstandingBalance:0.##}");
         await transaction.CommitAsync(ct);
+        if (wasAccepting) await EvictPublicRegistrationAfterCommitAsync();
         return readiness.CompletedCount;
+    }
+
+    public async Task<bool> ReopenCompletedBatchAsync(int batchId, ClaimsPrincipal actor, string? reason,
+        CancellationToken ct = default)
+    {
+        if (!actor.HasPermission(AdminPermissions.ReopenBatch)) throw new UnauthorizedAccessException();
+        reason = reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > 500)
+            throw new InvalidOperationException("اكتب سبب إعادة فتح الدفعة (حتى 500 حرف).");
+
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
+        var batch = await LoadAndLockBatchAsync(batchId, ct);
+        if (batch is null) return false;
+        if (!actor.CanAccessCourse(batch.CourseId)) throw new UnauthorizedAccessException();
+        if (batch.Status != BatchStatuses.Completed)
+            throw new InvalidOperationException("هذا الإجراء متاح للدفعات المنتهية فقط.");
+        if (batch.Course is null || batch.Course.IsDeleted)
+            throw new InvalidOperationException("لا يمكن إعادة فتح دفعة لدورة محذوفة.");
+
+        var previous = $"{BatchStatuses.Completed}; ClosedAt={batch.CompletedAt:O}; ClosedBy={batch.CompletedBy}";
+        batch.Status = BatchStatuses.InProgress;
+        batch.RegistrationOpenDuringStudy = false;
+        batch.CompletedAt = null;
+        batch.CompletedBy = null;
+        await _audit.LogAsync(actor.Identity?.Name ?? "admin", "Reopen", "Batch", batchId, previous,
+            $"{BatchStatuses.InProgress}; Registration=Closed; Reason={reason}");
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> SetRegistrationDuringStudyAsync(int batchId, bool open, ClaimsPrincipal actor,
+        CancellationToken ct = default)
+    {
+        if (!actor.HasPermission(AdminPermissions.ManageBatchRegistrationDuringStudy)) throw new UnauthorizedAccessException();
+        await using var transaction = await BeginWorkflowTransactionAsync(ct);
+        var batch = await LoadAndLockBatchAsync(batchId, ct);
+        if (batch is null) return false;
+        if (!actor.CanAccessCourse(batch.CourseId)) throw new UnauthorizedAccessException();
+        if (batch.Status != BatchStatuses.InProgress)
+            throw new InvalidOperationException("هذا الإجراء متاح أثناء الدراسة فقط.");
+        if (batch.RegistrationOpenDuringStudy == open) return true;
+        if (open && (batch.Course is null || !batch.Course.IsPubliclyVisible))
+            throw new InvalidOperationException("انشر الدورة أولاً قبل فتح التسجيل.");
+        if (open && (!batch.StartDate.HasValue || !batch.EndDate.HasValue))
+            throw new InvalidOperationException("أدخل تاريخ بداية ونهاية الدفعة قبل فتح التسجيل.");
+
+        batch.RegistrationOpenDuringStudy = open;
+        await _audit.LogAsync(actor.Identity?.Name ?? "admin", "RegistrationWindow", "Batch", batchId,
+            open ? "Closed" : "Open", open ? "Open" : "Closed");
+        await transaction.CommitAsync(ct);
+        await EvictPublicRegistrationAfterCommitAsync();
+        return true;
+    }
+
+    // The normal save interceptor also evicts before an explicit transaction commits. Evict again
+    // after commit so a catalog read during the transaction cannot leave the prior window cached.
+    private async Task EvictPublicRegistrationAfterCommitAsync()
+    {
+        try
+        {
+            await _publicCache.EvictByTagAsync("public-courses", CancellationToken.None);
+            await _publicCache.EvictByTagAsync("public-home", CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not refresh the public course cache after a batch window update.");
+        }
     }
 
     /// <summary>Marks one accepted enrollment as completed; batch close no longer does this implicitly.</summary>
@@ -625,11 +702,14 @@ public class EnrollmentWorkflowService
             throw new InvalidOperationException(
                 $"توجد {openApplications} طلبات مفتوحة. أنهِ مراجعتها قبل إلغاء الدفعة.");
 
+        var wasAccepting = batch.IsAcceptingApplications;
         batch.Status = BatchStatuses.Cancelled;
+        batch.RegistrationOpenDuringStudy = false;
         await _db.SaveChangesAsync(ct);
 
         await _audit.LogAsync(by, "Cancel", "Batch", batchId, null, "Batch cancelled");
         await transaction.CommitAsync(ct);
+        if (wasAccepting) await EvictPublicRegistrationAfterCommitAsync();
     }
 
     /// <summary>Manually promotes as many waitlisted applicants as the batch has free seats.</summary>
@@ -1026,20 +1106,7 @@ public class EnrollmentWorkflowService
     /// <summary>Locks the batch row for the duration of the transaction and loads it with its course.</summary>
     private async Task<CourseBatch?> LoadAndLockBatchAsync(int batchId, CancellationToken ct)
     {
-        var connection = _db.Database.GetDbConnection();
-        if (connection.State != System.Data.ConnectionState.Open)
-            await connection.OpenAsync(ct);
-
-        await using (var command = connection.CreateCommand())
-        {
-            command.Transaction = _db.Database.CurrentTransaction?.GetDbTransaction();
-            command.CommandText = "SELECT `BatchId` FROM `CourseBatches` WHERE `BatchId` = @id FOR UPDATE";
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = "@id";
-            parameter.Value = batchId;
-            command.Parameters.Add(parameter);
-            await command.ExecuteScalarAsync(ct);
-        }
+        await BatchWorkflowLock.AcquireAsync(_db, batchId, ct);
 
         return await _db.CourseBatches
             .Include(b => b.Course)
