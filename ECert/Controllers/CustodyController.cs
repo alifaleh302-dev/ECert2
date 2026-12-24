@@ -219,6 +219,7 @@ public class CustodyController : Controller
     /// <summary>An approver approves a handover: the custody is debited and the main fund credited.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [ECert.Filters.ReturnToCaller]
     public async Task<IActionResult> Approve(int id, string? note)
     {
         if (!CanReviewAll) return Forbid();
@@ -257,6 +258,12 @@ public class CustodyController : Controller
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
+        // Claim the request first, so a double click cannot move the same handover twice.
+        var claimed = await _db.CustodyHandovers
+            .Where(h => h.CustodyHandoverId == handover.CustodyHandoverId && h.Status == CustodyHandoverStatus.Pending)
+            .ExecuteUpdateAsync(s => s.SetProperty(h => h.Status, CustodyHandoverStatus.Approved));
+        if (claimed == 0) return;
+
         // Debit the employee's custody (this is also the audit row for the handover) and move the
         // amount into the main fund as a general transfer, in one atomic step.
         _ledger.AddHandoverCustody(handover.UserId, handover.Amount, Actor, handover.CustodyHandoverId,
@@ -285,6 +292,7 @@ public class CustodyController : Controller
     /// <summary>An approver rejects a handover; nothing moves.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [ECert.Filters.ReturnToCaller]
     public async Task<IActionResult> Reject(int id, string? note)
     {
         if (!CanReviewAll) return Forbid();

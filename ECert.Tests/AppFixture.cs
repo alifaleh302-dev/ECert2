@@ -123,6 +123,20 @@ public static class Sections
             ViewExemptions, AdminPermissions.ApproveExemptions
         }),
         new("Approvals", "/Approvals", new[] { ApproveExpenses, ApproveRefunds, AdminPermissions.ApproveExemptions, AdminPermissions.ApproveCustody }),
+        new("Money", "/Money", new[]
+        {
+            ViewFinanceDashboard, ViewInvoices, ManageFinance, ViewPayments, ManagePayments, ViewReceivables,
+            ViewExpenses, ManageExpenses, ApproveExpenses, ManageRefunds, ApproveRefunds,
+            ViewExemptions, AdminPermissions.ApproveExemptions, ViewCustody, AdminPermissions.ApproveCustody,
+            ViewCashbox, ManageCashbox
+        }),
+        new("MoneyRecords", "/MoneyRecords", new[]
+        {
+            ViewFinanceDashboard, ViewInvoices, ManageFinance, ViewPayments, ManagePayments, ViewReceivables,
+            ViewExpenses, ManageExpenses, ApproveExpenses, ManageRefunds, ApproveRefunds,
+            ViewExemptions, AdminPermissions.ApproveExemptions, ViewCustody, AdminPermissions.ApproveCustody,
+            ViewCashbox, ManageCashbox
+        }),
         new("FinanceSettings", "/FinanceSettings", new[] { ManageFinanceSettings }),
         new("Reports", "/Reports/CourseRevenue", new[] { ViewReports }),
         new("SecuritySettings", "/SecuritySettings", new[] { ManageSecuritySettings }, SuperAdminOnly: true),

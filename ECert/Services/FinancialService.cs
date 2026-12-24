@@ -272,6 +272,14 @@ public class FinancialService
         if (invoice == null)
             return new RefundResult(false, "الفاتورة المرتبطة غير موجودة.");
 
+        // Claim the request first: of two simultaneous approvals only one updates a pending row, so
+        // the money cannot be paid out twice. The caller's rollback releases it if a check fails.
+        var claimed = await _db.Refunds
+            .Where(r => r.RefundId == refund.RefundId && r.Status == RefundStatus.PendingApproval)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RefundStatus.Approved));
+        if (claimed == 0)
+            return new RefundResult(false, "هذا الاسترداد ليس بانتظار الاعتماد.");
+
         // The money sits in the custody of the employee who requested the refund, so approval debits
         // that custody — not the approver's. A SuperAdmin who holds no custody of their own can still
         // approve. Legacy rows carry no requester, so fall back to the approver's custody.

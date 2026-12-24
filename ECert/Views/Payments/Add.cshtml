@@ -10,7 +10,14 @@
 <div class="page-header">
     <partial name="_PageHeader" />
     <div class="page-actions">
-        <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice?.InvoiceId" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للفاتورة</a>
+        @if (Url.IsLocalUrl(Model.ReturnUrl))
+        {
+            <a href="@Model.ReturnUrl" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> رجوع</a>
+        }
+        else
+        {
+            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invoice?.InvoiceId" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> العودة للفاتورة</a>
+        }
     </div>
 </div>
 
@@ -26,7 +33,7 @@
                 <strong>الدورة:</strong> @invoice?.CourseName — <strong>المتبقي:</strong> @((invoice?.RemainingAmount ?? 0m).ToString("N0")) @Currency.Symbol
             </div>
         </div>
-        <form asp-action="Add" method="post" id="paymentForm">
+        <form asp-action="Add" method="post" id="paymentForm" data-fin-once>
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="InvoiceId" />
             <input type="hidden" asp-for="ReturnUrl" />
@@ -36,22 +43,25 @@
 
             <div class="a-field">
                 <label asp-for="Amount" class="a-label a-label--required"></label>
-                <div class="input-group">
-                    <input asp-for="Amount" type="number" step="0.01" class="form-control" max="@invoice?.RemainingAmount" placeholder="0.00" />
-                    <span class="input-group-text">@Currency.Symbol</span>
-                </div>
+                <input asp-for="Amount" type="number" step="0.01" inputmode="decimal" autofocus required class="form-control fin-amount" max="@invoice?.RemainingAmount" placeholder="0.00" />
+                <button type="button" class="btn btn-sm btn-outline-primary w-100 mt-2" data-fin-target="#Amount"
+                        data-fin-fill="@((invoice?.RemainingAmount ?? 0m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))">
+                    كامل المتبقي: @((invoice?.RemainingAmount ?? 0m).ToString("N2")) @Currency.Symbol
+                </button>
                 <span asp-validation-for="Amount" class="a-error"></span>
             </div>
-            <div class="a-field">
-                <label asp-for="PaymentMethod" class="a-label a-label--required"></label>
-                <select asp-for="PaymentMethod" class="form-select" id="paymentMethod">
-                    <option value="Cash">نقد</option>
-                    <option value="BankTransfer">تحويل بنكي</option>
-                    <option value="EWallet">محفظة إلكترونية</option>
-                    <option value="Card">بطاقة</option>
-                </select>
-                <span asp-validation-for="PaymentMethod" class="a-error"></span>
-            </div>
+            <fieldset class="a-field">
+                <legend class="a-label">طريقة الدفع</legend>
+                <div class="fin-methods">
+                    @foreach (var (value, label) in new[] { ("Cash", "نقد"), ("BankTransfer", "تحويل بنكي"), ("EWallet", "محفظة"), ("Card", "بطاقة") })
+                    {
+                        <div class="d-grid">
+                            <input type="radio" class="btn-check" name="PaymentMethod" id="method-@value" value="@value" checked="@(value == "Cash")" />
+                            <label class="btn btn-outline-primary" for="method-@value">@label</label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
             <div class="a-field">
                 <label asp-for="Notes" class="a-label">ملاحظة اختيارية</label>
                 <textarea asp-for="Notes" class="form-control" rows="2" placeholder="ملاحظة اختيارية — تُطبع على السند"></textarea>

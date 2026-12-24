@@ -8,6 +8,11 @@
         ("Applications", "الطلبات", "bi-inbox"),
         ("Certificates", "الشهادات", "bi-award"),
     };
+    if (User.CanAccessSection("Money"))
+    {
+        // Finance users reach money screens more often than certificates.
+        items[2] = ("Money", "المالية", "bi-wallet2");
+    }
     if (User.CanAccessSection("Pos"))
     {
         items.Insert(2, ("Pos", "التحصيل", "bi-cash-coin"));

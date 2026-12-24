@@ -19,9 +19,10 @@ public class PaymentsApiController : ControllerBase
     private readonly FinancialLedgerService _ledger;
     private readonly SystemSettingsService _settings;
     private readonly PeriodLockService _periods;
+    private readonly EnrollmentWorkflowService _workflow;
     public PaymentsApiController(ECertDbContext db, AuditLogService audit, FinancialLedgerService ledger,
-        SystemSettingsService settings, PeriodLockService periods)
-    { _db = db; _audit = audit; _ledger = ledger; _settings = settings; _periods = periods; }
+        SystemSettingsService settings, PeriodLockService periods, EnrollmentWorkflowService workflow)
+    { _db = db; _audit = audit; _ledger = ledger; _settings = settings; _periods = periods; _workflow = workflow; }
 
     private bool HasPermission(string perm) => User.HasClaim(c => c.Type == "Permission" && c.Value == perm);
 
@@ -66,6 +67,9 @@ public class PaymentsApiController : ControllerBase
         if (invoice == null) return NotFound(ApiResponse.Fail("الفاتورة غير موجودة"));
         if (!CanAccess(invoice)) return Ok(ApiResponse.Fail("ليس لديك صلاحية الوصول"));
         if (invoice.Status == "Cancelled") return Ok(ApiResponse.Fail("لا يمكن تسجيل دفعة على فاتورة ملغية."));
+        if (invoice.Registration!.Status is EnrollmentStatuses.Withdrawn or EnrollmentStatuses.Cancelled
+            or EnrollmentStatuses.Rejected)
+            return Ok(ApiResponse.Fail("لا يمكن تسجيل دفعة على قيد منسحب أو ملغى."));
 
         if (await _periods.IsLockedAsync(DateTime.Now))
             return Ok(ApiResponse.Fail((await _periods.BlockedMessageAsync(DateTime.Now))!));
@@ -88,6 +92,14 @@ public class PaymentsApiController : ControllerBase
             CreatedAt = DateTime.Now
         };
 
+        // Lock the invoice and re-check, so two simultaneous requests cannot overpay it.
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT `InvoiceId` FROM `Invoices` WHERE `InvoiceId` = {invoice.InvoiceId} FOR UPDATE");
+        await _db.Entry(invoice).ReloadAsync();
+        if (req.Amount > invoice.TotalAmount - invoice.PaidAmount)
+            return Ok(ApiResponse.Fail("المبلغ أكبر من المتبقي!"));
+
         _db.Payments.Add(payment);
         await _db.SaveChangesAsync();
 
@@ -101,6 +113,8 @@ public class PaymentsApiController : ControllerBase
 
         await RecomputeInvoiceAsync(invoice);
         await _db.SaveChangesAsync();
+        await _workflow.TryActivateForInvoiceAsync(invoice.InvoiceId);
+        await transaction.CommitAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Create", "Payment", payment.PaymentId, null, $"Amount: {req.Amount}");
 
         return Ok(ApiResponse<object>.Ok(new { id = payment.PaymentId }, $"تم تسجيل دفعة بقيمة {req.Amount:N2} {await _settings.GetCurrencySymbolAsync()} بنجاح"));
@@ -125,14 +139,36 @@ public class PaymentsApiController : ControllerBase
         if (payment.IsCancelled)
             return Ok(ApiResponse.Ok("تم إلغاء الدفعة بنجاح"));
 
+        if (payment.Invoice.PaidAmount < payment.Amount)
+            return Ok(ApiResponse.Fail("لا يمكن إلغاء الدفعة لأن مبلغاً منها سبق استرداده."));
+
+        // Cancelling here cannot move an accepted enrollment back to "awaiting payment"; the web
+        // screen does that, so send the caller there instead of leaving it active and unpaid.
+        if (payment.Invoice.Registration!.Status == EnrollmentStatuses.Accepted
+            && payment.Invoice.PaidAmount - payment.Amount <= 0)
+            return Ok(ApiResponse.Fail("إلغاء هذه الدفعة يؤثر على قيد مقبول؛ ألغها من لوحة الإدارة."));
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT `PaymentId` FROM `Payments` WHERE `PaymentId` = {id} FOR UPDATE");
+        await _db.Entry(payment).ReloadAsync();
+        if (payment.IsCancelled)
+            return Ok(ApiResponse.Ok("تم إلغاء الدفعة بنجاح"));
+
         payment.IsCancelled = true;
         payment.CancellationReason = req?.Reason;
+        await _ledger.ReversePaymentCustodyAsync(payment, User.Identity?.Name ?? "System",
+            $"إلغاء دفعة على الفاتورة {payment.Invoice.InvoiceNumber}");
+        _ledger.AddAudit(User.Identity?.Name ?? "", FinancialActionTypes.Cancel, payment.Amount,
+            referenceType: nameof(Payment), referenceId: payment.PaymentId,
+            referenceNumber: payment.ReferenceNumber, details: $"إلغاء دفعة — السبب: {req?.Reason ?? "-"}");
         // A cancelled payment's receipt must stop verifying (see PaymentsController.Cancel).
         _ledger.VoidPaymentReceipt(payment);
 
         await _db.SaveChangesAsync();
         await RecomputeInvoiceAsync(payment.Invoice);
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Cancel", "Payment", id, null, $"Reason: {req?.Reason}");
 
         return Ok(ApiResponse.Ok("تم إلغاء الدفعة بنجاح"));

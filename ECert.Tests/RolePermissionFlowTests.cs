@@ -119,13 +119,17 @@ public class RolePermissionFlowTests
     }
 
     [Fact]
-    public async Task A_role_granting_three_permissions_opens_exactly_three_sections()
+    public async Task A_role_granting_three_permissions_opens_every_section_they_unlock()
     {
         // Regression: this used to show two menus because manage-finance mapped to no section.
         var granted = new[] { AdminPermissions.ManageRegistrations, AdminPermissions.IssueCertificates, AdminPermissions.ManageFinance };
         var expected = Sections.ExpectedFor(granted).Select(s => s.Name).ToHashSet();
 
-        Assert.Equal(3, expected.Count);
+        // ManageFinance unlocks the whole finance area, so the count is not pinned here; what matters
+        // is that each granted permission opens its own section and that finance is not skipped.
+        Assert.Contains("Applications", expected);
+        Assert.Contains("Certificates", expected);
+        Assert.Contains("Money", expected);
 
         var user = await CreateUserWithRoleAsync(granted);
         await AssertSectionsAsync(user, expected);

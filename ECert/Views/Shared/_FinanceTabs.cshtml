@@ -1,16 +1,18 @@
 @{
     var current = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
-    var hub = FinanceNavigation.HubOf(current);
-    var pages = hub is null ? new List<FinanceNavigation.Page>() : FinanceNavigation.VisiblePages(User, hub);
+    var tab = FinanceNavigation.TabOf(current);
+    var tabs = tab is null ? new List<FinanceNavigation.Page>() : FinanceNavigation.VisibleTabs(User);
 }
-@if (pages.Count > 1)
+@if (tabs.Count > 1)
 {
-    <nav class="nav nav-pills flex-nowrap overflow-auto gap-1 mb-3" aria-label="@hub!.Label">
-        @foreach (var item in pages)
+    <nav class="fin-tabs" aria-label="أقسام المالية">
+        @foreach (var item in tabs)
         {
-            var active = string.Equals(current, item.Controller, StringComparison.OrdinalIgnoreCase);
-            <a class="nav-link text-nowrap @(active ? "active" : "")" aria-current="@(active ? "page" : null)"
-               asp-controller="@item.Controller" asp-action="Index"><i class="bi @item.Icon" aria-hidden="true"></i> @item.Label</a>
+            var active = item.Controller == tab;
+            <a class="fin-tabs__item @(active ? "is-active" : "")" aria-current="@(active ? "page" : null)"
+               asp-controller="@item.Controller" asp-action="Index">
+                <i class="bi @item.Icon" aria-hidden="true"></i><span>@item.Label</span>
+            </a>
         }
     </nav>
 }
