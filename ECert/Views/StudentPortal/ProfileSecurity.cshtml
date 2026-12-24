@@ -48,7 +48,7 @@
             </span>
         </div>
 
-        <form asp-action="ChangePassword" method="post" data-requires-network novalidate>
+        <form asp-action="ChangePassword" method="post" data-requires-network novalidate data-password-form>
             <input type="hidden" name="Token" value="@passwordOtp.Token" />
 
             <div asp-validation-summary="ModelOnly" class="pt-alert is-error" role="alert"></div>
@@ -70,12 +70,22 @@
                 <div class="pt-field">
                     <label for="NewPassword">كلمة المرور الجديدة</label>
                     <input id="NewPassword" name="NewPassword" type="password" class="pt-input is-ltr"
-                           autocomplete="new-password" required />
+                           autocomplete="new-password" required data-password-new
+                           aria-describedby="profile-password-feedback" />
+                    <span id="profile-password-feedback" data-password-new-feedback
+                          class="pt-hint text-danger d-block" role="status" aria-live="polite"></span>
+                    <div class="pw-strength" data-password-strength data-level="0">
+                        <span class="pw-strength__bars" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span class="pw-strength__label" data-password-strength-label role="status" aria-live="polite"></span>
+                    </div>
                 </div>
                 <div class="pt-field">
                     <label for="ConfirmPassword">تأكيد كلمة المرور</label>
                     <input id="ConfirmPassword" name="ConfirmPassword" type="password" class="pt-input is-ltr"
-                           autocomplete="new-password" required />
+                           autocomplete="new-password" required data-password-confirm
+                           aria-describedby="profile-password-confirm-feedback" />
+                    <span id="profile-password-confirm-feedback" data-password-confirm-feedback
+                          class="pt-hint text-danger d-block" role="status" aria-live="polite"></span>
                 </div>
             </div>
 

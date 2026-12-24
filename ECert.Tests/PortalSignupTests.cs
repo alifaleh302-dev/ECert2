@@ -182,6 +182,35 @@ public class PortalSignupTests
         Assert.Null(student.UniversityId);
     }
     [Fact]
+    public async Task Password_step_ships_client_side_policy_hooks()
+    {
+        var client = AppClient.Create(Factory);
+        var verified = await RunSignupUntilVerifiedAsync(client, NewPhone());
+        Assert.Equal("/portal/signup/details", verified.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var chain = await AcademicChainAsync();
+        var detailsToken = await client.FetchTokenAsync("/portal/signup/details");
+        var details = await client.PostFormWithTokenAsync(detailsToken, "/portal/signup/details", new[]
+        {
+            new KeyValuePair<string, string>("FullNameArabic", "اسم التحقق"),
+            new KeyValuePair<string, string>("FullNameEnglish", "Policy Hooks"),
+            new KeyValuePair<string, string>("Gender", "Male"),
+            new KeyValuePair<string, string>("UniversityId", chain.UniversityId.ToString()),
+            new KeyValuePair<string, string>("CollegeId", chain.CollegeId.ToString()),
+            new KeyValuePair<string, string>("AcademicSpecializationId", chain.SpecializationId.ToString()),
+            new KeyValuePair<string, string>("AcademicLevel", chain.Level)
+        });
+        Assert.Equal("/portal/signup/password", details.RequestMessage?.RequestUri?.AbsolutePath);
+
+        var html = await details.Content.ReadAsStringAsync();
+        Assert.Contains("data-password-form", html);
+        Assert.Contains("data-password-new", html);
+        Assert.Contains("data-password-confirm", html);
+        Assert.Contains("data-password-strength", html);
+        Assert.Contains("/js/password-policy.js", html);
+    }
+
+    [Fact]
     public async Task The_portal_otp_route_is_gone()
     {
         var client = AppClient.Create(Factory);
