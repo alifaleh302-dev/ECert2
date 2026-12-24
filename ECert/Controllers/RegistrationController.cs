@@ -328,6 +328,7 @@ public class RegistrationController : Controller
             BatchCode = application.Batch?.BatchCode,
             Phone = application.SubmittedPhone ?? string.Empty,
             ManageUrl = Url.Action(nameof(Manage), new { token = result.AccessToken }) ?? string.Empty,
+            ActivateUrl = Url.Action("Activate", "StudentAuth", new { token = result.AccessToken }) ?? string.Empty,
             Waitlisted = application.Stage == ApplicationStages.Waitlisted
         });
     }

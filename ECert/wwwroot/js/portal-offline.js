@@ -30,8 +30,8 @@
     ];
     var AUTH_PATHS = [
         '/portal/login',
-        '/portal/otp',
-        '/portal/verify',
+    '/portal/signup',
+            '/portal/verify',
         '/portal/forgot-password',
         '/portal/set-password',
         '/portal/reset-password',

@@ -37,6 +37,11 @@ public class OtpPolicySettingsTests
         Assert.Equal(5, policy.MaxSendsPerWindow);
         Assert.Equal(15, policy.WindowMinutes);
         Assert.Equal(60, policy.ResendCooldownSeconds);
+        Assert.Equal(5, policy.GuestMaxSendsPerWindow);
+        Assert.Equal(15, policy.GuestWindowMinutes);
+        Assert.Equal(3, policy.GuestMaxSendsPerHour);
+        Assert.Equal(0, policy.GuestMaxSendsPerHourPerIp);
+        Assert.True(policy.GuestOtpSendingEnabled);
     }
 
     [Fact]
@@ -60,7 +65,12 @@ public class OtpPolicySettingsTests
             ["MaxAttempts"] = "3",
             ["MaxSendsPerWindow"] = "2",
             ["WindowMinutes"] = "20",
-            ["ResendCooldownSeconds"] = "30"
+            ["ResendCooldownSeconds"] = "30",
+            ["GuestMaxSendsPerWindow"] = "4",
+            ["GuestWindowMinutes"] = "30",
+            ["GuestMaxSendsPerHour"] = "2",
+            ["GuestMaxSendsPerHourPerIp"] = "40",
+            ["GuestOtpSendingEnabled"] = "true"
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -71,6 +81,11 @@ public class OtpPolicySettingsTests
         Assert.Equal(2, stored.MaxSendsPerWindow);
         Assert.Equal(20, stored.WindowMinutes);
         Assert.Equal(30, stored.ResendCooldownSeconds);
+        Assert.Equal(4, stored.GuestMaxSendsPerWindow);
+        Assert.Equal(30, stored.GuestWindowMinutes);
+        Assert.Equal(2, stored.GuestMaxSendsPerHour);
+        Assert.Equal(40, stored.GuestMaxSendsPerHourPerIp);
+        Assert.True(stored.GuestOtpSendingEnabled);
         Assert.False(string.IsNullOrWhiteSpace(stored.UpdatedBy));
 
         await ResetPolicyAsync();
@@ -89,7 +104,12 @@ public class OtpPolicySettingsTests
             ["MaxAttempts"] = "5",
             ["MaxSendsPerWindow"] = "5",
             ["WindowMinutes"] = "15",
-            ["ResendCooldownSeconds"] = "60"
+            ["ResendCooldownSeconds"] = "60",
+            ["GuestMaxSendsPerWindow"] = "5",
+            ["GuestWindowMinutes"] = "15",
+            ["GuestMaxSendsPerHour"] = "3",
+            ["GuestMaxSendsPerHourPerIp"] = "0",
+            ["GuestOtpSendingEnabled"] = "true"
         });
 
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
@@ -112,7 +132,12 @@ public class OtpPolicySettingsTests
             ["MaxAttempts"] = "5",
             ["MaxSendsPerWindow"] = "5",
             ["WindowMinutes"] = "15",
-            ["ResendCooldownSeconds"] = "120"
+            ["ResendCooldownSeconds"] = "120",
+            ["GuestMaxSendsPerWindow"] = "5",
+            ["GuestWindowMinutes"] = "15",
+            ["GuestMaxSendsPerHour"] = "3",
+            ["GuestMaxSendsPerHourPerIp"] = "0",
+            ["GuestOtpSendingEnabled"] = "true"
         });
 
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
@@ -209,7 +234,7 @@ public class OtpPolicySettingsTests
         await Factory.SeedPortalStudentAsync(phone);
         var client = AppClient.Create(Factory);
 
-        var response = await client.PostFormAsync("/portal/otp", "/portal/otp",
+        var response = await client.PostFormAsync("/portal/forgot-password", "/portal/forgot-password",
             new Dictionary<string, string> { ["Identifier"] = phone });
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
@@ -247,6 +272,11 @@ public class OtpPolicySettingsTests
         policy.MaxSendsPerWindow = 5;
         policy.WindowMinutes = 15;
         policy.ResendCooldownSeconds = 60;
+        policy.GuestMaxSendsPerWindow = 5;
+        policy.GuestWindowMinutes = 15;
+        policy.GuestMaxSendsPerHour = 3;
+        policy.GuestMaxSendsPerHourPerIp = 0;
+        policy.GuestOtpSendingEnabled = true;
     });
 
     private static async Task<(bool Ok, string Token)> RequestCodeAsync(AppClient client, string identifier)

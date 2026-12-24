@@ -9,6 +9,7 @@ public class PortalLoginViewModel
     [Display(Name = "رقم الواتساب أو البريد الإلكتروني")]
     public string Identifier { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "أدخل كلمة المرور")]
     [Display(Name = "كلمة المرور")]
     public string? Password { get; set; }
 

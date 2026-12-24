@@ -15,11 +15,15 @@ public class ApplicationPhoneVerification
     public const string PurposeSubmit = "Submit";
     public const string PurposeManage = "Manage";
 
+    /// <summary>Proves the applicant owns the phone so his portal account can be created without staff.</summary>
+    public const string PurposeActivate = "Activate";
+
+    /// <summary>Proves ownership of the phone before a brand-new portal account is created.</summary>
+    public const string PurposeSignup = "Signup";
+
     public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan VerifiedWindow = TimeSpan.FromMinutes(30);
     public const int MaxAttempts = 5;
-    public const int MaxSendsPerWindow = 5;
-    public static readonly TimeSpan SendWindow = TimeSpan.FromMinutes(15);
 
     [Key]
     public int ApplicationPhoneVerificationId { get; set; }

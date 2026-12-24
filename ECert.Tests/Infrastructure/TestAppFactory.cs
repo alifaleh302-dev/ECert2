@@ -1,3 +1,4 @@
+using ECert.Models;
 using ECert.Data;
 using ECert.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -359,6 +360,61 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>, IAsyncDispo
         await db.SaveChangesAsync();
         return invoice.InvoiceId;
     }
+
+    /// <summary>
+    /// Guarantees one active university → college → specialization chain with its levels and returns
+    /// it, so profile-completion forms can be posted with a valid academic selection.
+    /// </summary>
+    public Task<(int UniversityId, int CollegeId, int SpecializationId, string Level)> EnsureAcademicCatalogAsync() =>
+        WithDbAsync(async db =>
+        {
+            var specialization = await db.AcademicSpecializations
+                .OrderBy(s => s.AcademicSpecializationId)
+                .FirstOrDefaultAsync(s => s.IsActive);
+
+            if (specialization is null)
+            {
+                var university = new University { UniversityName = "جامعة الاختبار" };
+                db.Universities.Add(university);
+                await db.SaveChangesAsync();
+
+                var college = new College
+                {
+                    UniversityId = university.UniversityId,
+                    CollegeName = "كلية الاختبار"
+                };
+                db.Colleges.Add(college);
+                await db.SaveChangesAsync();
+
+                specialization = new AcademicSpecialization
+                {
+                    CollegeId = college.CollegeId,
+                    SpecializationName = "تخصص الاختبار"
+                };
+                db.AcademicSpecializations.Add(specialization);
+                await db.SaveChangesAsync();
+
+                db.AcademicLevelOptions.AddRange(AcademicLevelCatalog.Levels.Select((name, index) =>
+                    new AcademicLevelOption
+                    {
+                        AcademicSpecializationId = specialization.AcademicSpecializationId,
+                        LevelName = name,
+                        SortOrder = index
+                    }));
+                await db.SaveChangesAsync();
+            }
+
+            var collegeRow = await db.Colleges.AsNoTracking()
+                .FirstAsync(c => c.CollegeId == specialization.CollegeId);
+            var level = await db.AcademicLevelOptions.AsNoTracking()
+                .Where(l => l.AcademicSpecializationId == specialization.AcademicSpecializationId && l.IsActive)
+                .OrderBy(l => l.SortOrder)
+                .Select(l => l.LevelName)
+                .FirstAsync();
+
+            return (collegeRow.UniversityId, collegeRow.CollegeId,
+                specialization.AcademicSpecializationId, level);
+        });
 
     /// <summary>
     /// Creates a student with one enrollment (and optionally an invoice and a certificate), so the

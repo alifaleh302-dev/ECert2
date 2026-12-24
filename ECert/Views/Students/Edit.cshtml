@@ -19,7 +19,7 @@
 
 <div class="a-card a-card--narrow">
     <div class="a-card__body">
-        <form asp-action="Edit" asp-route-id="@Model.StudentId" method="post">
+        <form asp-action="Edit" asp-route-id="@Model.StudentId" method="post" data-academic-cascade>
             @Html.AntiForgeryToken()
             <div role="alert" aria-live="polite">
                 <div asp-validation-summary="ModelOnly" class="a-error mb-3"></div>
@@ -57,7 +57,7 @@
             <div class="a-form__grid a-form__grid--2">
                 <div class="a-field">
                     <label class="a-label" for="universityId">الجامعة</label>
-                    <select id="universityId" name="universityId" class="form-select" data-edit-university>
+                    <select id="universityId" name="universityId" class="form-select" data-cascade-university>
                         <option value="">بدون بيانات جامعية</option>
                         @foreach (var university in universities)
                         {
@@ -67,7 +67,7 @@
                 </div>
                 <div class="a-field">
                     <label class="a-label" for="collegeId">الكلية</label>
-                    <select id="collegeId" name="collegeId" class="form-select" data-edit-college>
+                    <select id="collegeId" name="collegeId" class="form-select" data-cascade-college>
                         <option value="">اختر الكلية</option>
                         @foreach (var college in colleges)
                         {
@@ -77,7 +77,7 @@
                 </div>
                 <div class="a-field">
                     <label class="a-label" for="academicSpecializationId">التخصص</label>
-                    <select id="academicSpecializationId" name="academicSpecializationId" class="form-select" data-edit-specialization>
+                    <select id="academicSpecializationId" name="academicSpecializationId" class="form-select" data-cascade-specialization>
                         <option value="">اختر التخصص</option>
                         @foreach (var specialization in specializations)
                         {
@@ -87,7 +87,7 @@
                 </div>
                 <div class="a-field">
                     <label class="a-label" for="academicLevel">المستوى الدراسي</label>
-                    <select id="academicLevel" name="academicLevel" class="form-select" data-edit-level>
+                    <select id="academicLevel" name="academicLevel" class="form-select" data-cascade-level>
                         <option value="">اختر المستوى</option>
                         @foreach (var level in levels)
                         {
@@ -111,37 +111,5 @@
 </div>
 
 @section Scripts {
-    <script>
-        (() => {
-            const university = document.querySelector('[data-edit-university]');
-            const college = document.querySelector('[data-edit-college]');
-            const specialization = document.querySelector('[data-edit-specialization]');
-            const level = document.querySelector('[data-edit-level]');
-
-            const filter = (select, attribute, parent) => {
-                const value = parent.value;
-                [...select.options].forEach(option => {
-                    if (!option.value) return;
-                    const parentId = option.dataset[attribute];
-                    option.hidden = Boolean(value) && parentId && parentId !== value;
-                });
-            };
-
-            university?.addEventListener('change', () => {
-                college.value = '';
-                specialization.value = '';
-                level.value = '';
-                filter(college, 'universityId', university);
-            });
-            college?.addEventListener('change', () => {
-                specialization.value = '';
-                level.value = '';
-                filter(specialization, 'collegeId', college);
-            });
-            specialization?.addEventListener('change', () => {
-                level.value = '';
-                filter(level, 'specializationId', specialization);
-            });
-        })();
-    </script>
+    <script src="~/js/academic-cascade.js" asp-append-version="true"></script>
 }

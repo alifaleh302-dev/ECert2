@@ -45,6 +45,42 @@ public class OtpPolicy
     [Display(Name = "الانتظار قبل إعادة الإرسال (ثوانٍ)")]
     public int ResendCooldownSeconds { get; set; } = 60;
 
+    /// <summary>
+    /// Codes a guest may request for one application purpose (submit, edit, activate) inside
+    /// <see cref="GuestWindowMinutes"/>. Guest codes have no account yet, so they are throttled by
+    /// destination and client address instead of by student.
+    /// </summary>
+    [Range(1, 50, ErrorMessage = "عدد إرسالات رموز الطلبات يجب أن يكون بين 1 و50.")]
+    [Display(Name = "أقصى إرسال لرموز الطلبات في النافذة")]
+    public int GuestMaxSendsPerWindow { get; set; } = 5;
+
+    /// <summary>Length of the window the guest per-purpose quota is counted over.</summary>
+    [Range(1, 1440, ErrorMessage = "طول نافذة رموز الطلبات يجب أن يكون بين دقيقة و1440 دقيقة.")]
+    [Display(Name = "طول نافذة رموز الطلبات (دقائق)")]
+    public int GuestWindowMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// Ceiling for one phone across every guest purpose, so a number cannot be flooded by opening
+    /// several applications or sessions.
+    /// </summary>
+    [Range(1, 100, ErrorMessage = "سقف رموز الطلبات لكل رقم في الساعة يجب أن يكون بين 1 و100.")]
+    [Display(Name = "أقصى رموز طلبات لكل رقم في الساعة")]
+    public int GuestMaxSendsPerHour { get; set; } = 3;
+
+    /// <summary>
+    /// Ceiling for one client address across all guest numbers, so a single source cannot spread
+    /// sends over many destinations. Applies inside the service because the ASP.NET request limiter
+    /// is fixed at startup. Zero disables it: behind a shared proxy every visitor resolves to the
+    /// proxy address, and a low value would then throttle the whole site.
+    /// </summary>
+    [Range(0, 1000, ErrorMessage = "سقف رموز الطلبات من عنوان واحد في الساعة يجب أن يكون بين 0 و1000.")]
+    [Display(Name = "أقصى رموز طلبات من عنوان واحد في الساعة (0 = غير مفعّل)")]
+    public int GuestMaxSendsPerHourPerIp { get; set; }
+
+    /// <summary>Emergency switch: when off, no guest application code is issued at all.</summary>
+    [Display(Name = "إرسال رموز الطلبات مفعّل")]
+    public bool GuestOtpSendingEnabled { get; set; } = true;
+
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
     [StringLength(150)]

@@ -1,0 +1,115 @@
+@model PortalSignupDetailsViewModel
+@{
+    Layout = "_PortalAuthLayout";
+    ViewData["Title"] = "بياناتك";
+}
+
+<div class="pt-auth__steps" aria-label="خطوات إنشاء الحساب">
+    <span>1. الرقم</span>
+    <span>2. الرمز</span>
+    <span class="is-current">3. البيانات</span>
+    <span>4. كلمة المرور</span>
+</div>
+
+<h1>بياناتك الشخصية</h1>
+<p class="pt-lead">تم تأكيد رقمك. أدخل اسمك وبيانات جامعتك كما في أوراقك الرسمية.</p>
+
+<form asp-controller="PortalSignup" asp-action="Details" method="post" novalidate data-academic-cascade>
+    <div asp-validation-summary="ModelOnly" class="pt-alert is-error" role="alert"></div>
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="pt-alert is-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>@Model.Error</span></div>
+    }
+
+    <div class="pt-field">
+        <label asp-for="FullNameArabic">الاسم بالعربية</label>
+        <input asp-for="FullNameArabic" class="pt-input" maxlength="100" autocomplete="name" autofocus />
+        <span asp-validation-for="FullNameArabic" class="pt-hint text-danger d-block"></span>
+    </div>
+
+    <div class="pt-field">
+        <label asp-for="FullNameEnglish">الاسم بالإنجليزية</label>
+        <input asp-for="FullNameEnglish" class="pt-input is-ltr" maxlength="100" autocomplete="name" />
+        <span asp-validation-for="FullNameEnglish" class="pt-hint text-danger d-block"></span>
+    </div>
+
+    <div class="pt-field">
+        <label asp-for="Gender">الجنس</label>
+        <select asp-for="Gender" class="pt-input">
+            <option value="">اختر</option>
+            <option value="Male">ذكر</option>
+            <option value="Female">أنثى</option>
+        </select>
+    </div>
+
+    @if (Model.Universities.Count > 0 && Model.Colleges.Count > 0 &&
+         Model.Specializations.Count > 0 && Model.Levels.Count > 0)
+    {
+        <div class="pt-field">
+            <label asp-for="UniversityId">الجامعة</label>
+            <select asp-for="UniversityId" class="pt-input" data-cascade-university>
+                <option value="">اختر الجامعة</option>
+                @foreach (var university in Model.Universities)
+                {
+                    <option value="@university.Id">@university.Name</option>
+                }
+            </select>
+            <span asp-validation-for="UniversityId" class="pt-hint text-danger d-block"></span>
+        </div>
+
+        <div class="pt-field">
+            <label asp-for="CollegeId">الكلية</label>
+            <select asp-for="CollegeId" class="pt-input" data-cascade-college>
+                <option value="">اختر الكلية</option>
+                @foreach (var college in Model.Colleges)
+                {
+                    <option value="@college.Id" data-university-id="@college.ParentId">@college.Name</option>
+                }
+            </select>
+            <span asp-validation-for="CollegeId" class="pt-hint text-danger d-block"></span>
+        </div>
+
+        <div class="pt-field">
+            <label asp-for="AcademicSpecializationId">التخصص</label>
+            <select asp-for="AcademicSpecializationId" class="pt-input" data-cascade-specialization>
+                <option value="">اختر التخصص</option>
+                @foreach (var specialization in Model.Specializations)
+                {
+                    <option value="@specialization.Id" data-college-id="@specialization.ParentId">@specialization.Name</option>
+                }
+            </select>
+            <span asp-validation-for="AcademicSpecializationId" class="pt-hint text-danger d-block"></span>
+        </div>
+
+        <div class="pt-field">
+            <label asp-for="AcademicLevel">المستوى الدراسي</label>
+            <select asp-for="AcademicLevel" class="pt-input" data-cascade-level>
+                <option value="">اختر المستوى</option>
+                @foreach (var level in Model.Levels)
+                {
+                    <option value="@level.Name" data-specialization-id="@level.ParentId">@level.Name</option>
+                }
+            </select>
+            <span asp-validation-for="AcademicLevel" class="pt-hint text-danger d-block"></span>
+        </div>
+    }
+    else
+    {
+        <p class="pt-hint">لم يعرّف المركز قائمة الجامعات والتخصصات بعد، لذا تُستكمل بياناتك الأكاديمية لاحقًا من ملفك الشخصي.</p>
+    }
+
+    <div class="pt-field">
+        <label asp-for="Email">البريد الإلكتروني (اختياري)</label>
+        <input asp-for="Email" class="pt-input is-ltr" inputmode="email" autocomplete="email" maxlength="150" />
+        <span asp-validation-for="Email" class="pt-hint text-danger d-block"></span>
+        <p class="pt-hint">يمكنك إضافته الآن أو لاحقًا من ملفك الشخصي.</p>
+    </div>
+
+    <button type="submit" class="pt-btn is-primary is-block">
+        <i class="bi bi-arrow-left"></i> متابعة
+    </button>
+</form>
+
+@section Scripts {
+    <script src="~/js/academic-cascade.js" asp-append-version="true"></script>
+}

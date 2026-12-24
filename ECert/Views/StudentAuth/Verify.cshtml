@@ -31,6 +31,7 @@
     <div class="pt-alert is-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>@Model.Error</span></div>
 }
 
+
 <form asp-controller="StudentAuth" asp-action="Verify" method="post" novalidate>
     <input type="hidden" asp-for="Token" />
     <input type="hidden" asp-for="MaskedDestination" />
@@ -70,8 +71,8 @@
         <li>قد يصل الرمز من رقم غير محفوظ في جهات اتصالك — افتح واتساب وابحث عن رسالة من المركز.</li>
         <li>الرمز صالح @Model.TtlMinutes دقائق فقط؛ إن انتهت المدة فاطلب رمزًا جديدًا من زر «إعادة إرسال الرمز».</li>
         <li>تأكد أن الرقم يستقبل واتساب فعلًا؛ بعض الأرقام لا تدعمه.</li>
-        <li>إن لم يكن حسابك مفعّلًا بعد فاستخدم <a asp-controller="StudentAuth" asp-action="Otp">تفعيل الحساب</a>.</li>
+        <li>إن لم يكن حسابك منشأً بعد فاستخدم <a asp-controller="PortalSignup" asp-action="Index">إنشاء حساب</a>.</li>
     </ul>
 </details>
 
-<p class="pt-auth__alt">الرقم غير صحيح أو تريد استخدام رقم آخر؟ <a asp-controller="StudentAuth" asp-action="Otp">ابدأ من جديد</a></p>
+<p class="pt-auth__alt">الرقم غير صحيح أو تريد استخدام رقم آخر؟ <a asp-controller="StudentAuth" asp-action="ForgotPassword">ابدأ من جديد</a></p>

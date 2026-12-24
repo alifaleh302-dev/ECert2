@@ -1,0 +1,43 @@
+@model PortalSignupVerifyViewModel
+@{
+    Layout = "_PortalAuthLayout";
+    ViewData["Title"] = "تأكيد الرقم";
+}
+
+<div class="pt-auth__steps" aria-label="خطوات إنشاء الحساب">
+    <span>1. الرقم</span>
+    <span class="is-current">2. الرمز</span>
+    <span>3. البيانات</span>
+    <span>4. كلمة المرور</span>
+</div>
+
+<h1>أدخل رمز التحقق</h1>
+<p class="pt-lead">أرسلنا رمزًا مكوّنًا من 6 أرقام إلى <strong class="is-ltr">@Model.MaskedPhone</strong> على واتساب.</p>
+
+
+<form asp-controller="PortalSignup" asp-action="Verify" method="post" novalidate>
+    <input type="hidden" asp-for="Token" />
+    <input type="hidden" asp-for="MaskedPhone" />
+
+    <div asp-validation-summary="ModelOnly" class="pt-alert is-error" role="alert"></div>
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="pt-alert is-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>@Model.Error</span></div>
+    }
+
+    <div class="pt-field">
+        <label asp-for="Code">رمز التحقق</label>
+        <input asp-for="Code" class="pt-input is-ltr is-code" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="6" placeholder="000000" autofocus />
+        <span asp-validation-for="Code" class="pt-hint text-danger d-block"></span>
+        <p class="pt-hint">الرمز صالح 5 دقائق. إذا لم يصل، أعد المحاولة بعد قليل.</p>
+    </div>
+
+    <button type="submit" class="pt-btn is-primary is-block">
+        <i class="bi bi-check2-circle"></i> تأكيد الرمز
+    </button>
+</form>
+
+<p class="pt-auth__alt">
+    <a asp-controller="PortalSignup" asp-action="Index">تغيير الرقم</a>
+</p>

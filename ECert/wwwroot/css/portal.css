@@ -1533,3 +1533,49 @@ html.is-standalone .pwa-install { display: none !important; }
         scroll-behavior: auto !important;
     }
 }
+
+/* Signup wizard: a four-step trail and channel choices that read as one decision. */
+.pt-auth__steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-bottom: 1rem;
+    font-size: .78rem;
+}
+.pt-auth__steps span {
+    padding: .25rem .6rem;
+    border-radius: 999px;
+    background: var(--pt-surface-2, #f3f4f6);
+    color: var(--pt-muted, #6b7280);
+    white-space: nowrap;
+}
+.pt-auth__steps span.is-current {
+    background: var(--pt-primary, #0f766e);
+    color: #fff;
+    font-weight: 600;
+}
+
+.pt-choice-list {
+    display: grid;
+    gap: .5rem;
+}
+.pt-choice {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .75rem .9rem;
+    border: 1px solid var(--pt-border, #e5e7eb);
+    border-radius: .75rem;
+    cursor: pointer;
+}
+.pt-choice input { margin: 0; }
+.pt-choice span { display: grid; line-height: 1.35; }
+.pt-choice small { color: var(--pt-muted, #6b7280); }
+.pt-choice.is-selected {
+    border-color: var(--pt-primary, #0f766e);
+    box-shadow: 0 0 0 1px var(--pt-primary, #0f766e) inset;
+}
+.pt-choice.is-disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}

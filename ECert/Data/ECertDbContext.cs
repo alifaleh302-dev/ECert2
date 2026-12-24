@@ -763,5 +763,10 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         otpPolicy.Property(p => p.MaxSendsPerWindow).HasDefaultValue(5);
         otpPolicy.Property(p => p.WindowMinutes).HasDefaultValue(15);
         otpPolicy.Property(p => p.ResendCooldownSeconds).HasDefaultValue(60);
+        otpPolicy.Property(p => p.GuestMaxSendsPerWindow).HasDefaultValue(5);
+        otpPolicy.Property(p => p.GuestWindowMinutes).HasDefaultValue(15);
+        otpPolicy.Property(p => p.GuestMaxSendsPerHour).HasDefaultValue(3);
+        otpPolicy.Property(p => p.GuestMaxSendsPerHourPerIp).HasDefaultValue(0);
+        otpPolicy.Property(p => p.GuestOtpSendingEnabled).HasDefaultValue(true);
     }
 }

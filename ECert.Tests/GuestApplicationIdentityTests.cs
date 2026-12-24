@@ -583,7 +583,7 @@ public class GuestApplicationIdentityTests
         Assert.Equal(ApplicationPhoneVerification.ChannelStaff,
             await Factory.WithDbAsync(db => db.ApplicationPhoneVerifications
                 .Where(v => v.ApplicationId == app.ApplicationId).Select(v => v.Channel).SingleAsync()));
-        Assert.Null(Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(app.Phone)!));
+        AssertNoOtpSent(PhoneNumbers.Normalize(app.Phone)!);
     }
 
     [Fact]
@@ -798,6 +798,17 @@ public class GuestApplicationIdentityTests
         Assert.Equal(ApplicationIdentityStatuses.Unresolved, application.IdentityStatus);
     }
 
+    /// <summary>
+    /// The submit receipt is a text message; no verification code may be sent until the guest asks
+    /// for one (activation or manage).
+    /// </summary>
+    private void AssertNoOtpSent(string phone)
+    {
+        var last = Factory.Messages.LastCodeFor(phone);
+        Assert.False(last is not null && Regex.IsMatch(last, "^[0-9]{6}$"),
+            $"unexpected verification code sent to {phone}");
+    }
+
     private sealed record GuestApp(
         int ApplicationId, string ApplicationNumber, string ManageUrl, string Phone, string Name,
         AppClient Client);
@@ -821,15 +832,15 @@ public class GuestApplicationIdentityTests
         if (batchId.HasValue) fields["BatchId"] = batchId.Value.ToString();
 
         var (draftToken, review) = await GuestRegistrationFlow.StartWithHtmlAsync(client, courseId, fields);
-        Assert.Null(Factory.Messages.LastCodeFor(normalized));
+        AssertNoOtpSent(normalized);
         Assert.Contains("راجع طلبك", System.Net.WebUtility.HtmlDecode(review));
 
         var response = await GuestRegistrationFlow.SubmitAsync(client, courseId, draftToken);
         response.EnsureSuccessStatusCode();
         var html = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("تم استلام طلبك", html);
-        Assert.Contains("توثيق الحساب عبر واتساب", html);
-        Assert.Contains("/portal/otp", html);
+        Assert.Contains("تفعيل الحساب الآن", html);
+        Assert.Contains("/portal/activate", html);
         var manageUrl = ExtractManageUrl(html);
 
         var application = await Factory.WithDbAsync(db => db.Applications.AsNoTracking()
