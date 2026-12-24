@@ -339,6 +339,13 @@ public class PaymentsController : Controller
             return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
         }
 
+        if (payment.Invoice.PaidAmount < payment.Amount)
+        {
+            await transaction.RollbackAsync();
+            TempData["Error"] = RefundedMessage;
+            return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
+        }
+
         if (RemovalBreaksCompletedPolicy(payment.Invoice, payment.Amount))
         {
             await transaction.RollbackAsync();
@@ -354,11 +361,8 @@ public class PaymentsController : Controller
         _ledger.VoidPaymentReceipt(payment);
 
         // Cancelling a collection reverses it in the collector's custody and is audited.
-        var collector = await ResolveCollectorAsync(payment.RecordedBy);
-        if (collector.HasValue)
-            _ledger.AddCustodyEntry(collector.Value, -payment.Amount, CustodyEntryTypes.Adjustment,
-                User.Identity?.Name ?? "System", nameof(Payment), payment.PaymentId, payment.ReferenceNumber,
-                $"إلغاء دفعة على الفاتورة {payment.Invoice.InvoiceNumber}");
+        await _ledger.ReversePaymentCustodyAsync(payment, User.Identity?.Name ?? "System",
+            $"إلغاء دفعة على الفاتورة {payment.Invoice.InvoiceNumber}");
 
         _ledger.AddAudit(User.Identity?.Name ?? "", FinancialActionTypes.Cancel, payment.Amount,
             referenceType: nameof(Payment), referenceId: payment.PaymentId,
@@ -381,6 +385,9 @@ public class PaymentsController : Controller
         return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
     }
 
+    private const string RefundedMessage =
+        "لا يمكن إزالة هذه الدفعة لأن مبلغاً منها سبق استرداده؛ سيصبح رصيد الفاتورة سالباً.";
+
     /// <summary>Takes an exclusive row lock so concurrent cancels of one payment serialise.</summary>
     private async Task LockPaymentRowAsync(int paymentId)
     {
@@ -396,22 +403,22 @@ public class PaymentsController : Controller
         await command.ExecuteScalarAsync();
     }
 
-    /// <summary>Finds the user who recorded a payment, so its reversal debits the right custody.</summary>
-    private Task<int?> ResolveCollectorAsync(string? recordedBy)
-    {
-        if (string.IsNullOrWhiteSpace(recordedBy)) return Task.FromResult<int?>(null);
-        return _db.Users.Where(u => u.FullName == recordedBy || u.Username == recordedBy)
-            .Select(u => (int?)u.UserId).FirstOrDefaultAsync();
-    }
-
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
     {
         if (!HasPermission("manage-payments")) return Forbid();
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await LockPaymentRowAsync(id);
         var payment = await _db.Payments.Include(p => p.Invoice).ThenInclude(i => i!.Registration).ThenInclude(r => r!.Batch).FirstOrDefaultAsync(p => p.PaymentId == id);
         if (payment == null) return NotFound();
         if (payment.Invoice == null || !CanAccess(User, payment.Invoice)) return Forbid();
+
+        if (!payment.IsCancelled && payment.Invoice.PaidAmount < payment.Amount)
+        {
+            TempData["Error"] = RefundedMessage;
+            return RedirectToAction("Details", "Invoices", new { id = payment.InvoiceId });
+        }
 
         if (await _periods.IsLockedAsync(payment.PaymentDate))
         {
@@ -431,11 +438,8 @@ public class PaymentsController : Controller
 
         // Removing a collection also reverses it in the collector's custody and is audited. The row is
         // deleted, so its public receipt id goes with it and the /r/{id} link stops resolving.
-        var collector = await ResolveCollectorAsync(payment.RecordedBy);
-        if (collector.HasValue)
-            _ledger.AddCustodyEntry(collector.Value, -amount, CustodyEntryTypes.Adjustment,
-                User.Identity?.Name ?? "System", nameof(Payment), payment.PaymentId, payment.ReferenceNumber,
-                $"حذف دفعة على الفاتورة {invoice.InvoiceNumber}");
+        await _ledger.ReversePaymentCustodyAsync(payment, User.Identity?.Name ?? "System",
+            $"حذف دفعة على الفاتورة {invoice.InvoiceNumber}");
 
         _ledger.AddAudit(User.Identity?.Name ?? "", FinancialActionTypes.Cancel, amount,
             referenceType: nameof(Payment), referenceId: payment.PaymentId,
@@ -446,6 +450,7 @@ public class PaymentsController : Controller
         await RecomputeInvoiceAsync(invoice);
         await _db.SaveChangesAsync();
         await ReconcileAfterPaymentRemovalAsync(invoice);
+        await transaction.CommitAsync();
         await _audit.LogAsync(User.Identity?.Name ?? "", "Delete", "Payment", id, null, $"Deleted payment: {amount} ريال");
 
         TempData["Success"] = "تم حذف الدفعة بنجاح.";

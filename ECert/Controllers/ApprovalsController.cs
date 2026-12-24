@@ -17,7 +17,7 @@ namespace ECert.Controllers;
 public class ApprovalsController : Controller
 {
     public sealed record Item(string Title, string Detail, decimal Amount, DateTime Date,
-        string Controller, string Action, int? Id);
+        string Controller, string Action, int? Id, int? DecideId = null);
 
     public sealed record Queue(string Label, IReadOnlyList<Item> Items);
 
@@ -39,7 +39,7 @@ public class ApprovalsController : Controller
                 .Include(e => e.Batch).OrderBy(e => e.SubmittedAt).ToListAsync();
             queues.Add(new Queue("المصروفات", rows.Select(e => new Item(e.Description,
                 $"{(e.Batch == null ? "مصروف عام" : "دفعة " + e.Batch.BatchCode)} — {e.SubmittedBy}",
-                e.Amount, e.SubmittedAt, "Expenses", "Index", null)).ToList()));
+                e.Amount, e.SubmittedAt, "Expenses", "Index", null, e.ExpenseId)).ToList()));
         }
 
         if (May(AdminPermissions.ApproveRefunds))
@@ -66,7 +66,7 @@ public class ApprovalsController : Controller
                 .Where(h => h.Status == CustodyHandoverStatus.Pending)
                 .OrderBy(h => h.RequestedAt).ToListAsync();
             queues.Add(new Queue("توريد العهد", rows.Select(h => new Item(h.RequestedBy,
-                h.Note ?? "طلب توريد للصندوق", h.Amount, h.RequestedAt, "Custody", "Index", null)).ToList()));
+                h.Note ?? "طلب توريد للصندوق", h.Amount, h.RequestedAt, "Custody", "Index", null, h.CustodyHandoverId)).ToList()));
         }
 
         return View(queues);

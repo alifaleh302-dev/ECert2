@@ -1,0 +1,104 @@
+@model ECert.Controllers.MoneyController.Model
+@{
+    ViewData["Title"] = "المالية";
+    Layout = "_AdminLayout";
+    bool canCollect = User.IsSuperAdmin() || User.HasPermission(AdminPermissions.ManagePayments);
+    var here = Url.Action("Index", "Money", new { q = Model.Query });
+}
+
+<h1 class="visually-hidden">المالية</h1>
+
+<form method="get" class="fin-search" role="search">
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <input type="search" name="q" value="@Model.Query" data-fin-hotkey autocomplete="off" enterkeyhint="search"
+           aria-label="ابحث عن طالب أو فاتورة" placeholder="اسم الطالب أو الهاتف أو رقم الفاتورة" />
+    <button type="submit" class="btn btn-primary">بحث</button>
+</form>
+
+@if (!string.IsNullOrEmpty(Model.Query))
+{
+    <section class="fin-card" aria-label="نتائج البحث">
+        <ul class="fin-list">
+            @foreach (var i in Model.Matches)
+            {
+                var remaining = Math.Max(0m, i.TotalAmount - i.PaidAmount);
+                <li class="fin-row">
+                    <div class="fin-row__main">
+                        <strong>@(i.TraineeNameArabic ?? i.TraineeName)</strong>
+                        <span>@i.InvoiceNumber · @(i.Registration?.Batch?.BatchCode ?? "بلا دفعة") · @i.TraineePhone</span>
+                    </div>
+                    <div class="fin-row__end">
+                        <b class="fin-num @(remaining > 0 ? "is-due" : "is-ok")">@(remaining > 0 ? remaining.ToString("N2") : "مسدد")</b>
+                        @if (User.CanAccessSection("Invoices"))
+                        {
+                            <a class="btn btn-sm btn-outline-secondary" asp-controller="Invoices" asp-action="Details" asp-route-id="@i.InvoiceId">تفاصيل</a>
+                        }
+                        @if (canCollect && remaining > 0)
+                        {
+                            <a class="btn btn-sm btn-success" asp-controller="Payments" asp-action="Add" asp-route-invoiceId="@i.InvoiceId" asp-route-returnUrl="@here">تحصيل</a>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (!Model.Matches.Any()) { <p class="fin-empty">لا توجد نتائج.</p> }
+    </section>
+}
+
+<nav class="fin-actions" aria-label="إجراءات سريعة">
+    @if (User.CanAccessSection("Pos"))
+    {
+        <a class="fin-action is-primary" asp-controller="Pos" asp-action="Index"><i class="bi bi-cash-coin" aria-hidden="true"></i><span>تحصيل سريع</span></a>
+    }
+    @if (User.IsSuperAdmin() || User.HasPermission(AdminPermissions.ManageExpenses))
+    {
+        <a class="fin-action" asp-controller="Expenses" asp-action="Create"><i class="bi bi-cart-plus" aria-hidden="true"></i><span>مصروف جديد</span></a>
+    }
+    @if (User.IsSuperAdmin() || User.HasPermission(AdminPermissions.ViewCustody))
+    {
+        <a class="fin-action" asp-controller="Custody" asp-action="Index"><i class="bi bi-send" aria-hidden="true"></i><span>توريد العهدة</span></a>
+    }
+    @if (User.IsSuperAdmin() || User.HasPermission(AdminPermissions.ManageRefunds))
+    {
+        <a class="fin-action" asp-controller="Refunds" asp-action="NewRefund"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span>استرداد</span></a>
+    }
+</nav>
+
+<div class="fin-stats">
+    @if (Model.TodayTotal is { } total)
+    {
+        <div class="fin-stat"><span>تحصيل اليوم</span><b>@total.ToString("N2")</b></div>
+    }
+    @if (Model.MyCustody is { } custody)
+    {
+        <div class="fin-stat"><span>عهدتي</span><b>@custody.ToString("N2")</b></div>
+    }
+    @if (User.CanAccessSection("Approvals"))
+    {
+        <a class="fin-stat @(Model.PendingApprovals > 0 ? "is-attention" : "")" asp-controller="Approvals" asp-action="Index">
+            <span>بانتظار قرارك</span><b>@Model.PendingApprovals</b>
+        </a>
+    }
+</div>
+
+@if (Model.TodayPayments.Any())
+{
+    <section class="fin-card">
+        <h2 class="fin-card__title">آخر ما حُصّل اليوم</h2>
+        <ul class="fin-list">
+            @foreach (var p in Model.TodayPayments)
+            {
+                <li class="fin-row">
+                    <div class="fin-row__main">
+                        <strong>@(p.Invoice?.TraineeNameArabic ?? p.Invoice?.TraineeName)</strong>
+                        <span>@p.PaymentDate.ToString("HH:mm") · @p.RecordedBy</span>
+                    </div>
+                    <div class="fin-row__end">
+                        <b class="fin-num is-ok">@p.Amount.ToString("N2")</b>
+                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Payments" asp-action="Receipt" asp-route-id="@p.PaymentId" asp-route-returnUrl="@here">السند</a>
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+}

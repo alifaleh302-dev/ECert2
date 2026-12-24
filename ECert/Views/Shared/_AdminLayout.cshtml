@@ -33,12 +33,9 @@
             ("Certificates", "الشهادات", "bi-award"),
             ("CertificateDesigns", "تصاميم الشهادات", "bi-palette"),
         }),
-        // Finance entries are the hubs of FinanceNavigation; each links to the first page the role
-        // may open, and the other pages of the hub appear as tabs above the content.
-        ("finance", "الإدارة المالية", "bi-wallet2", FinanceNavigation.Hubs
-            .Select(hub => (Hub: hub, Pages: FinanceNavigation.VisiblePages(User, hub)))
-            .Where(entry => entry.Pages.Count > 0)
-            .Select(entry => (entry.Pages[0].Controller, entry.Hub.Label, entry.Hub.Icon))
+        // The finance area is four fixed tabs (see FinanceNavigation).
+        ("finance", "المالية", "bi-wallet2", FinanceNavigation.Tabs
+            .Select(tab => (tab.Controller, tab.Label, tab.Icon))
             .ToList()),
         ("content", "المحتوى الإعلامي", "bi-megaphone", new()
         {
@@ -70,7 +67,7 @@
             ? User.HasAnyPermission(StaffTaskService.InboxPermissions)
             : User.CanAccessSection(ctrl);
     bool ItemActive(string ctrl) => ctrl == "SystemSettings" ? IsSettingsActive
-        : FinanceNavigation.HubOf(ctrl) is { } hub ? hub == FinanceNavigation.HubOf(currentController)
+        : FinanceNavigation.TabOf(ctrl) is { } tab ? tab == FinanceNavigation.TabOf(currentController)
         : IsActive(ctrl);
 
     var visibleGroups = groups
@@ -97,6 +94,7 @@
     <link href="~/css/site.css" rel="stylesheet" />
     <link href="~/css/admin.css" rel="stylesheet" asp-append-version="true" />
     <link href="~/css/feedback.css" rel="stylesheet" asp-append-version="true" />
+    <link href="~/css/finance.css" rel="stylesheet" asp-append-version="true" />
     <link href="~/css/password-policy.css" rel="stylesheet" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
     <script nonce="@Context.Items["CspNonce"]">
@@ -288,6 +286,7 @@
     <script src="~/js/password-policy.js" asp-append-version="true"></script>
     <script src="~/js/admin.js" asp-append-version="true"></script>
     <script src="~/js/csp-handlers.js" asp-append-version="true"></script>
+    <script src="~/js/finance.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
     <script src="~/js/pwa-admin.js" asp-append-version="true"></script>
 </body>

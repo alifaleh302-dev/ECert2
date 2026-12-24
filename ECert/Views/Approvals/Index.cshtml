@@ -1,39 +1,45 @@
 @model List<ECert.Controllers.ApprovalsController.Queue>
 @{
     ViewData["Title"] = "الاعتمادات";
-    ViewData["PageIcon"] = "bi-check2-square";
-    ViewData["PageDesc"] = "كل ما ينتظر قرارك المالي في مكان واحد";
     Layout = "_AdminLayout";
+    var here = Url.Action("Index", "Approvals");
 }
 
-<div class="page-header">
-    <partial name="_PageHeader" />
-</div>
+<h1 class="visually-hidden">الاعتمادات</h1>
 
-@foreach (var queue in Model)
+@foreach (var queue in Model.Where(q => q.Items.Any()))
 {
-    <div class="a-card mb-3">
-        <div class="a-card__body">
-            <h2 class="h6">@queue.Label (@queue.Items.Count)</h2>
-            @if (queue.Items.Any())
+    <section class="fin-card">
+        <h2 class="fin-card__title">@queue.Label (@queue.Items.Count)</h2>
+        <ul class="fin-list">
+            @foreach (var item in queue.Items)
             {
-                <div class="a-table-wrap">
-                    <table class="table a-table align-middle">
-                        <thead><tr><th>التاريخ</th><th>البيان</th><th>التفاصيل</th><th>المبلغ</th><th></th></tr></thead>
-                        <tbody>
-                            @foreach (var item in queue.Items)
-                            {
-                                <tr>
-                                    <td>@item.Date.ToString("yyyy-MM-dd")</td><td>@item.Title</td><td class="small">@item.Detail</td>
-                                    <td>@item.Amount.ToString("N2") @Currency.Symbol</td>
-                                    <td><a class="btn btn-sm btn-outline-primary" asp-controller="@item.Controller" asp-action="@item.Action" asp-route-id="@item.Id" asp-route-status="@(item.Controller == "Expenses" ? "PendingApproval" : null)">مراجعة</a></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                <li class="fin-row">
+                    <div class="fin-row__main">
+                        <strong>@item.Title</strong>
+                        <span>@item.Date.ToString("yyyy-MM-dd") · @item.Detail</span>
+                    </div>
+                    <div class="fin-row__end">
+                        <b class="fin-num">@item.Amount.ToString("N2")</b>
+                        <a class="btn btn-sm btn-outline-secondary" asp-controller="@item.Controller" asp-action="@item.Action" asp-route-id="@item.Id" asp-route-status="@(item.Controller == "Expenses" ? "PendingApproval" : null)">مراجعة</a>
+                        @if (item.DecideId is { } id)
+                        {
+                            <form asp-controller="@item.Controller" asp-action="Reject" method="post" data-fin-once data-csp-confirm="رفض «@item.Title»؟">
+                                <input type="hidden" name="id" value="@id" /><input type="hidden" name="returnUrl" value="@here" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">رفض</button>
+                            </form>
+                            <form asp-controller="@item.Controller" asp-action="Approve" method="post" data-fin-once data-csp-confirm="اعتماد @item.Amount.ToString("N2") — @item.Title؟">
+                                <input type="hidden" name="id" value="@id" /><input type="hidden" name="returnUrl" value="@here" />
+                                <button type="submit" class="btn btn-sm btn-success">اعتماد</button>
+                            </form>
+                        }
+                    </div>
+                </li>
             }
-            else { <p class="text-muted mb-0">لا يوجد ما ينتظر الاعتماد.</p> }
-        </div>
-    </div>
+        </ul>
+    </section>
+}
+@if (Model.All(q => !q.Items.Any()))
+{
+    <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-check2-circle", Title = "لا شيء ينتظرك", Text = "كل الطلبات المالية تمت مراجعتها." })" />
 }

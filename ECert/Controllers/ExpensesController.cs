@@ -222,6 +222,7 @@ public class ExpensesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [ECert.Filters.ReturnToCaller]
     public async Task<IActionResult> Approve(int id, string? note)
     {
         if (!User.HasPermission(AdminPermissions.ApproveExpenses)) return Forbid();
@@ -251,6 +252,7 @@ public class ExpensesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [ECert.Filters.ReturnToCaller]
     public async Task<IActionResult> Reject(int id, string? note)
     {
         if (!User.HasPermission(AdminPermissions.ApproveExpenses)) return Forbid();

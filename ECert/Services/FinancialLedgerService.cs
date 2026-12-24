@@ -113,6 +113,24 @@ public class FinancialLedgerService
         return entry;
     }
 
+    /// <summary>
+    /// Takes a cancelled or deleted payment back out of whoever's custody still carries it. Derived
+    /// from the entries that reference the payment, so calling it again (cancel then delete, a
+    /// double submit) finds nothing left to reverse.
+    /// </summary>
+    public async Task ReversePaymentCustodyAsync(Payment payment, string actor, string note)
+    {
+        var held = await _db.CustodyEntries
+            .Where(e => e.ReferenceType == nameof(Payment) && e.ReferenceId == payment.PaymentId)
+            .GroupBy(e => e.UserId)
+            .Select(g => new { UserId = g.Key, Amount = g.Sum(e => e.Amount) })
+            .ToListAsync();
+
+        foreach (var row in held.Where(r => r.Amount > 0))
+            AddCustodyEntry(row.UserId, -row.Amount, CustodyEntryTypes.Adjustment, actor,
+                nameof(Payment), payment.PaymentId, payment.ReferenceNumber, note);
+    }
+
     /// <summary>Appends a row to the append-only financial audit trail. Never updates or deletes.</summary>
     public FinancialAuditEntry AddAudit(
         string userName,

@@ -1,0 +1,25 @@
+@{
+    ViewData["Title"] = "السجلات المالية";
+    Layout = "_AdminLayout";
+}
+
+<h1 class="visually-hidden">السجلات المالية</h1>
+
+@foreach (var (title, pages) in FinanceNavigation.Records)
+{
+    var visible = pages.Where(p => User.CanAccessSection(p.Controller)).ToList();
+    if (visible.Count == 0) { continue; }
+    <section class="fin-group">
+        <h2 class="fin-card__title">@title</h2>
+        <div class="fin-tiles">
+            @foreach (var item in visible)
+            {
+                <a class="fin-tile" asp-controller="@item.Controller" asp-action="Index">
+                    <i class="bi @item.Icon" aria-hidden="true"></i>
+                    <strong>@item.Label</strong>
+                    <span>@item.Hint</span>
+                </a>
+            }
+        </div>
+    </section>
+}
