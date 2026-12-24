@@ -13,6 +13,8 @@
     bool canManage = ViewBag.CanManage is bool cm && cm;
     bool canApprove = ViewBag.CanApprove is bool ca && ca;
     bool canManageCategories = ViewBag.CanManageCategories is bool cc && cc;
+    var batches = ViewBag.Batches as List<CourseBatch> ?? new();
+    int? batchId = ViewBag.BatchId as int?;
     int? currentUserId = ViewBag.CurrentUserId as int?;
     string statusLabel(string s) => ECert.Controllers.ExpensesController.StatusLabel(s);
 }
@@ -25,7 +27,7 @@
             <a asp-controller="ExpenseCategories" asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-tags"></i> بنود المصروفات</a>
         }
         <a asp-action="ExportXlsx" asp-route-categoryId="@ViewBag.CategoryId" asp-route-status="@ViewBag.Status"
-           asp-route-from="@ViewBag.From" asp-route-to="@ViewBag.To" class="btn btn-success">
+           asp-route-from="@ViewBag.From" asp-route-to="@ViewBag.To" asp-route-batchId="@batchId" class="btn btn-success">
             <i class="bi bi-file-earmark-excel"></i> تصدير XLSX
         </a>
         @if (canManage)
@@ -50,6 +52,16 @@
             @foreach (var c in categories)
             {
                 <option value="@c.ExpenseCategoryId" selected="@(ViewBag.CategoryId == c.ExpenseCategoryId)">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label" for="expBatchFilter">الدفعة</label>
+        <select id="expBatchFilter" name="batchId" class="form-select">
+            <option value="">كل الدفعات</option>
+            @foreach (var b in batches)
+            {
+                <option value="@b.BatchId" selected="@(batchId == b.BatchId)">@b.Course?.CourseName — @b.BatchCode</option>
             }
         </select>
     </div>
@@ -85,7 +97,7 @@
                 <table class="table a-table table-hover align-middle">
                     <thead>
                         <tr>
-                            <th>التاريخ</th><th>البند</th><th>البيان</th><th>المبلغ</th>
+                            <th>التاريخ</th><th>الدفعة</th><th>البند</th><th>البيان</th><th>المبلغ</th>
                             <th>المستند</th><th>قدّمه</th><th>الحالة</th><th></th>
                         </tr>
                     </thead>
@@ -94,6 +106,7 @@
                         {
                             <tr>
                                 <td class="small">@e.ExpenseDate.ToString("yyyy-MM-dd")</td>
+                                <td class="small">@(e.Batch == null ? "عام" : $"{e.Batch.Course?.CourseName} — {e.Batch.BatchCode}")</td>
                                 <td class="small">@e.Category?.Name</td>
                                 <td class="a-table__primary">@e.Description</td>
                                 <td class="a-amount a-amount--out">@e.Amount.ToString("N2") @Currency.Symbol</td>

@@ -71,17 +71,21 @@ public class CashboxController : Controller
         decimal custodyTotal = await _ledger.GetTotalCustodyAsync();
 
         // Outflows from the fund: approved expenses and refunds paid straight from the fund.
-        var expenseQuery = _db.Expenses.AsNoTracking().Where(e => e.Status == ExpenseStatus.Approved);
+        var expenseQuery = _db.Expenses.AsNoTracking().InScope(User)
+            .Where(e => e.Status == ExpenseStatus.Approved);
         var approvedExpenses = await expenseQuery
             .Include(e => e.Category)
             .OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId)
             .ToPagedResultAsync(expenseQuery, expensesPage, pageSize);
-        var refundQuery = _db.Refunds.AsNoTracking().Where(r => r.PaidFromFund && r.Status == RefundStatus.Approved);
+        var refundQuery = _db.Refunds.AsNoTracking().InScope(User)
+            .Where(r => r.PaidFromFund && r.Status == RefundStatus.Approved);
         var fundRefunds = await refundQuery
             .OrderByDescending(r => r.RefundDate).ThenByDescending(r => r.RefundId)
             .ToPagedResultAsync(refundQuery, refundsPage, pageSize);
         decimal totalExpenses = await _ledger.GetApprovedExpensesTotalAsync();
-        decimal totalFundRefunds = await refundQuery.SumAsync(r => (decimal?)r.Amount) ?? 0m;
+        decimal totalFundRefunds = await _db.Refunds
+            .Where(r => r.PaidFromFund && r.Status == RefundStatus.Approved)
+            .SumAsync(r => (decimal?)r.Amount) ?? 0m;
 
         ViewBag.Transfers = transfers;
         ViewBag.TotalCollected = totalCollected;

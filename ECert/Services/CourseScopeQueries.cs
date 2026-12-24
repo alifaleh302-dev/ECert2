@@ -44,6 +44,15 @@ public static class CourseScopeQueries
             ? query.Where(r => r.Registration != null && ids.Contains(r.Registration.CourseId))
             : query;
 
+    /// <summary>A confined user sees only expenses of their courses' batches, never general ones.</summary>
+    public static IQueryable<Expense> InScope(this IQueryable<Expense> query, ClaimsPrincipal user) =>
+        user.AllowedCourseIds() is { } ids
+            ? query.Where(e => e.Batch != null && ids.Contains(e.Batch.CourseId))
+            : query;
+
+    public static IQueryable<CourseBatch> InScope(this IQueryable<CourseBatch> query, ClaimsPrincipal user) =>
+        user.AllowedCourseIds() is { } ids ? query.Where(b => ids.Contains(b.CourseId)) : query;
+
     public static IQueryable<InstallmentPlan> InScope(this IQueryable<InstallmentPlan> query, ClaimsPrincipal user) =>
         user.AllowedCourseIds() is { } ids
             ? query.Where(p => p.Invoice != null && p.Invoice.Registration != null && ids.Contains(p.Invoice.Registration.CourseId))

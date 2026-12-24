@@ -1,0 +1,151 @@
+@model CourseBatch
+@{
+    ViewData["Title"] = $"مالية الدفعة {Model.BatchCode}";
+    ViewData["PageIcon"] = "bi-calendar3-range";
+    ViewData["PageDesc"] = Model.Course?.CourseName;
+    ViewData["BreadcrumbParent"] = "مالية الدفعات";
+    ViewData["BreadcrumbParentController"] = "BatchFinance";
+    Layout = "_AdminLayout";
+    var t = (BatchTotals)ViewBag.Totals;
+    bool revenue = ViewBag.ShowRevenueTotals;
+    bool spending = ViewBag.ShowExpenseTotals;
+    var invoices = (List<Invoice>)ViewBag.Invoices;
+    var refunds = (List<Refund>)ViewBag.Refunds;
+    var exemptions = (List<ExemptionRequest>)ViewBag.Exemptions;
+    var expenses = (List<Expense>)ViewBag.Expenses;
+    bool openInvoice = User.CanAccessSection("Invoices");
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+    <div class="page-actions">
+        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-right"></i> كل الدفعات</a>
+        @if (ViewBag.CanAddExpense && Model.Status != BatchStatuses.Cancelled)
+        {
+            <a asp-controller="Expenses" asp-action="Create" asp-route-batchId="@Model.BatchId" class="btn btn-primary"><i class="bi bi-plus-lg"></i> مصروف للدفعة</a>
+        }
+    </div>
+</div>
+
+<section class="a-kpis mb-4" aria-label="ملخص مالية الدفعة">
+    @if (revenue)
+    {
+        <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المحصّل", Value = t.Collected.ToString("N2"), Icon = "bi-cash-stack", Tone = "brand", Hint = Currency.Symbol })" />
+        <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المتبقي على الطلاب", Value = t.Outstanding.ToString("N2"), Icon = "bi-hourglass-split", Tone = "warning", Hint = Currency.Symbol })" />
+        <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المسترد", Value = t.Refunded.ToString("N2"), Icon = "bi-arrow-counterclockwise", Tone = "warning", Hint = Currency.Symbol })" />
+    }
+    @if (spending)
+    {
+        <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "المصروفات المعتمدة", Value = t.Expenses.ToString("N2"), Icon = "bi-cart-dash", Tone = "danger", Hint = Currency.Symbol })" />
+    }
+    @if (spending && t.PendingExpenses > 0)
+    {
+        <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "مصروفات بانتظار الاعتماد", Value = t.PendingExpenses.ToString("N2"), Icon = "bi-hourglass-split", Tone = "warning", Hint = "لم تُخصم من المدخرات بعد" })" />
+    }
+    @if (revenue && spending)
+    {
+        <partial name="_KpiCard" model="@(new ECert.ViewModels.KpiCard { Label = "مدخرات الدفعة", Value = t.Savings.ToString("N2"), Icon = "bi-piggy-bank", Tone = "brand", Hint = "المحصّل − المسترد − المصروفات" })" />
+    }
+</section>
+
+@if (ViewBag.ShowExpenses)
+{
+    <div class="a-card mb-3">
+        <div class="a-card__body">
+            <h2 class="h6">المصروفات</h2>
+            @if (expenses.Any())
+            {
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead><tr><th>التاريخ</th><th>البند</th><th>البيان</th><th>المبلغ</th><th>الحالة</th></tr></thead>
+                        <tbody>
+                            @foreach (var e in expenses)
+                            {
+                                <tr>
+                                    <td>@e.ExpenseDate.ToString("yyyy-MM-dd")</td><td>@e.Category?.Name</td><td>@e.Description</td>
+                                    <td>@e.Amount.ToString("N2")</td><td>@ECert.Controllers.ExpensesController.StatusLabel(e.Status)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else { <p class="text-muted mb-0">لا توجد مصروفات على هذه الدفعة.</p> }
+        </div>
+    </div>
+}
+
+@if (ViewBag.ShowInvoices)
+{
+    <div class="a-card mb-3">
+        <div class="a-card__body">
+            <h2 class="h6">التحصيل</h2>
+            @if (invoices.Any())
+            {
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead><tr><th>الطالب</th><th>الفاتورة</th><th>الإجمالي</th><th>صافي المدفوع</th><th>المتبقي</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in invoices)
+                            {
+                                <tr>
+                                    <td>@i.TraineeName</td>
+                                    <td>
+                                        @if (openInvoice) { <a asp-controller="Invoices" asp-action="Details" asp-route-id="@i.InvoiceId">@i.InvoiceNumber</a> }
+                                        else { @i.InvoiceNumber }
+                                    </td>
+                                    <td>@i.TotalAmount.ToString("N2")</td><td>@i.PaidAmount.ToString("N2")</td>
+                                    <td>@Math.Max(0m, i.TotalAmount - i.PaidAmount).ToString("N2")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else { <p class="text-muted mb-0">لا توجد فواتير في هذه الدفعة.</p> }
+        </div>
+    </div>
+}
+
+@if (ViewBag.ShowRefunds && refunds.Any())
+{
+    <div class="a-card mb-3">
+        <div class="a-card__body">
+            <h2 class="h6">الاستردادات</h2>
+            <div class="a-table-wrap">
+                <table class="table a-table align-middle">
+                    <thead><tr><th>التاريخ</th><th>الطالب</th><th>المبلغ</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in refunds)
+                        {
+                            <tr><td>@r.RefundDate.ToString("yyyy-MM-dd")</td><td>@r.Invoice?.TraineeName</td><td>@r.Amount.ToString("N2")</td><td>@RefundStatus.Label(r.Status)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@if (ViewBag.ShowExemptions && exemptions.Any())
+{
+    <div class="a-card mb-3">
+        <div class="a-card__body">
+            <h2 class="h6">الإعفاءات</h2>
+            <div class="a-table-wrap">
+                <table class="table a-table align-middle">
+                    <thead><tr><th>الطالب</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var x in exemptions)
+                        {
+                            <tr>
+                                <td>@x.Invoice?.TraineeName</td><td>@x.Amount.ToString("N2")</td><td>@ExemptionRequestStatuses.Label(x.Status)</td>
+                                <td><a asp-controller="Exemptions" asp-action="Details" asp-route-id="@x.ExemptionRequestId">التفاصيل</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}

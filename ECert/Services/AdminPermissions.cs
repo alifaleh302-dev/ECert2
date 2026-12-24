@@ -103,8 +103,8 @@ public static class AdminPermissions
         new(ManageCertificateDesigns, "إدارة تصميم الشهادات", "الشهادات"),
         new(ManageFinance, "إدارة المالية", "الإدارة المالية"),
         new(ViewInvoices, "مشاهدة الفواتير", "الإدارة المالية"),
-        new(ManagePayments, "إدارة الدفعات", "الإدارة المالية"),
-        new(ViewPayments, "مشاهدة الدفعات (قراءة فقط)", "الإدارة المالية"),
+        new(ManagePayments, "إدارة سندات القبض", "الإدارة المالية"),
+        new(ViewPayments, "مشاهدة سندات القبض (قراءة فقط)", "الإدارة المالية"),
         new(ViewReports, "مشاهدة تقارير الإيرادات", "الإدارة المالية"),
         new(ViewCustody, "عهدة الموظف والتوريد للصندوق", "الإدارة المالية"),
         new(ApproveCustody, "اعتماد توريد العهد إلى الصندوق", "الإدارة المالية"),
@@ -180,6 +180,13 @@ public static class AdminPermissions
             ["ExpenseCategories"] = new[] { ManageExpenseCategories, ViewExpenseCategories },
             ["Installments"] = new[] { ManageInstallments, ViewInstallments },
             ["Finance"] = new[] { ViewFinanceDashboard },
+            ["BatchFinance"] = new[]
+            {
+                ViewFinanceDashboard, ViewInvoices, ManageFinance, ViewPayments, ManagePayments, ViewReceivables,
+                ViewExpenses, ManageExpenses, ApproveExpenses, ManageRefunds, ApproveRefunds,
+                ViewExemptions, ApproveExemptions
+            },
+            ["Approvals"] = new[] { ApproveExpenses, ApproveRefunds, ApproveExemptions, ApproveCustody },
             ["FinanceSettings"] = new[] { ManageFinanceSettings },
             ["Cashbox"] = new[] { ViewCashbox, ManageCashbox },
             ["Reports"] = new[] { ViewReports },
@@ -225,8 +232,10 @@ public static class AdminPermissions
             ["Certificates"] = "الشهادات",
             ["CertificateDesigns"] = "تصاميم الشهادات",
             ["Finance"] = "لوحة المؤشرات المالية",
+            ["BatchFinance"] = "مالية الدفعات",
+            ["Approvals"] = "الاعتمادات",
             ["Invoices"] = "الفواتير",
-            ["Payments"] = "الدفعات",
+            ["Payments"] = "سندات القبض",
             ["Pos"] = "التحصيل السريع",
             ["Installments"] = "الأقساط والخطط",
             ["Custody"] = "عهدة الموظف والتوريد",
@@ -317,7 +326,7 @@ public static class AdminPermissions
         new("الإدارة المالية", new[]
         {
             new PermissionRow("الفواتير", ViewInvoices, ManageFinance, null),
-            new PermissionRow("الدفعات", ViewPayments, ManagePayments, null),
+            new PermissionRow("سندات القبض", ViewPayments, ManagePayments, null),
             new PermissionRow("الأقساط والخطط", ViewInstallments, ManageInstallments, null),
             new PermissionRow("عهدة الموظف والتوريد", ViewCustody, null, ApproveCustody),
             new PermissionRow("الصندوق الرئيسي", ViewCashbox, ManageCashbox, null),

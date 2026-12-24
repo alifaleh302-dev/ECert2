@@ -116,6 +116,13 @@ public static class Sections
         new("ExpenseCategories", "/ExpenseCategories", new[] { ManageExpenseCategories, ViewExpenseCategories }),
         new("Installments", "/Installments", new[] { ManageInstallments, ViewInstallments }),
         new("Finance", "/Finance", new[] { ViewFinanceDashboard }),
+        new("BatchFinance", "/BatchFinance", new[]
+        {
+            ViewFinanceDashboard, ViewInvoices, ManageFinance, ViewPayments, ManagePayments, ViewReceivables,
+            ViewExpenses, ManageExpenses, ApproveExpenses, ManageRefunds, ApproveRefunds,
+            ViewExemptions, AdminPermissions.ApproveExemptions
+        }),
+        new("Approvals", "/Approvals", new[] { ApproveExpenses, ApproveRefunds, AdminPermissions.ApproveExemptions, AdminPermissions.ApproveCustody }),
         new("FinanceSettings", "/FinanceSettings", new[] { ManageFinanceSettings }),
         new("Reports", "/Reports/CourseRevenue", new[] { ViewReports }),
         new("SecuritySettings", "/SecuritySettings", new[] { ManageSecuritySettings }, SuperAdminOnly: true),

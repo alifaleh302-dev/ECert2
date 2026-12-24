@@ -1,0 +1,39 @@
+@model List<ECert.Controllers.ApprovalsController.Queue>
+@{
+    ViewData["Title"] = "الاعتمادات";
+    ViewData["PageIcon"] = "bi-check2-square";
+    ViewData["PageDesc"] = "كل ما ينتظر قرارك المالي في مكان واحد";
+    Layout = "_AdminLayout";
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+@foreach (var queue in Model)
+{
+    <div class="a-card mb-3">
+        <div class="a-card__body">
+            <h2 class="h6">@queue.Label (@queue.Items.Count)</h2>
+            @if (queue.Items.Any())
+            {
+                <div class="a-table-wrap">
+                    <table class="table a-table align-middle">
+                        <thead><tr><th>التاريخ</th><th>البيان</th><th>التفاصيل</th><th>المبلغ</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var item in queue.Items)
+                            {
+                                <tr>
+                                    <td>@item.Date.ToString("yyyy-MM-dd")</td><td>@item.Title</td><td class="small">@item.Detail</td>
+                                    <td>@item.Amount.ToString("N2") @Currency.Symbol</td>
+                                    <td><a class="btn btn-sm btn-outline-primary" asp-controller="@item.Controller" asp-action="@item.Action" asp-route-id="@item.Id" asp-route-status="@(item.Controller == "Expenses" ? "PendingApproval" : null)">مراجعة</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else { <p class="text-muted mb-0">لا يوجد ما ينتظر الاعتماد.</p> }
+        </div>
+    </div>
+}

@@ -1694,6 +1694,9 @@ namespace ECert.Data.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("varchar(400)");
 
+                    b.Property<int?>("BatchId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -1737,6 +1740,8 @@ namespace ECert.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("ExpenseId");
+
+                    b.HasIndex("BatchId");
 
                     b.HasIndex("ExpenseCategoryId");
 
@@ -4167,11 +4172,18 @@ namespace ECert.Data.Migrations
 
             modelBuilder.Entity("ECert.Models.Expense", b =>
                 {
+                    b.HasOne("ECert.Models.CourseBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ECert.Models.ExpenseCategory", "Category")
                         .WithMany()
                         .HasForeignKey("ExpenseCategoryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Batch");
 
                     b.Navigation("Category");
                 });

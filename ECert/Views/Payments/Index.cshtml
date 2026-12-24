@@ -1,7 +1,7 @@
 @{
-    ViewData["Title"] = "إدارة الدفعات";
+    ViewData["Title"] = "سندات القبض";
     ViewData["PageIcon"] = "bi-cash-stack";
-    ViewData["PageDesc"] = "متابعة سجل دفعات المتدربين وطرق السداد";
+    ViewData["PageDesc"] = "متابعة سندات قبض المتدربين وطرق السداد";
     Layout = "_AdminLayout";
     var payments = ViewBag.Payments as List<ECert.Models.Payment> ?? new();
     bool canManage = ViewBag.CanManage is bool cm && cm;
@@ -10,7 +10,7 @@
     <partial name="_PageHeader" />
 </div>
 
-<form method="get" class="a-toolbar" role="search" aria-label="بحث وتصفية الدفعات">
+<form method="get" class="a-toolbar" role="search" aria-label="بحث وتصفية سندات القبض">
     <div class="a-toolbar__field">
         <label class="a-field__label" for="payStudent">اسم الطالب</label>
         <input id="payStudent" type="text" name="studentName" value="@ViewBag.StudentName" class="form-control" placeholder="اسم الطالب..." />
@@ -140,7 +140,7 @@ else
 {
     <div class="a-card">
         <div class="a-card__body">
-            <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-cash-stack", Title = "لا توجد دفعات", Text = "لا توجد دفعة مطابقة للبحث أو الفلتر الحالي." })" />
+            <partial name="_EmptyState" model="@(new EmptyState { Icon = "bi-cash-stack", Title = "لا توجد سندات", Text = "لا يوجد سند مطابق للبحث أو الفلتر الحالي." })" />
         </div>
     </div>
 }

@@ -154,7 +154,7 @@ public class ReportsController : Controller
         var refunds = await _db.Refunds.InScope(User)
             .Where(r => r.Status == RefundStatus.Approved && r.RefundDate >= fromDate && r.RefundDate < toExclusive)
             .SumAsync(r => (decimal?)r.Amount) ?? 0m;
-        var expenses = await _reports.GetExpensesByCategoryAsync(fromDate, toDate);
+        var expenses = await _reports.GetExpensesByCategoryAsync(User, fromDate, toDate);
         var expenseTotal = expenses.Sum(e => e.Total);
 
         ViewBag.From = fromDate.ToString("yyyy-MM-dd");
@@ -183,7 +183,7 @@ public class ReportsController : Controller
         var refunds = await _db.Refunds.InScope(User)
             .Where(r => r.Status == RefundStatus.Approved && r.RefundDate >= fromDate && r.RefundDate < toExclusive)
             .SumAsync(r => (decimal?)r.Amount) ?? 0m;
-        var expenses = await _reports.GetExpensesByCategoryAsync(fromDate, toDate);
+        var expenses = await _reports.GetExpensesByCategoryAsync(User, fromDate, toDate);
 
         using var export = new ExcelExport("قائمة الدخل", "البند", "المبلغ");
         export.WriteRow("التحصيلات", collections);
