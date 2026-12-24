@@ -259,6 +259,7 @@ builder.Services.AddScoped<ContentNotificationSchemaMigrationService>();
 builder.Services.AddScoped<StudentPortalRegistrationService>();
 builder.Services.AddScoped<StudentOtpService>();
 builder.Services.AddScoped<GuestApplicationOtpService>();
+builder.Services.AddScoped<PortalSignupService>();
 builder.Services.AddScoped<GuestApplicationAccessTokenService>();
 builder.Services.AddScoped<GuestApplicationService>();
 builder.Services.AddScoped<ApplicationIdentityService>();
@@ -473,6 +474,15 @@ builder.Services.AddRateLimiter(options =>
             new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.AddPolicy("portal-signup", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientAddressResolver.Resolve(context), _ =>
+            new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

@@ -33,7 +33,7 @@ const STATIC_PREFIXES = ['/css/', '/js/', '/icons/', '/lib/', '/fonts/'];
 
 const PORTAL_AUTH_PATHS = [
     '/portal/login',
-    '/portal/otp',
+    '/portal/signup',
     '/portal/verify',
     '/portal/forgot-password',
     '/portal/set-password',

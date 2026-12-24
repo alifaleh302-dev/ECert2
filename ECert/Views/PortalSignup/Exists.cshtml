@@ -1,0 +1,23 @@
+@model PortalSignupExistsViewModel
+@{
+    Layout = "_PortalAuthLayout";
+    ViewData["Title"] = "لديك حساب";
+}
+
+<h1>هذا الرقم لديه حساب بالفعل</h1>
+<p class="pt-lead">
+    الرقم <strong class="is-ltr">@Model.MaskedPhone</strong> مرتبط بحساب طالب في البوابة.
+    سجّل الدخول بكلمة المرور، أو استعدها إن نسيتها.
+</p>
+
+<a class="pt-btn is-primary is-block" asp-controller="StudentAuth" asp-action="Login">
+    <i class="bi bi-box-arrow-in-left"></i> تسجيل الدخول
+</a>
+
+<a class="pt-btn is-ghost is-block" asp-controller="StudentAuth" asp-action="ForgotPassword">
+    <i class="bi bi-key"></i> نسيت كلمة المرور
+</a>
+
+<p class="pt-auth__footer">
+    تعتقد أن الرقم مسجّل بالخطأ؟ تواصل مع المركز لتحديث بياناتك.
+</p>

@@ -31,7 +31,7 @@ public class StudentPortalTests
         var html = await client.GetStringAsync("/portal/login");
 
         Assert.Contains("بوابة الطالب", html);
-        Assert.Contains("/portal/otp", html);
+        Assert.Contains("/portal/signup", html);
         Assert.Contains("نسيت كلمة المرور", html);
         Assert.Contains("/portal/forgot-password", html);
         Assert.Contains("name=\"Identifier\"", html);
@@ -42,16 +42,16 @@ public class StudentPortalTests
     }
 
     [Fact]
-    public async Task Otp_page_is_presented_as_account_activation()
+    public async Task Signup_page_is_presented_as_account_creation()
     {
         var client = AppClient.Create(Factory);
 
-        var html = await client.GetStringAsync("/portal/otp");
+        var html = await client.GetStringAsync("/portal/signup");
 
-        Assert.Contains("تفعيل الحساب", html);
-        Assert.Contains("تعيين كلمة المرور", html);
-        Assert.Contains("نفس رقم الواتساب الذي كتبته في طلب التسجيل", html);
-        Assert.Contains("name=\"Identifier\"", html);
+        Assert.Contains("إنشاء حساب جديد", html);
+        Assert.Contains("تسجيل الدخول", html);
+        Assert.Contains("name=\"Phone\"", html);
+        Assert.DoesNotContain("name=\"Password\"", html);
     }
 
     [Fact]
@@ -81,38 +81,20 @@ public class StudentPortalTests
     }
 
     [Fact]
-    public async Task Mvc_login_flow_delivers_code_and_opens_dashboard()
+    public async Task Mvc_login_asks_for_a_password_instead_of_sending_a_code()
     {
         var phone = NewPhone();
-        var seed = await Factory.SeedPortalStudentAsync(phone, fullName: "طالب البوابة");
+        await Factory.SeedPortalStudentAsync(phone);
         var client = AppClient.Create(Factory);
 
         var formToken = await client.FetchTokenAsync("/portal/login");
-        var send = await client.PostFormWithTokenAsync(formToken, "/portal/login",
+        var response = await client.PostFormWithTokenAsync(formToken, "/portal/login",
             new Dictionary<string, string> { ["Identifier"] = phone });
 
-        Assert.Equal("/portal/verify", send.RequestMessage?.RequestUri?.AbsolutePath);
-        var verifyHtml = await send.Content.ReadAsStringAsync();
-        Assert.Contains("رمز التحقق", verifyHtml);
-
-        var hiddenToken = Regex.Match(verifyHtml, "name=\"Token\" value=\"([^\"]+)\"").Groups[1].Value;
-        Assert.False(string.IsNullOrWhiteSpace(hiddenToken));
-
-        var code = Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(phone)!)!;
-        var verifyToken = await client.FetchTokenAsync("/portal/verify");
-        var verify = await client.PostFormWithTokenAsync(verifyToken, "/portal/verify",
-            new Dictionary<string, string>
-            {
-                ["Token"] = hiddenToken,
-                ["Code"] = code,
-                ["MaskedDestination"] = "",
-                ["ChannelLabel"] = ""
-            });
-
-        Assert.Equal("/portal", verify.RequestMessage?.RequestUri?.AbsolutePath);
-        var dashboard = Decode(await verify.Content.ReadAsStringAsync());
-        Assert.Contains("طالب البوابة", dashboard);
-        Assert.Contains("دوراتي", dashboard);
+        Assert.Equal("/portal/login", response.RequestMessage?.RequestUri?.AbsolutePath);
+        var html = Decode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("أدخل كلمة المرور", html);
+        Assert.Null(Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(phone)!));
     }
 
     [Fact]
@@ -560,56 +542,8 @@ public class StudentPortalTests
         Assert.Equal("اسم جديد", approved);
     }
 
-    private async Task<(int UniversityId, int CollegeId, int SpecializationId, string Level)> EnsureAcademicCatalogAsync()
-    {
-        return await Factory.WithDbAsync(async db =>
-        {
-            var university = await db.Universities.FirstOrDefaultAsync(u => u.IsActive);
-            if (university is null)
-            {
-                university = new University { UniversityName = $"جامعة اختبار {Guid.NewGuid():N}" };
-                db.Universities.Add(university);
-                await db.SaveChangesAsync();
-            }
-
-            var college = await db.Colleges.FirstOrDefaultAsync(c => c.UniversityId == university.UniversityId && c.IsActive);
-            if (college is null)
-            {
-                college = new College { UniversityId = university.UniversityId, CollegeName = $"كلية اختبار {Guid.NewGuid():N}" };
-                db.Colleges.Add(college);
-                await db.SaveChangesAsync();
-            }
-
-            var specialization = await db.AcademicSpecializations.FirstOrDefaultAsync(s =>
-                s.CollegeId == college.CollegeId && s.IsActive);
-            if (specialization is null)
-            {
-                specialization = new AcademicSpecialization
-                {
-                    CollegeId = college.CollegeId,
-                    SpecializationName = $"تخصص اختبار {Guid.NewGuid():N}"
-                };
-                db.AcademicSpecializations.Add(specialization);
-                await db.SaveChangesAsync();
-            }
-
-            var level = await db.AcademicLevelOptions.FirstOrDefaultAsync(l =>
-                l.AcademicSpecializationId == specialization.AcademicSpecializationId && l.IsActive);
-            if (level is null)
-            {
-                level = new AcademicLevelOption
-                {
-                    AcademicSpecializationId = specialization.AcademicSpecializationId,
-                    LevelName = "المستوى الأول"
-                };
-                db.AcademicLevelOptions.Add(level);
-                await db.SaveChangesAsync();
-            }
-
-            return (university.UniversityId, college.CollegeId,
-                specialization.AcademicSpecializationId, level.LevelName);
-        });
-    }
+    private Task<(int UniversityId, int CollegeId, int SpecializationId, string Level)> EnsureAcademicCatalogAsync() =>
+        Factory.EnsureAcademicCatalogAsync();
 
     private static string HiddenToken(string html)
     {

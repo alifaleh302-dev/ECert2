@@ -8,7 +8,13 @@ using Microsoft.EntityFrameworkCore;
 namespace ECert.Services;
 
 /// <summary>The outcome of issuing a guest verification code. <see cref="Code"/> is for the sender only.</summary>
-public sealed record GuestOtpTicket(bool Sent, string Token, string MaskedDestination, string? Error, string? Code = null);
+public sealed record GuestOtpTicket(
+    bool Sent,
+    string Token,
+    string MaskedDestination,
+    string? Error,
+    string? Code = null,
+    int RetryAfterSeconds = 0);
 
 /// <summary>The outcome of checking a guest verification code.</summary>
 public sealed record GuestOtpVerification(
@@ -21,7 +27,9 @@ public sealed record GuestOtpVerification(
 /// <summary>
 /// Application-scoped phone verification. It deliberately does not touch <see cref="StudentOtpChallenge"/>
 /// or any student row: a guest application has no identity until staff resolves it. Codes are six
-/// digits, valid for five minutes, HMAC-only, consumed on first use and throttled per destination.
+/// digits, valid for five minutes, HMAC-only and consumed on first use. The send caps come from the
+/// operator-editable <see cref="OtpPolicy"/> (per purpose, per phone per hour, optionally per address)
+/// so abuse can be throttled from <c>/OtpSettings</c> without a redeploy.
 /// </summary>
 public sealed class GuestApplicationOtpService
 {
@@ -61,13 +69,53 @@ public sealed class GuestApplicationOtpService
         CancellationToken ct = default)
     {
         var now = DateTime.Now;
-        var since = now - ApplicationPhoneVerification.SendWindow;
-        var recent = await _db.ApplicationPhoneVerifications.CountAsync(v =>
-            v.Destination == phone && v.Purpose == purpose && v.CreatedAt >= since, ct);
-
-        if (recent >= ApplicationPhoneVerification.MaxSendsPerWindow)
+        if (!OtpPolicySnapshot.GuestOtpSendingEnabled)
             return new GuestOtpTicket(false, string.Empty, Mask(phone),
-                "تم إرسال عدة رموز مؤخرًا. أعد المحاولة بعد قليل.");
+                "إرسال رموز التحقق متوقف مؤقتًا. تواصل مع المركز.");
+
+        var hourAgo = now - TimeSpan.FromHours(1);
+        var lastHour = await _db.ApplicationPhoneVerifications
+            .Where(v => v.Destination == phone && v.CreatedAt >= hourAgo)
+            .Select(v => v.CreatedAt)
+            .ToListAsync(ct);
+
+        if (lastHour.Count >= OtpPolicySnapshot.GuestMaxSendsPerHour)
+        {
+            // The oldest send in the window decides when a slot frees up again.
+            var retry = SecondsUntil(lastHour.Min() + TimeSpan.FromHours(1) - now);
+            return new GuestOtpTicket(false, string.Empty, Mask(phone),
+                $"أُرسل عدد كبير من الرموز إلى هذا الرقم. أعد المحاولة بعد {WaitLabel(retry)}.",
+                null, retry);
+        }
+
+        if (OtpPolicySnapshot.GuestMaxSendsPerHourPerIp > 0 && !string.IsNullOrWhiteSpace(clientAddress))
+        {
+            var fromAddress = await _db.ApplicationPhoneVerifications
+                .Where(v => v.ClientAddress == clientAddress && v.CreatedAt >= hourAgo)
+                .Select(v => v.CreatedAt)
+                .ToListAsync(ct);
+
+            if (fromAddress.Count >= OtpPolicySnapshot.GuestMaxSendsPerHourPerIp)
+            {
+                var retry = SecondsUntil(fromAddress.Min() + TimeSpan.FromHours(1) - now);
+                return new GuestOtpTicket(false, string.Empty, Mask(phone),
+                    $"أُرسل عدد كبير من الرموز من هذا الاتصال. أعد المحاولة بعد {WaitLabel(retry)}.",
+                    null, retry);
+            }
+        }
+
+        var since = now - OtpPolicySnapshot.GuestWindow;
+        var recent = await _db.ApplicationPhoneVerifications
+            .Where(v => v.Destination == phone && v.Purpose == purpose && v.CreatedAt >= since)
+            .Select(v => v.CreatedAt)
+            .ToListAsync(ct);
+
+        if (recent.Count >= OtpPolicySnapshot.GuestMaxSendsPerWindow)
+        {
+            var retry = SecondsUntil(recent.Min() + OtpPolicySnapshot.GuestWindow - now);
+            return new GuestOtpTicket(false, string.Empty, Mask(phone),
+                $"تم إرسال عدة رموز مؤخرًا. أعد المحاولة بعد {WaitLabel(retry)}.", null, retry);
+        }
 
         await _db.ApplicationPhoneVerifications
             .Where(v => v.Destination == phone && v.Purpose == purpose && v.ConsumedAt == null)
@@ -92,6 +140,9 @@ public sealed class GuestApplicationOtpService
         var delivery = await _messages.SendWhatsAppCodeAsync(phone, code, ct);
         if (!delivery.Ok)
         {
+            // A code nobody received must not consume the caller's hourly quota.
+            _db.ApplicationPhoneVerifications.Remove(verification);
+            await _db.SaveChangesAsync(ct);
             return new GuestOtpTicket(false, string.Empty, Mask(phone),
                 "تعذر إرسال رمز التحقق. تحقق من رقم الواتساب وأعد المحاولة.");
         }
@@ -176,6 +227,16 @@ public sealed class GuestApplicationOtpService
         verification.ApplicationId = applicationId;
         await _db.SaveChangesAsync(ct);
     }
+
+    private static int SecondsUntil(TimeSpan remaining) =>
+        Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+
+    private static string WaitLabel(int seconds) => seconds switch
+    {
+        < 60 => $"{seconds} ثانية",
+        < 120 => "دقيقة واحدة",
+        _ => $"{Math.Ceiling(seconds / 60d):0} دقائق"
+    };
 
     public static string Mask(string destination)
     {

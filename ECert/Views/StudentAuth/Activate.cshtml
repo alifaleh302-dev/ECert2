@@ -1,0 +1,93 @@
+@model ECert.Models.ViewModels.PortalActivationViewModel
+@{
+    ViewData["Title"] = "تفعيل الحساب";
+}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-6">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4 p-md-5">
+                <h1 class="h4">تفعيل حسابك في بوابة الطالب</h1>
+                <p class="text-muted">
+                    @if (!string.IsNullOrWhiteSpace(Model.ApplicationNumber))
+                    {
+                        <span>لتفعيل حسابك في الطلب <strong dir="ltr">@Model.ApplicationNumber</strong>،</span>
+                    }
+                    else
+                    {
+                        <span>لتفعيل حسابك،</span>
+                    }
+                    أثبت ملكية رقم الواتساب الذي أدخلته في الطلب. عند نجاح التحقق يُنشأ حسابك مباشرة
+                    دون انتظار أي إجراء من الموظفين.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(Model.CourseName))
+                {
+                    <dl class="row small text-muted mb-3">
+                        <dt class="col-4">الدورة</dt>
+                        <dd class="col-8">@Model.CourseName</dd>
+                        <dt class="col-4">الدفعة</dt>
+                        <dd class="col-8">@Model.BatchCode</dd>
+                    </dl>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.Error))
+                {
+                    <div class="alert alert-danger" role="alert">@Model.Error</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.Notice))
+                {
+                    <div class="alert alert-success small" role="status">@Model.Notice</div>
+                }
+
+                @if (Model.AccountExists)
+                {
+                    <a href="/portal/login" class="btn btn-success w-100">
+                        <i class="bi bi-box-arrow-in-left"></i> الانتقال إلى تسجيل الدخول
+                    </a>
+                }
+                else if (string.IsNullOrWhiteSpace(Model.OtpToken))
+                {
+                    <form asp-action="SendActivationCode" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <button type="submit" class="btn btn-success w-100" @(string.IsNullOrWhiteSpace(Model.MaskedPhone) ? "disabled" : null)>
+                            <i class="bi bi-whatsapp"></i> إرسال رمز إلى
+                            @if (string.IsNullOrWhiteSpace(Model.MaskedPhone))
+                            {
+                                <span>رقم الواتساب</span>
+                            }
+                            else
+                            {
+                                <span dir="ltr">@Model.MaskedPhone</span>
+                            }
+                        </button>
+                    </form>
+                    <p class="small text-muted mt-3 mb-0">
+                        الحد الأقصى ثلاثة رموز لكل رقم في الساعة. إن لم يصل الرمز، تأكد من الرقم ثم أعد المحاولة لاحقًا.
+                    </p>
+                }
+                else
+                {
+                    <form asp-action="VerifyActivationCode" method="post" novalidate>
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <input type="hidden" name="otpToken" value="@Model.OtpToken" />
+                        <div class="mb-3">
+                            <label for="code" class="form-label">رمز التحقق</label>
+                            <input id="code" name="code" class="form-control form-control-lg text-center"
+                                   inputmode="numeric" autocomplete="one-time-code" maxlength="6" minlength="6"
+                                   pattern="[0-9]{6}" dir="ltr" required />
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">تحقق وفعّل الحساب</button>
+                    </form>
+                    <form asp-action="SendActivationCode" method="post" class="mt-3 text-center">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="token" value="@Model.Token" />
+                        <button type="submit" class="btn btn-link">إعادة إرسال الرمز</button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+</div>

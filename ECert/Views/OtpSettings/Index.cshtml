@@ -79,6 +79,51 @@
         <div class="col-12">
             <div class="a-card">
                 <div class="a-card__header">
+                    <h2 class="a-card__title"><i class="bi bi-person-plus" aria-hidden="true"></i> رموز طلبات الضيوف (التسجيل والتفعيل)</h2>
+                </div>
+                <div class="a-card__body a-form__grid">
+                    <div class="a-field a-field--full">
+                        <p class="a-hint">
+                            المتقدم قبل إنشاء حسابه لا يُحسب له رصيد كطالب، لذلك تُحدّ رموزه حسب الرقم وعنوان الاتصال.
+                            هذه القيم تسري على رمز إرسال الطلب ورمز تعديله أو إلغائه ورمز تفعيل الحساب.
+                        </p>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="GuestMaxSendsPerWindow" class="a-field__label"></label>
+                        <input asp-for="GuestMaxSendsPerWindow" type="number" min="1" max="50" class="form-control" />
+                        <span asp-validation-for="GuestMaxSendsPerWindow" class="text-danger small"></span>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="GuestWindowMinutes" class="a-field__label"></label>
+                        <input asp-for="GuestWindowMinutes" type="number" min="1" max="1440" class="form-control" />
+                        <span asp-validation-for="GuestWindowMinutes" class="text-danger small"></span>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="GuestMaxSendsPerHour" class="a-field__label"></label>
+                        <input asp-for="GuestMaxSendsPerHour" type="number" min="1" max="100" class="form-control" />
+                        <span asp-validation-for="GuestMaxSendsPerHour" class="text-danger small"></span>
+                        <p class="a-hint">سقف الرقم الواحد عبر كل أغراض الطلب مجتمعة.</p>
+                    </div>
+                    <div class="a-field">
+                        <label asp-for="GuestMaxSendsPerHourPerIp" class="a-field__label"></label>
+                        <input asp-for="GuestMaxSendsPerHourPerIp" type="number" min="0" max="1000" class="form-control" />
+                        <span asp-validation-for="GuestMaxSendsPerHourPerIp" class="text-danger small"></span>
+                        <p class="a-hint">يمنع مصدرًا واحدًا من توزيع الرسائل على أرقام كثيرة. اتركه 0 إن كان النظام خلف وكيل مشترك يخفي عنوان العميل الحقيقي، وإلا حُسب الجميع عنوانًا واحدًا.</p>
+                    </div>
+                    <div class="a-field a-field--full">
+                        <div class="form-check">
+                            <input asp-for="GuestOtpSendingEnabled" type="checkbox" class="form-check-input" />
+                            <label asp-for="GuestOtpSendingEnabled" class="form-check-label"></label>
+                        </div>
+                        <p class="a-hint">عند إلغاء التحديد يتوقف إرسال رموز الطلبات بالكامل كإجراء طارئ.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="a-card">
+                <div class="a-card__header">
                     <h2 class="a-card__title"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> إعادة الإرسال</h2>
                 </div>
                 <div class="a-card__body a-form__grid">

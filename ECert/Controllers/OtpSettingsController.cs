@@ -9,7 +9,8 @@ namespace ECert.Controllers;
 /// The one-time-code policy page (سياسة رموز التحقق). It edits the single <see cref="OtpPolicy"/>
 /// row that <see cref="StudentOtpService"/> reads at runtime, so an IT administrator can retune the
 /// code length, validity, attempt limit, send quota and resend delay without a redeploy. The same
-/// policy governs WhatsApp and email, because a channel switch must not hand out a second quota.
+/// policy governs WhatsApp and email, because a channel switch must not hand out a second quota. It
+/// also carries the guest application limits, since an applicant has no student row to count against.
 /// </summary>
 [Authorize]
 public class OtpSettingsController : Controller
@@ -58,7 +59,10 @@ public class OtpSettingsController : Controller
         await _policy.SaveAsync(model, Actor, ct);
         await _audit.LogAsync(Actor, "Update", "OtpPolicy", OtpPolicy.SingletonId, oldValues: null,
             newValues: $"length {model.CodeLength}, ttl {model.TtlMinutes}m, attempts {model.MaxAttempts}, " +
-                       $"{model.MaxSendsPerWindow}/{model.WindowMinutes}m, cooldown {model.ResendCooldownSeconds}s");
+                       $"{model.MaxSendsPerWindow}/{model.WindowMinutes}m, cooldown {model.ResendCooldownSeconds}s, " +
+                       $"guest {model.GuestMaxSendsPerWindow}/{model.GuestWindowMinutes}m, " +
+                       $"{model.GuestMaxSendsPerHour}/h per phone, {model.GuestMaxSendsPerHourPerIp}/h per address, " +
+                       $"guest sending {(model.GuestOtpSendingEnabled ? "on" : "off")}");
         TempData["Success"] = "تم حفظ سياسة رموز التحقق، وسرت على الواتساب والبريد فورًا.";
         return RedirectToAction(nameof(Index));
     }

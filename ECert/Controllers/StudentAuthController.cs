@@ -26,13 +26,23 @@ public class StudentAuthController : Controller
     private readonly StudentAuthService _auth;
     private readonly OtpPolicyService _policy;
     private readonly StudentAccountInvitationService _invites;
+    private readonly GuestApplicationService _guestApplications;
+    private readonly GuestApplicationOtpService _guestOtp;
+    private readonly ApplicationIdentityService _identities;
+    private readonly StudentPortalService _students;
 
-    public StudentAuthController(StudentLoginService login, StudentAuthService auth, OtpPolicyService policy, StudentAccountInvitationService invites)
+    public StudentAuthController(StudentLoginService login, StudentAuthService auth, OtpPolicyService policy,
+        StudentAccountInvitationService invites, GuestApplicationService guestApplications,
+        GuestApplicationOtpService guestOtp, ApplicationIdentityService identities, StudentPortalService students)
     {
         _login = login;
         _auth = auth;
         _policy = policy;
         _invites = invites;
+        _guestApplications = guestApplications;
+        _guestOtp = guestOtp;
+        _identities = identities;
+        _students = students;
     }
 
     [HttpGet("login")]
@@ -45,7 +55,7 @@ public class StudentAuthController : Controller
         return View(new PortalLoginViewModel
         {
             ReturnUrl = returnUrl,
-            Identifier = TempData["portal_otp_identifier"] as string ?? string.Empty
+            Identifier = TempData["portal_login_identifier"] as string ?? string.Empty
         });
     }
 
@@ -56,19 +66,17 @@ public class StudentAuthController : Controller
     {
         if (!ModelState.IsValid) return View(model);
 
-        // Older clients and the "sign in with a code" button post only an identifier.
-        if (string.IsNullOrWhiteSpace(model.Password))
-            return await StartOtpAsync(model.Identifier, model.ReturnUrl,
-                StudentOtpChallenge.PurposeLogin, ct);
-
         var result = await _auth.AuthenticateAsync(model.Identifier, model.Password, ct);
         if (!result.Ok)
         {
             if (result.RequiresPasswordSetup)
             {
-                TempData["portal_otp_identifier"] = model.Identifier;
-                TempData["portal_login_notice"] = "هذا الحساب يحتاج تفعيلًا أوليًا برمز التحقق قبل استخدام كلمة المرور.";
-                return RedirectToAction(nameof(Otp));
+                // The account exists but never got a password. Signup completes it in place, so the
+                // student keeps his enrollments, certificates and payments.
+                TempData["portal_login_notice"] =
+                    "حسابك موجود لكن لم تُعيّن كلمة مرور بعد. أكمل التسجيل بالرقم نفسه لتعيين كلمة المرور والدخول.";
+                TempData["portal_login_identifier"] = model.Identifier;
+                return Redirect($"/portal/signup?phone={Uri.EscapeDataString(model.Identifier.Trim())}");
             }
 
             ModelState.AddModelError(string.Empty, result.Error ?? "بيانات الدخول غير صحيحة.");
@@ -78,27 +86,6 @@ public class StudentAuthController : Controller
         await SignInStudentAsync(result.Student!);
         await _auth.RecordInteractiveLoginAsync(result.Student!.StudentId, isApp: false, ct);
         return RedirectAfterLogin(model.ReturnUrl);
-    }
-
-    [HttpGet("otp")]
-    public IActionResult Otp(string? returnUrl = null, string? identifier = null)
-    {
-        ViewData["Notice"] = TempData["portal_login_notice"] as string;
-        return View(new PortalOtpRequestViewModel
-        {
-            Identifier = identifier ?? TempData["portal_otp_identifier"] as string ?? string.Empty,
-            ReturnUrl = returnUrl
-        });
-    }
-
-    [HttpPost("otp")]
-    [ValidateAntiForgeryToken]
-    [EnableRateLimiting("student-otp")]
-    public async Task<IActionResult> Otp(PortalOtpRequestViewModel model, CancellationToken ct)
-    {
-        if (!ModelState.IsValid) return View(model);
-        return await StartOtpAsync(model.Identifier, model.ReturnUrl,
-            StudentOtpChallenge.PurposeLogin, ct, nameof(Otp));
     }
 
     [HttpGet("forgot-password")]
@@ -112,6 +99,151 @@ public class StudentAuthController : Controller
         if (!ModelState.IsValid) return View(model);
         return await StartOtpAsync(model.Identifier, null,
             StudentOtpChallenge.PurposeReset, ct, nameof(ForgotPassword));
+    }
+
+    /// <summary>
+    /// Guest account activation. The applicant opens this from his application page, proves the
+    /// phone with a WhatsApp code, and the student row is created on success — no staff step.
+    /// </summary>
+    [HttpGet("activate")]
+    public async Task<IActionResult> Activate(string? token, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var model = new PortalActivationViewModel { Token = token ?? string.Empty };
+        var access = await _guestApplications.CheckAccessAsync(token, ct);
+        if (access.Status != GuestAccessStatus.Ok || access.Application is null)
+        {
+            model.Error = access.Status == GuestAccessStatus.ReviewStarted
+                ? "بدأ فريق المركز مراجعة هذا الطلب، ولم يعد رابط التفعيل صالحًا. تواصل مع المركز."
+                : "رابط التفعيل غير صالح أو انتهت صلاحيته.";
+            return View(model);
+        }
+
+        var application = access.Application;
+        if (application.StudentId is not null)
+        {
+            model.AccountExists = true;
+            model.Error = "تم تفعيل حساب هذا الطلب بالفعل. سجّل الدخول من بوابة الطالب.";
+            return View(model);
+        }
+
+        return View(FillActivation(model, application));
+    }
+
+    [HttpPost("activate/send")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("guest-application-otp")]
+    public async Task<IActionResult> SendActivationCode(string? token, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var model = new PortalActivationViewModel { Token = token ?? string.Empty };
+        var access = await _guestApplications.CheckAccessAsync(token, ct);
+        if (access.Status != GuestAccessStatus.Ok || access.Application is null)
+        {
+            model.Error = "انتهت صلاحية رابط التفعيل. أعد فتح صفحة الطلب.";
+            return View(nameof(Activate), model);
+        }
+
+        var application = access.Application;
+        if (application.StudentId is not null)
+        {
+            model.AccountExists = true;
+            model.Error = "تم تفعيل حساب هذا الطلب بالفعل. سجّل الدخول من بوابة الطالب.";
+            return View(nameof(Activate), model);
+        }
+
+        var phone = PhoneNumbers.Normalize(application.SubmittedPhone);
+        if (phone is null)
+        {
+            model.Error = "لا يوجد رقم واتساب صالح في الطلب. تواصل مع المركز.";
+            return View(nameof(Activate), model);
+        }
+
+        var ticket = await _guestOtp.IssueAsync(phone, ApplicationPhoneVerification.PurposeActivate,
+            application.ApplicationId, ClientAddressResolver.Resolve(HttpContext), ct);
+
+        FillActivation(model, application);
+        if (!ticket.Sent)
+        {
+            model.Error = ticket.Error ?? "تعذر إرسال الرمز الآن.";
+            return View(nameof(Activate), model);
+        }
+
+        model.OtpToken = ticket.Token;
+        model.Notice = "أرسلنا الرمز إلى رقم الواتساب في الطلب. صلاحية الرمز خمس دقائق.";
+        return View(nameof(Activate), model);
+    }
+
+    [HttpPost("activate/verify")]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("guest-application-otp")]
+    public async Task<IActionResult> VerifyActivationCode(string? token, string? otpToken, string? code,
+        CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var model = new PortalActivationViewModel { Token = token ?? string.Empty };
+        var access = await _guestApplications.CheckAccessAsync(token, ct);
+        if (access.Status != GuestAccessStatus.Ok || access.Application is null)
+        {
+            model.Error = "انتهت صلاحية رابط التفعيل. أعد فتح صفحة الطلب.";
+            return View(nameof(Activate), model);
+        }
+
+        var application = access.Application;
+        var phone = PhoneNumbers.Normalize(application.SubmittedPhone);
+        if (phone is null)
+        {
+            model.Error = "لا يوجد رقم واتساب صالح في الطلب. تواصل مع المركز.";
+            return View(nameof(Activate), model);
+        }
+
+        FillActivation(model, application);
+        model.OtpToken = otpToken;
+
+        var verification = await _guestOtp.VerifyAsync(otpToken, code, ct);
+        if (!verification.Ok || verification.VerificationId is null ||
+            verification.Purpose != ApplicationPhoneVerification.PurposeActivate ||
+            !string.Equals(verification.Destination, phone, StringComparison.Ordinal))
+        {
+            model.Error = verification.Error ?? "الرمز غير صحيح أو انتهت صلاحيته.";
+            return View(nameof(Activate), model);
+        }
+
+        if (await _students.FindByPhoneAsync(phone, ct) is not null)
+        {
+            model.AccountExists = true;
+            model.Error = "هذا الرقم مرتبط بحساب طالب قائم. سجّل الدخول بحسابك، وسيراجع المركز ربط الطلب به.";
+            return View(nameof(Activate), model);
+        }
+
+        var outcome = await _identities.ActivateFromVerifiedPhoneAsync(
+            application.ApplicationId, verification.VerificationId.Value, ct);
+        if (!outcome.Ok || outcome.StudentId is null)
+        {
+            model.Error = outcome.Error ?? "تعذر تفعيل الحساب.";
+            return View(nameof(Activate), model);
+        }
+
+        var student = await _auth.FindByIdAsync(outcome.StudentId.Value, ct);
+        if (student is null || !StudentAuthService.IsEligible(student))
+        {
+            model.Error = "تعذر تفعيل الحساب. تواصل مع المركز.";
+            return View(nameof(Activate), model);
+        }
+
+        TempData[PasswordTokenKey] = _auth.CreatePasswordSetupToken(student, StudentOtpChallenge.PurposeSetup);
+        TempData[PasswordModeKey] = StudentOtpChallenge.PurposeSetup;
+        TempData["portal_profile_notice"] = "تم توثيق رقمك وإنشاء حسابك. اضبط كلمة المرور لإكمال التفعيل.";
+        return Redirect("/portal/set-password");
+    }
+
+    private static PortalActivationViewModel FillActivation(PortalActivationViewModel model, Application application)
+    {
+        model.MaskedPhone = GuestApplicationOtpService.Mask(application.SubmittedPhone ?? string.Empty);
+        model.ApplicationNumber = application.ApplicationNumber;
+        model.CourseName = application.Course?.CourseNameArabic ?? application.Course?.CourseName;
+        model.BatchCode = application.Batch?.BatchCode;
+        return model;
     }
 
     [HttpGet("verify")]
@@ -263,10 +395,10 @@ public class StudentAuthController : Controller
     }
 
     [HttpGet("set-password")]
-    public IActionResult SetPassword() => SetPasswordView();
+    public IActionResult SetPassword(CancellationToken ct) => SetPasswordViewAsync();
 
     [HttpGet("reset-password")]
-    public IActionResult ResetPassword() => SetPasswordView();
+    public IActionResult ResetPassword(CancellationToken ct) => SetPasswordViewAsync();
 
     [HttpPost("set-password")]
     [ValidateAntiForgeryToken]
@@ -280,7 +412,7 @@ public class StudentAuthController : Controller
     public Task<IActionResult> ResetPassword(PortalSetPasswordViewModel model, CancellationToken ct) =>
         SetPasswordCoreAsync(model, ct);
 
-    private IActionResult SetPasswordView()
+    private IActionResult SetPasswordViewAsync()
     {
         var token = TempData[PasswordTokenKey] as string;
         var info = _auth.ReadPasswordSetupToken(token);
@@ -290,15 +422,23 @@ public class StudentAuthController : Controller
         TempData.Keep(PasswordTokenKey);
         TempData.Keep(PasswordModeKey);
         ViewData["PasswordMode"] = info.Purpose;
+
         return View(nameof(SetPassword), new PortalSetPasswordViewModel { Token = token! });
     }
 
     private async Task<IActionResult> SetPasswordCoreAsync(PortalSetPasswordViewModel model, CancellationToken ct)
     {
-        ViewData["PasswordMode"] = _auth.ReadPasswordSetupToken(model.Token)?.Purpose
-            ?? StudentOtpChallenge.PurposeSetup;
+        var info = _auth.ReadPasswordSetupToken(model.Token);
+        ViewData["PasswordMode"] = info?.Purpose ?? StudentOtpChallenge.PurposeSetup;
 
         if (!ModelState.IsValid) return View(nameof(SetPassword), model);
+
+        if (info is null)
+        {
+            ModelState.AddModelError(string.Empty,
+                "انتهت صلاحية جلسة تعيين كلمة المرور. ابدأ من جديد برمز تحقق.");
+            return View(nameof(SetPassword), model);
+        }
 
         var student = await _auth.CompletePasswordSetupAsync(model.Token, model.NewPassword, ct);
         if (student is null)
@@ -370,7 +510,6 @@ public class StudentAuthController : Controller
             var message = request.Error ?? "تعذر إرسال الرمز الآن.";
             return errorView switch
             {
-                nameof(Otp) => OtpErrorView(message, identifier, returnUrl),
                 nameof(ForgotPassword) => ForgotPasswordErrorView(message, identifier),
                 _ => LoginErrorView(message, identifier, returnUrl)
             };
@@ -398,13 +537,6 @@ public class StudentAuthController : Controller
         ModelState.AddModelError("Identifier", error);
         return View(nameof(Login),
             new PortalLoginViewModel { Identifier = identifier ?? string.Empty, ReturnUrl = returnUrl });
-    }
-
-    private IActionResult OtpErrorView(string error, string? identifier, string? returnUrl)
-    {
-        ModelState.AddModelError("Identifier", error);
-        return View(nameof(Otp),
-            new PortalOtpRequestViewModel { Identifier = identifier ?? string.Empty, ReturnUrl = returnUrl });
     }
 
     private IActionResult ForgotPasswordErrorView(string error, string? identifier)

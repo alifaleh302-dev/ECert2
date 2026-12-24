@@ -2,7 +2,7 @@
 @{
     Layout = "_PortalAuthLayout";
     ViewData["Title"] = "تسجيل الدخول";
-    var notice = ViewData["Notice"] as string;
+    var notice = (ViewData["Notice"] as string) ?? (TempData["portal_login_notice"] as string);
 }
 
 <h1>تسجيل الدخول</h1>
@@ -46,12 +46,16 @@
     </button>
 </form>
 
-<div class="pt-auth__divider">أو</div>
+<div class="pt-auth__divider">ليس لديك حساب؟</div>
 
-<a class="pt-btn is-ghost is-block" asp-controller="StudentAuth" asp-action="Otp">
-    <i class="bi bi-whatsapp"></i> الدخول برمز واتساب أو تفعيل حساب
+<a class="pt-btn is-ghost is-block" asp-controller="PortalSignup" asp-action="Index">
+    <i class="bi bi-person-plus"></i> إنشاء حساب جديد
 </a>
 
+<p class="pt-hint mt-2">
+    حسابك في البوابة يُنشأ برقم واتساب تملكه. إن كنت قدّمت طلبًا سابقًا، سيُربط بحسابك تلقائيًا.
+</p>
+
 <p class="pt-auth__footer">
-    ليس لديك حساب؟ <a asp-controller="PublicCourses" asp-action="Index">تصفّح الدورات وسجّل الآن</a>
+    تريد تصفّح الدورات قبل التسجيل؟ <a asp-controller="PublicCourses" asp-action="Index">اعرض الدورات</a>
 </p>

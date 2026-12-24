@@ -1,0 +1,85 @@
+@model PortalSignupPhoneViewModel
+@{
+    Layout = "_PortalAuthLayout";
+    ViewData["Title"] = "إنشاء حساب طالب";
+}
+
+<div class="pt-auth__steps" aria-label="خطوات إنشاء الحساب">
+    <span class="is-current">1. الرقم</span>
+    <span>2. الرمز</span>
+    <span>3. البيانات</span>
+    <span>4. كلمة المرور</span>
+</div>
+
+<h1>إنشاء حساب جديد</h1>
+<p class="pt-lead">
+    حسابك في بوابة الطالب يُنشأ برقم واتساب تملكه. سنرسل رمزًا قصيرًا للتأكد أن الرقم لك.
+</p>
+
+<form asp-controller="PortalSignup" asp-action="Send" method="post" novalidate>
+    <div asp-validation-summary="ModelOnly" class="pt-alert is-error" role="alert"></div>
+    @if (ViewData["Notice"] is string notice && !string.IsNullOrWhiteSpace(notice))
+    {
+        <div class="pt-alert is-success" role="status"><i class="bi bi-info-circle"></i><span>@notice</span></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="pt-alert is-error" role="alert"><i class="bi bi-exclamation-circle"></i><span>@Model.Error</span></div>
+    }
+
+    <div class="pt-field">
+        <label asp-for="Phone">رقم الواتساب</label>
+        <input asp-for="Phone" class="pt-input is-ltr" inputmode="tel" autocomplete="tel"
+               placeholder="7xx xxx xxx" aria-describedby="phoneHint" autofocus />
+        <span asp-validation-for="Phone" class="pt-hint text-danger d-block"></span>
+        <p class="pt-hint" id="phoneHint">الرقم الذي تستخدمه في واتساب، دون رمز الدولة.</p>
+    </div>
+
+    <button type="submit" class="pt-btn is-primary is-block" id="sendCodeButton"
+            disabled="@(Model.RetryAfterSeconds > 0)">
+        <i class="bi bi-whatsapp"></i> أرسل رمز التحقق
+    </button>
+    @if (Model.RetryAfterSeconds > 0)
+    {
+        <p class="pt-hint mt-2" id="retryHint" data-retry-seconds="@Model.RetryAfterSeconds" role="status">
+            يمكنك إرسال رمز جديد بعد <strong dir="ltr" id="retryCountdown">--:--</strong>.
+        </p>
+    }
+</form>
+
+<div class="pt-auth__divider">لديك حساب بالفعل؟</div>
+
+<a class="pt-btn is-ghost is-block" asp-controller="StudentAuth" asp-action="Login">
+    <i class="bi bi-box-arrow-in-left"></i> تسجيل الدخول
+</a>
+
+<p class="pt-auth__footer">
+    قدّمت طلبًا ولم تنشئ حسابك بعد؟ يمكنك إنشاء الحساب بهذا الرقم نفسه، وستُربط طلباتك تلقائيًا.
+</p>
+
+@section Scripts {
+    <script nonce="@Context.Items["CspNonce"]">
+        (() => {
+            const hint = document.getElementById('retryHint');
+            const button = document.getElementById('sendCodeButton');
+            if (!hint || !button) return;
+            const label = document.getElementById('retryCountdown');
+            let left = Number(hint.dataset.retrySeconds) || 0;
+            const render = () => {
+                const m = Math.floor(left / 60), s = left % 60;
+                label.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            };
+            render();
+            const timer = setInterval(() => {
+                left -= 1;
+                if (left <= 0) {
+                    clearInterval(timer);
+                    hint.textContent = 'يمكنك إرسال رمز جديد الآن.';
+                    button.disabled = false;
+                    return;
+                }
+                render();
+            }, 1000);
+        })();
+    </script>
+}

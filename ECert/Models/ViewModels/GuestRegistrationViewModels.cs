@@ -29,7 +29,22 @@ public class GuestSuccessViewModel
     public string? BatchCode { get; set; }
     public string Phone { get; set; } = string.Empty;
     public string ManageUrl { get; set; } = string.Empty;
+    public string ActivateUrl { get; set; } = string.Empty;
     public bool Waitlisted { get; set; }
+}
+
+/// <summary>Portal account activation for a guest application: the applicant proves his phone by code.</summary>
+public class PortalActivationViewModel
+{
+    public string Token { get; set; } = string.Empty;
+    public string MaskedPhone { get; set; } = string.Empty;
+    public string? ApplicationNumber { get; set; }
+    public string? CourseName { get; set; }
+    public string? BatchCode { get; set; }
+    public string? OtpToken { get; set; }
+    public string? Error { get; set; }
+    public string? Notice { get; set; }
+    public bool AccountExists { get; set; }
 }
 
 /// <summary>The guest must re-verify the phone before the details/cancel page is shown.</summary>

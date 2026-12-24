@@ -811,6 +811,91 @@ public class ApplicationIdentityService
         var name = FirstNonEmpty(application.SubmittedFullNameArabic, application.SubmittedFullNameEnglish)
                    ?? "طالب بدون اسم";
 
+        var student = await CreateStudentRowAsync(application, phone, email, verifiedAt.Value, name, ct);
+
+        application.StudentId = student.StudentId;
+        application.Student = student;
+        application.IdentityStatus = ApplicationIdentityStatuses.Created;
+        application.IdentityResolvedAt = DateTime.Now;
+        application.IdentityResolvedBy = by;
+        application.IdentityResolutionNote = TrimNote(note);
+        await _db.SaveChangesAsync(ct);
+
+        if (verification is null)
+            await _audit.LogAsync(by, "IdentityPhoneVerify", "Application", application.ApplicationId,
+                null, "Staff confirmed phone ownership before creating a student");
+        await _audit.LogAsync(by, "IdentityCreateStudent", "Application", application.ApplicationId,
+            "unresolved", $"{student.StudentNumber} ({student.FullName})");
+        await _audit.LogAsync(by, "Create", "Student", student.StudentId, null,
+            $"Created from application {application.ApplicationNumber}");
+        await _access.RevokeForApplicationAsync(application.ApplicationId, "identity resolved", ct);
+
+        return new IdentityActionOutcome(true, null, StudentId: student.StudentId);
+    }
+
+    /// <summary>
+    /// Self-service activation: the applicant proved control of the application's phone with a
+    /// WhatsApp code, so the student row is created without staff. Nothing is linked automatically
+    /// when the phone already belongs to another student — that application stays in the review queue.
+    /// </summary>
+    public async Task<IdentityActionOutcome> ActivateFromVerifiedPhoneAsync(
+        int applicationId, int verificationId, CancellationToken ct = default)
+    {
+        var application = await _db.Applications
+            .Include(a => a.Enrollment)
+            .FirstOrDefaultAsync(a => a.ApplicationId == applicationId, ct);
+        if (application is null) return new IdentityActionOutcome(false, "الطلب غير موجود.");
+        if (application.EnrollmentId is not null)
+            return new IdentityActionOutcome(false, "تحوّل هذا الطلب إلى قيد، راجع الإدارة.");
+        if (application.StudentId is not null)
+            return new IdentityActionOutcome(false, "تم تفعيل حساب هذا الطلب بالفعل.");
+
+        var phone = PhoneNumbers.Normalize(application.SubmittedPhone);
+        if (phone is null) return new IdentityActionOutcome(false, "لا يوجد رقم هاتف صالح في الطلب.");
+
+        var verification = await _db.ApplicationPhoneVerifications.AsNoTracking()
+            .FirstOrDefaultAsync(v => v.ApplicationPhoneVerificationId == verificationId, ct);
+        if (verification is null ||
+            verification.ApplicationId != applicationId ||
+            verification.Purpose != ApplicationPhoneVerification.PurposeActivate ||
+            !verification.IsVerifiedFor(phone, DateTime.Now))
+            return new IdentityActionOutcome(false, "انتهت صلاحية التحقق من رقم الهاتف. أعد إرسال الرمز.");
+
+        if (await _db.Students.AnyAsync(s => s.Phone == phone && s.Status != StudentStatuses.Merged, ct))
+            return new IdentityActionOutcome(false, "هذا الرقم مرتبط بحساب طالب قائم.");
+
+        // Another student's email is never claimed here; the applicant can add his own later.
+        var email = StudentDirectoryService.NormalizeEmail(application.SubmittedEmail);
+        if (email is not null &&
+            await _db.Students.AnyAsync(s => s.Email != null && s.Email.Trim().ToLower() == email &&
+                                             s.Status != StudentStatuses.Merged, ct))
+            email = null;
+
+        var verifiedAt = verification.VerifiedAt ?? DateTime.Now;
+        var name = FirstNonEmpty(application.SubmittedFullNameArabic, application.SubmittedFullNameEnglish)
+                   ?? "طالب بدون اسم";
+        var student = await CreateStudentRowAsync(application, phone, email, verifiedAt, name, ct);
+
+        application.StudentId = student.StudentId;
+        application.Student = student;
+        application.IdentityStatus = ApplicationIdentityStatuses.Created;
+        application.IdentityResolvedAt = DateTime.Now;
+        application.IdentityResolvedBy = "self:phone-otp";
+        application.IdentityResolutionNote = "تحقق ذاتي من رقم الواتساب";
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync("self", "IdentityActivate", "Application", application.ApplicationId,
+            "unresolved", $"{student.StudentNumber} ({student.FullName})");
+        await _audit.LogAsync("self", "Create", "Student", student.StudentId, null,
+            $"Created by self phone verification from application {application.ApplicationNumber}");
+        await _access.RevokeForApplicationAsync(application.ApplicationId, "identity activated by applicant", ct);
+
+        return new IdentityActionOutcome(true, null, StudentId: student.StudentId);
+    }
+
+    private async Task<Student> CreateStudentRowAsync(Application application, string phone, string? email,
+        DateTime verifiedAt, string name, CancellationToken ct)
+    {
         var student = new Student
         {
             StudentNumber = await _numbers.NextStudentNumberAsync(ct),
@@ -831,25 +916,7 @@ public class ApplicationIdentityService
 
         _db.Students.Add(student);
         await _db.SaveChangesAsync(ct);
-
-        application.StudentId = student.StudentId;
-        application.Student = student;
-        application.IdentityStatus = ApplicationIdentityStatuses.Created;
-        application.IdentityResolvedAt = DateTime.Now;
-        application.IdentityResolvedBy = by;
-        application.IdentityResolutionNote = TrimNote(note);
-        await _db.SaveChangesAsync(ct);
-
-        if (verification is null)
-            await _audit.LogAsync(by, "IdentityPhoneVerify", "Application", application.ApplicationId,
-                null, "Staff confirmed phone ownership before creating a student");
-        await _audit.LogAsync(by, "IdentityCreateStudent", "Application", application.ApplicationId,
-            "unresolved", $"{student.StudentNumber} ({student.FullName})");
-        await _audit.LogAsync(by, "Create", "Student", student.StudentId, null,
-            $"Created from application {application.ApplicationNumber}");
-        await _access.RevokeForApplicationAsync(application.ApplicationId, "identity resolved", ct);
-
-        return new IdentityActionOutcome(true, null, StudentId: student.StudentId);
+        return student;
     }
 
     public async Task<IdentityActionOutcome> SoftDeleteAsync(

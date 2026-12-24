@@ -29,24 +29,24 @@
                     </div>
                     <hr />
                     <p class="small mb-0">
-                        سيراجع فريق المركز الطلب ويتحقق من هويتك قبل القبول. لا يمكن تعديل البيانات بعد الإرسال.
+                        سيراجع فريق المركز الطلب للقبول. فعّل حسابك برمز واتساب ليصلك كل تحديث.
+                        لا يمكن تعديل البيانات بعد الإرسال.
                     </p>
                 </div>
 
                 <div class="card border-success-subtle bg-success-subtle text-start mt-3" role="note">
                     <div class="card-body">
-                        <h2 class="h6 mb-2"><i class="bi bi-whatsapp text-success"></i> وثّق حسابك عبر واتساب</h2>
+                        <h2 class="h6 mb-2"><i class="bi bi-whatsapp text-success"></i> فعّل حسابك برمز واتساب</h2>
                         <p class="small mb-3">
-                            فعّل حسابك في بوابة الطالب بنفس رقم الواتساب لتتابع حالة طلبك، وتصلك الإشعارات
-                            والأحداث وتحديثات الدورات والشهادات.
+                            أرسل رمزًا إلى رقم الواتساب الذي أدخلته في الطلب. عند التحقق من الرمز
+                            يُنشأ حسابك في بوابة الطالب مباشرة، بلا انتظار أي موظف، وتتابع منه
+                            حالة طلبك والإشعارات والشهادات.
                         </p>
-                        <a asp-controller="StudentAuth" asp-action="Otp"
-                           asp-route-identifier="@Model.Phone" asp-route-returnUrl="/portal"
-                           class="btn btn-success w-100">
-                            <i class="bi bi-whatsapp"></i> توثيق الحساب عبر واتساب
+                        <a href="@Model.ActivateUrl" class="btn btn-success w-100">
+                            <i class="bi bi-whatsapp"></i> تفعيل الحساب الآن
                         </a>
                         <p class="small text-muted mt-2 mb-0">
-                            سنرسل رمزاً من 6 أرقام إلى رقم الواتساب الذي أدخلته في الطلب.
+                            يصلك رمز من 6 أرقام على نفس الرقم. الحد الأقصى ثلاثة رموز لكل رقم في الساعة.
                         </p>
                     </div>
                 </div>

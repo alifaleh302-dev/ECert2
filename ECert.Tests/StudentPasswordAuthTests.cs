@@ -67,38 +67,23 @@ public class StudentPasswordAuthTests
     }
 
     [Fact]
-    public async Task First_time_mvc_otp_lands_on_the_password_page_before_the_portal()
+    public async Task First_time_login_sends_an_account_without_password_to_signup()
     {
         var phone = NewPhone();
         await Factory.SeedPortalStudentAsync(phone, password: null);
         var client = AppClient.Create(Factory);
 
-        var send = await client.PostFormAsync("/portal/otp", "/portal/otp",
-            new[] { new KeyValuePair<string, string>("Identifier", phone) });
-        Assert.Equal("/portal/verify", send.RequestMessage?.RequestUri?.AbsolutePath);
-        var verifyHtml = await send.Content.ReadAsStringAsync();
-        var hiddenToken = HiddenToken(verifyHtml);
-
-        var code = Factory.Messages.LastCodeFor(PhoneNumbers.Normalize(phone)!)!;
-        var verifyFormToken = await client.FetchTokenAsync("/portal/verify");
-        var verify = await client.PostFormWithTokenAsync(verifyFormToken, "/portal/verify", new[]
+        var formToken = await client.FetchTokenAsync("/portal/login");
+        var response = await client.PostFormWithTokenAsync(formToken, "/portal/login", new[]
         {
-            new KeyValuePair<string, string>("Token", hiddenToken),
-            new KeyValuePair<string, string>("Code", code)
+            new KeyValuePair<string, string>("Identifier", phone),
+            new KeyValuePair<string, string>("Password", NewPassword)
         });
-        Assert.Equal("/portal/set-password", verify.RequestMessage?.RequestUri?.AbsolutePath);
 
-        var setHtml = await verify.Content.ReadAsStringAsync();
-        var setupToken = HiddenToken(setHtml);
-        var setFormToken = await client.FetchTokenAsync("/portal/set-password");
-        var set = await client.PostFormWithTokenAsync(setFormToken, "/portal/set-password", new[]
-        {
-            new KeyValuePair<string, string>("Token", setupToken),
-            new KeyValuePair<string, string>("NewPassword", NewPassword),
-            new KeyValuePair<string, string>("ConfirmPassword", NewPassword)
-        });
-        Assert.Equal("/portal", set.RequestMessage?.RequestUri?.AbsolutePath);
-        Assert.Contains("دوراتي", Decode(await set.Content.ReadAsStringAsync()));
+        var path = response.RequestMessage?.RequestUri?.AbsolutePath;
+        Assert.Equal("/portal/signup", path);
+        Assert.Contains("phone=", response.RequestMessage?.RequestUri?.Query);
+        Assert.Contains("لم تُعيّن كلمة مرور بعد", Decode(await response.Content.ReadAsStringAsync()));
     }
 
     [Fact]
