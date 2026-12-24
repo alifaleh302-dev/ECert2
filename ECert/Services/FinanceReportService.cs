@@ -58,7 +58,7 @@ public class FinanceReportService
             .Where(r => r.Status == RefundStatus.Approved && r.RefundDate >= monthStart && r.RefundDate < monthEnd)
             .SumAsync(r => (decimal?)r.Amount) ?? 0m;
 
-        var expensesThisMonth = await _db.Expenses
+        var expensesThisMonth = await _db.Expenses.InScope(user)
             .Where(e => e.Status == ExpenseStatus.Approved && e.ExpenseDate >= monthStart && e.ExpenseDate < monthEnd)
             .SumAsync(e => (decimal?)e.Amount) ?? 0m;
 
@@ -107,7 +107,7 @@ public class FinanceReportService
             .Select(g => new { Day = g.Key, Total = g.Sum(r => r.Amount) })
             .ToListAsync();
 
-        var expenses = await _db.Expenses
+        var expenses = await _db.Expenses.InScope(user)
             .Where(e => e.Status == ExpenseStatus.Approved && e.ExpenseDate >= fromDate && e.ExpenseDate < toExclusive)
             .GroupBy(e => e.ExpenseDate.Date)
             .Select(g => new { Day = g.Key, Total = g.Sum(e => e.Amount) })
@@ -177,10 +177,10 @@ public class FinanceReportService
     }
 
     /// <summary>Approved expense totals grouped by category over an inclusive range.</summary>
-    public async Task<List<(string Category, decimal Total)>> GetExpensesByCategoryAsync(DateTime from, DateTime to)
+    public async Task<List<(string Category, decimal Total)>> GetExpensesByCategoryAsync(ClaimsPrincipal user, DateTime from, DateTime to)
     {
         var toExclusive = to.Date.AddDays(1);
-        var rows = await _db.Expenses
+        var rows = await _db.Expenses.InScope(user)
             .Where(e => e.Status == ExpenseStatus.Approved && e.ExpenseDate >= from.Date && e.ExpenseDate < toExclusive)
             .GroupBy(e => e.ExpenseCategoryId)
             .Select(g => new { CategoryId = g.Key, Total = g.Sum(e => e.Amount) })

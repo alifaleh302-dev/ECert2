@@ -5,6 +5,9 @@
     Layout = "_AdminLayout";
     var categories = ViewBag.Categories as List<ExpenseCategory> ?? new();
     var remaining = ViewBag.CategoryRemaining as Dictionary<int, decimal?> ?? new();
+    var batches = ViewBag.Batches as List<CourseBatch> ?? new();
+    int? batchId = ViewBag.BatchId as int?;
+    bool canRecordGeneral = ViewBag.CanRecordGeneral is bool g && g;
     decimal fundBalance = ViewBag.FundBalance is decimal fb ? fb : 0m;
 }
 
@@ -36,6 +39,16 @@
     <div class="a-card__body">
         <form asp-action="Create" method="post" enctype="multipart/form-data" class="a-form__grid">
             @Html.AntiForgeryToken()
+            <div class="a-field a-field--full">
+                <label class="a-field__label @(canRecordGeneral ? "" : "a-label--required")" for="expBatch">الدفعة</label>
+                <select id="expBatch" name="batchId" class="form-select" required="@(!canRecordGeneral)">
+                    <option value="">@(canRecordGeneral ? "— مصروف عام (لا يخص دفعة) —" : "— اختر الدفعة —")</option>
+                    @foreach (var b in batches)
+                    {
+                        <option value="@b.BatchId" selected="@(batchId == b.BatchId)">@b.Course?.CourseName — @b.BatchCode @b.Name</option>
+                    }
+                </select>
+            </div>
             <div class="a-field">
                 <label class="a-field__label a-label--required" for="expCategoryId">بند المصروف</label>
                 <select id="expCategoryId" name="expenseCategoryId" class="form-select" required>

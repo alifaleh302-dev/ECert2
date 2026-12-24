@@ -649,6 +649,13 @@ public class ECertDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Expense>()
             .HasIndex(e => e.SubmittedByUserId);
 
+        // Restrict: deleting a batch must never silently turn its spending into general expenses.
+        modelBuilder.Entity<Expense>()
+            .HasOne(e => e.Batch)
+            .WithMany()
+            .HasForeignKey(e => e.BatchId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Structured editorial content. Legacy posts stay mapped; the mirror table carries the
         // stable LegacyPostId so the one-time backfill can run repeatedly without duplicating.
         modelBuilder.Entity<NotificationRoutingRule>().HasKey(r => new { r.EventKey, r.Channel });

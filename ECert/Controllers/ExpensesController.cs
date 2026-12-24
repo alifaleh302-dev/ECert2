@@ -13,7 +13,8 @@ namespace ECert.Controllers;
 
 /// <summary>
 /// Expense management (إدارة المصروفات): submission with up to five images, and the approval queue.
-/// Nothing here is course-scoped — an expense belongs to the institution — so the section opens for
+/// An expense belongs to a batch or to the institution (general). A course-confined user sees and acts
+/// only on expenses of their courses' batches. The section opens for
 /// <c>manage-expenses</c>, <c>view-expenses</c> or <c>approve-expenses</c>. Submitting needs
 /// <c>manage-expenses</c>; deciding a pending expense needs <c>approve-expenses</c>, which is what lets
 /// a cashier approve without being a SuperAdmin. The submitter may withdraw their own pending request
@@ -45,11 +46,12 @@ public class ExpensesController : Controller
 
     public async Task<IActionResult> Index(
         int? categoryId, string? status, DateTime? from, DateTime? to,
-        int page = 1, int pageSize = PagedResult<Expense>.DefaultPageSize)
+        int page = 1, int pageSize = PagedResult<Expense>.DefaultPageSize, int? batchId = null)
     {
         if (!User.CanAccessSection("Expenses")) return Forbid();
 
-        var filtered = _db.Expenses.AsNoTracking().AsQueryable();
+        var filtered = _db.Expenses.AsNoTracking().InScope(User);
+        if (batchId.HasValue) filtered = filtered.Where(e => e.BatchId == batchId.Value);
         if (categoryId.HasValue) filtered = filtered.Where(e => e.ExpenseCategoryId == categoryId.Value);
         if (!string.IsNullOrWhiteSpace(status)) filtered = filtered.Where(e => e.Status == status);
         if (from.HasValue) filtered = filtered.Where(e => e.ExpenseDate >= from.Value.Date);
@@ -58,6 +60,7 @@ public class ExpensesController : Controller
         var expenses = await filtered
             .Include(e => e.Category)
             .Include(e => e.Attachments)
+            .Include(e => e.Batch).ThenInclude(b => b!.Course)
             .AsSplitQuery()
             .OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId)
             .ToPagedResultAsync(filtered, page, pageSize);
@@ -66,6 +69,8 @@ public class ExpensesController : Controller
         ViewBag.Categories = await _db.ExpenseCategories.AsNoTracking()
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
         ViewBag.CategoryId = categoryId;
+        ViewBag.BatchId = batchId;
+        ViewBag.Batches = await SelectableBatchesAsync(includeCancelled: true);
         ViewBag.Status = status;
         ViewBag.From = from?.ToString("yyyy-MM-dd");
         ViewBag.To = to?.ToString("yyyy-MM-dd");
@@ -81,15 +86,30 @@ public class ExpensesController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(int? batchId = null)
     {
         if (!User.HasPermission(AdminPermissions.ManageExpenses)) return Forbid();
         var categories = await _db.ExpenseCategories.Where(c => c.IsActive).OrderBy(c => c.SortOrder).ToListAsync();
         ViewBag.Categories = categories;
         ViewBag.FundBalance = await _ledger.GetMainFundBalanceAsync();
         ViewBag.CategoryRemaining = await BuildCategoryRemainingAsync(categories);
+        ViewBag.Batches = await SelectableBatchesAsync(includeCancelled: false);
+        ViewBag.BatchId = batchId;
+        ViewBag.CanRecordGeneral = !User.IsCourseRestricted();
         return View();
     }
+
+    private async Task<List<CourseBatch>> SelectableBatchesAsync(bool includeCancelled)
+    {
+        var query = _db.CourseBatches.AsNoTracking().InScope(User).Include(b => b.Course).AsQueryable();
+        if (!includeCancelled) query = query.Where(b => b.Status != BatchStatuses.Cancelled);
+        return await query.OrderByDescending(b => b.BatchId).ToListAsync();
+    }
+
+    /// <summary>True when the caller may touch an expense of this batch (null = general expense).</summary>
+    private async Task<bool> CanAccessBatchAsync(int? batchId) =>
+        !User.IsCourseRestricted() ||
+        (batchId.HasValue && await _db.CourseBatches.InScope(User).AnyAsync(b => b.BatchId == batchId.Value));
 
     /// <summary>Remaining budget per category id; a null value means the category has no cap.</summary>
     private async Task<Dictionary<int, decimal?>> BuildCategoryRemainingAsync(List<ExpenseCategory> categories)
@@ -103,9 +123,10 @@ public class ExpensesController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(int expenseCategoryId, string description, decimal amount,
-        DateTime? expenseDate, string? documentNumber, List<IFormFile>? attachments)
+        DateTime? expenseDate, string? documentNumber, List<IFormFile>? attachments, int? batchId = null)
     {
         if (!User.HasPermission(AdminPermissions.ManageExpenses)) return Forbid();
+        if (!await CanAccessBatchAsync(batchId)) return Forbid();
 
         var files = (attachments ?? new List<IFormFile>())
             .Where(f => f != null && f.Length > 0)
@@ -137,20 +158,22 @@ public class ExpensesController : Controller
         }
 
         var result = await _expenses.SubmitAsync(expenseCategoryId, description, amount,
-            expenseDate ?? DateTime.Now, documentNumber, uploadedUrls, Actor, CurrentUserId);
+            expenseDate ?? DateTime.Now, documentNumber, uploadedUrls, Actor, CurrentUserId, batchId);
 
         if (!result.Success)
         {
             // The expense was not recorded, so the images just written would be orphaned.
             DeleteUploads(uploadedUrls);
             TempData["Error"] = result.Message;
-            return RedirectToAction(nameof(Create));
+            return RedirectToAction(nameof(Create), new { batchId });
         }
 
         await _audit.LogAsync(Actor, "Create", "Expense", result.Expense!.ExpenseId, null,
-            $"Expense: {amount:N2}; Category: {expenseCategoryId}; Attachments: {uploadedUrls.Count}");
+            $"Expense: {amount:N2}; Category: {expenseCategoryId}; Attachments: {uploadedUrls.Count}; Batch: {batchId?.ToString() ?? "general"}");
         TempData["Success"] = result.Message;
-        return RedirectToAction(nameof(Index));
+        return batchId.HasValue
+            ? RedirectToAction("Details", "BatchFinance", new { id = batchId.Value })
+            : RedirectToAction(nameof(Index));
     }
 
     /// <summary>Best-effort removal of already-written uploads when the submission is abandoned.</summary>
@@ -181,6 +204,7 @@ public class ExpensesController : Controller
         await LockExpenseRowAsync(id);
         var expense = await _db.Expenses.FirstOrDefaultAsync(e => e.ExpenseId == id);
         if (expense == null) return NotFound();
+        if (!await CanAccessBatchAsync(expense.BatchId)) return Forbid();
 
         var result = await _expenses.CancelAsync(expense, userId.Value, Actor);
         if (!result.Success)
@@ -209,6 +233,7 @@ public class ExpensesController : Controller
         await LockExpenseRowAsync(id);
         var expense = await _db.Expenses.FirstOrDefaultAsync(e => e.ExpenseId == id);
         if (expense == null) return NotFound();
+        if (!await CanAccessBatchAsync(expense.BatchId)) return Forbid();
 
         var result = await _expenses.ApproveAsync(expense, Actor, note);
         if (!result.Success)
@@ -234,6 +259,7 @@ public class ExpensesController : Controller
         await LockExpenseRowAsync(id);
         var expense = await _db.Expenses.FirstOrDefaultAsync(e => e.ExpenseId == id);
         if (expense == null) return NotFound();
+        if (!await CanAccessBatchAsync(expense.BatchId)) return Forbid();
 
         var result = await _expenses.RejectAsync(expense, Actor, note);
         if (!result.Success)
@@ -266,11 +292,14 @@ public class ExpensesController : Controller
 
     // ===== Expense categories have moved to ExpenseCategoriesController =====
 
-    public async Task<IActionResult> ExportXlsx(int? categoryId, string? status, DateTime? from, DateTime? to)
+    public async Task<IActionResult> ExportXlsx(int? categoryId, string? status, DateTime? from, DateTime? to,
+        int? batchId = null)
     {
         if (!User.CanAccessSection("Expenses")) return Forbid();
 
-        var query = _db.Expenses.AsNoTracking().Include(e => e.Category).AsQueryable();
+        var query = _db.Expenses.AsNoTracking().InScope(User)
+            .Include(e => e.Category).Include(e => e.Batch).ThenInclude(b => b!.Course).AsQueryable();
+        if (batchId.HasValue) query = query.Where(e => e.BatchId == batchId.Value);
         if (categoryId.HasValue) query = query.Where(e => e.ExpenseCategoryId == categoryId.Value);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(e => e.Status == status);
         if (from.HasValue) query = query.Where(e => e.ExpenseDate >= from.Value.Date);
@@ -278,11 +307,12 @@ public class ExpensesController : Controller
 
         var expenses = await query.OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.ExpenseId).ToListAsync();
         using var export = new ExcelExport("المصروفات",
-            "التاريخ", "البند", "البيان", "المبلغ", "رقم المستند", "الحالة", "قدّمه", "اعتمده");
+            "التاريخ", "البند", "البيان", "المبلغ", "رقم المستند", "الحالة", "قدّمه", "اعتمده", "الدفعة");
         foreach (var e in expenses)
         {
             export.WriteRow(e.ExpenseDate.ToString("yyyy-MM-dd"), e.Category?.Name, e.Description, e.Amount,
-                e.DocumentNumber, StatusLabel(e.Status), e.SubmittedBy, e.ReviewedBy);
+                e.DocumentNumber, StatusLabel(e.Status), e.SubmittedBy, e.ReviewedBy,
+                e.Batch == null ? "عام" : $"{e.Batch.Course?.CourseName} — {e.Batch.BatchCode}");
         }
         return export.Build("expenses");
     }

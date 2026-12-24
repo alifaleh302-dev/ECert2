@@ -33,22 +33,13 @@
             ("Certificates", "الشهادات", "bi-award"),
             ("CertificateDesigns", "تصاميم الشهادات", "bi-palette"),
         }),
-        ("finance", "الإدارة المالية", "bi-wallet2", new()
-        {
-            ("Finance", "لوحة المؤشرات المالية", "bi-speedometer2"),
-            ("Invoices", "الفواتير", "bi-receipt"),
-            ("Payments", "الدفعات", "bi-cash-stack"),
-            ("Installments", "الأقساط والخطط", "bi-calendar-check"),
-            ("Custody", "عهدة الموظف والتوريد", "bi-wallet2"),
-            ("Receivables", "المتأخرات", "bi-exclamation-diamond"),
-            ("Refunds", "استرداد الرسوم", "bi-arrow-counterclockwise"),
-            ("Exemptions", "الإعفاءات المالية", "bi-percent"),
-            ("Expenses", "المصروفات", "bi-cart-dash"),
-            ("ExpenseCategories", "بنود المصروفات", "bi-tags"),
-            ("Cashbox", "الصندوق", "bi-safe"),
-            ("Reports", "تقارير الإيرادات", "bi-graph-up-arrow"),
-            ("FinancialAudit", "سجل التدقيق المالي", "bi-shield-check"),
-        }),
+        // Finance entries are the hubs of FinanceNavigation; each links to the first page the role
+        // may open, and the other pages of the hub appear as tabs above the content.
+        ("finance", "الإدارة المالية", "bi-wallet2", FinanceNavigation.Hubs
+            .Select(hub => (Hub: hub, Pages: FinanceNavigation.VisiblePages(User, hub)))
+            .Where(entry => entry.Pages.Count > 0)
+            .Select(entry => (entry.Pages[0].Controller, entry.Hub.Label, entry.Hub.Icon))
+            .ToList()),
         ("content", "المحتوى الإعلامي", "bi-megaphone", new()
         {
             ("Content", "المحتوى", "bi-collection"),
@@ -78,7 +69,9 @@
         : ctrl == "StaffTasks"
             ? User.HasAnyPermission(StaffTaskService.InboxPermissions)
             : User.CanAccessSection(ctrl);
-    bool ItemActive(string ctrl) => ctrl == "SystemSettings" ? IsSettingsActive : IsActive(ctrl);
+    bool ItemActive(string ctrl) => ctrl == "SystemSettings" ? IsSettingsActive
+        : FinanceNavigation.HubOf(ctrl) is { } hub ? hub == FinanceNavigation.HubOf(currentController)
+        : IsActive(ctrl);
 
     var visibleGroups = groups
         .Select(g => (g.Key, g.Label, g.Icon, Items: g.Items.Where(i => CanSee(i.Ctrl)).ToList()))
@@ -279,6 +272,7 @@
 
             <main class="admin-content @(ViewData["FlushContent"] as bool? == true ? "admin-content--flush" : "")" id="adminContent">
                 <partial name="_Flash" />
+                <partial name="_FinanceTabs" />
                 @RenderBody()
             </main>
         </div>

@@ -1,0 +1,70 @@
+@{
+    ViewData["Title"] = "مالية الدفعات";
+    ViewData["PageIcon"] = "bi-calendar3-range";
+    ViewData["PageDesc"] = "المحصّل والمصروفات والمدخرات لكل دفعة دراسية";
+    Layout = "_AdminLayout";
+    var paged = (PagedResult<CourseBatch>)ViewBag.Batches;
+    var totals = (Dictionary<int, BatchTotals>)ViewBag.Totals;
+    bool revenue = ViewBag.ShowRevenueTotals;
+    bool spending = ViewBag.ShowExpenseTotals;
+}
+
+<div class="page-header">
+    <partial name="_PageHeader" />
+</div>
+
+<form method="get" class="a-toolbar" role="search">
+    <div class="a-toolbar__field a-toolbar__field--grow">
+        <label class="a-field__label" for="bfSearch">بحث</label>
+        <input id="bfSearch" name="search" value="@ViewBag.Search" class="form-control" placeholder="رمز الدفعة أو اسم الدورة" />
+    </div>
+    <div class="a-toolbar__actions">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> بحث</button>
+    </div>
+</form>
+
+<div class="a-card">
+    <div class="a-card__body @(paged.Items.Any() ? "a-card__body--flush" : "")">
+        @if (paged.Items.Any())
+        {
+            <div class="a-table-wrap">
+                <table class="table a-table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>الدفعة</th><th>الدورة</th>
+                            @if (revenue) { <th>المحصّل</th><th>المسترد</th><th>المتبقي على الطلاب</th> }
+                            @if (spending) { <th>المصروفات</th> }
+                            @if (revenue && spending) { <th>المدخرات</th> }
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in paged.Items)
+                        {
+                            var t = totals[b.BatchId];
+                            <tr>
+                                <td class="a-table__primary">@b.BatchCode @b.Name</td>
+                                <td class="small">@b.Course?.CourseName</td>
+                                @if (revenue)
+                                {
+                                    <td>@t.Collected.ToString("N2")</td>
+                                    <td>@t.Refunded.ToString("N2")</td>
+                                    <td>@t.Outstanding.ToString("N2")</td>
+                                }
+                                @if (spending) { <td class="a-amount a-amount--out">@t.Expenses.ToString("N2")</td> }
+                                @if (revenue && spending) { <td class="fw-bold">@t.Savings.ToString("N2")</td> }
+                                <td><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@b.BatchId">فتح</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <partial name="_EmptyState" model="@(new ECert.ViewModels.EmptyState { Icon = "bi-calendar3-range", Title = "لا توجد دفعات", Text = "لا توجد دفعات مطابقة ضمن نطاق دوراتك." })" />
+        }
+    </div>
+</div>
+
+<partial name="_Pagination" model="@(new PaginationViewModel(paged, "page", "ترقيم الدفعات"))" />

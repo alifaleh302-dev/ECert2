@@ -50,6 +50,14 @@ public class Expense
     public int ExpenseCategoryId { get; set; }
     public ExpenseCategory? Category { get; set; }
 
+    /// <summary>
+    /// الدفعة التي يخصّها المصروف. <c>null</c> يعني مصروفاً عاماً للمركز (كالإيجار)، ولا يراه
+    /// إلا المستخدم غير المقيَّد بنطاق دورات.
+    /// </summary>
+    [Display(Name = "الدفعة")]
+    public int? BatchId { get; set; }
+    public CourseBatch? Batch { get; set; }
+
     [Required]
     [StringLength(300)]
     [Display(Name = "البيان")]

@@ -36,7 +36,7 @@ public class ExpenseService
     /// </param>
     public async Task<ExpenseResult> SubmitAsync(int categoryId, string description, decimal amount,
         DateTime expenseDate, string? documentNumber, IReadOnlyList<string> attachmentUrls,
-        string actor, int? submittedByUserId)
+        string actor, int? submittedByUserId, int? batchId = null)
     {
         if (string.IsNullOrWhiteSpace(description))
             return new ExpenseResult(false, "بيان المصروف مطلوب.");
@@ -54,6 +54,10 @@ public class ExpenseService
         if (!category.IsActive)
             return new ExpenseResult(false, "البند غير نشط؛ اختر بنداً آخر.");
 
+        if (batchId.HasValue && !await _db.CourseBatches.AnyAsync(b => b.BatchId == batchId.Value
+                && b.Status != BatchStatuses.Cancelled))
+            return new ExpenseResult(false, "الدفعة غير موجودة أو ملغاة.");
+
         if (await _periods.IsLockedAsync(expenseDate))
             return new ExpenseResult(false, (await _periods.BlockedMessageAsync(expenseDate))!);
 
@@ -69,6 +73,7 @@ public class ExpenseService
         var expense = new Expense
         {
             ExpenseCategoryId = categoryId,
+            BatchId = batchId,
             Description = description.Trim(),
             Amount = amount,
             ExpenseDate = expenseDate.Date,
