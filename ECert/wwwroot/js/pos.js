@@ -791,7 +791,6 @@
 
     function renderQueue() {
         const allQueue = invoices.filter((i) => i.queue && statusOf(i) !== 'paid');
-        const queue = allQueue.slice(0, 3);
         const row = (inv) => `
             <button class="queue-row" data-invoice="${escapeHtml(inv.id)}" type="button">
                 <span class="queue-row__ticket">${escapeHtml(inv.number || '')}</span>
@@ -800,10 +799,6 @@
             </button>`;
         const count = $('#queueCount');
         if (count) count.textContent = allQueue.length;
-        const card = $('#queueCard');
-        if (card) card.hidden = allQueue.length === 0;
-        const list = $('#queueList');
-        if (list) list.innerHTML = queue.map(row).join('');
         const mobileList = $('#mobileQueueList');
         if (mobileList) mobileList.innerHTML = allQueue.map(row).join('');
     }
@@ -837,7 +832,7 @@
                         <div class="empty-visual__core">${icon('receipt')}</div>
                     </div>
                     <h2>اختر فاتورة للبدء</h2>
-                    <p>ابحث في اليمين، أو اختر من طابور التحصيل. سيظهر هنا الملخص ولوحة الدفع.</p>
+                    <p>ابحث في اليمين واختر فاتورة. سيظهر هنا الملخص ولوحة الدفع.</p>
                     <div class="empty-stats">
                         <div class="empty-stat"><b>${open.length}</b><span>فاتورة مفتوحة</span></div>
                         <div class="empty-stat"><b>${money(due)}</b><span>إجمالي مستحق</span></div>
@@ -1278,11 +1273,6 @@
         $('#mobileQueueList')?.addEventListener('click', (e) => {
             const row = e.target.closest('[data-invoice]');
             if (row) selectInvoice(row.dataset.invoice);
-        });
-        $('#nextQueueBtn')?.addEventListener('click', () => {
-            const first = invoices.find((i) => i.queue && statusOf(i) !== 'paid');
-            if (first) selectInvoice(first.id);
-            else showToast('لا توجد طلبات في الطابور', 'warn');
         });
         $('#queueToggle')?.addEventListener('click', () => pushMobileLayer('queue'));
         $('#paymentSummary')?.addEventListener('click', (e) => {

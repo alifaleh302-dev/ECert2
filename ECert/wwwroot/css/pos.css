@@ -361,23 +361,7 @@ h3 { margin: 0; font-family: var(--font-display); font-size: 15px; line-height: 
 .status-badge--queue { background: var(--teal-soft); color: var(--teal); border: 1px solid #c4e6de; }
 
 /* ---------- Queue ---------- */
-.queue-card__hint { margin: 3px 0 0; font-size: 9px; line-height: 1.5; color: var(--muted); }
-.queue-card {
-  margin: 0 18px 18px;
-  padding: 13px 15px;
-  border: 1px dashed #d8c9ad;
-  border-radius: 17px;
-  background: rgba(251,241,220,.46);
-}
-.queue-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.queue-card__head .eyebrow { margin-bottom: 3px; }
-.queue-card__head h3 { font-size: 13px; }
-.text-btn {
-  border: 0; background: transparent; color: var(--teal);
-  font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;
-}
-.text-btn .icon { width: 13px; height: 13px; transform: rotate(180deg); }
-.queue-list { margin-top: 8px; display: flex; flex-direction: column; }
+.queue-sheet__hint { margin: 3px 0 0; font-size: 9px; line-height: 1.5; color: var(--muted); }
 .queue-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: center;
   width: 100%; padding: 8px 0; border: 0; border-top: 1px solid rgba(216,201,173,.55);
@@ -813,7 +797,6 @@ h3 { margin: 0; font-family: var(--font-display); font-size: 15px; line-height: 
   .quick-filters { padding-inline: 18px; }
   .section-label { padding-inline: 18px; }
   .result-list { padding-inline: 12px; }
-  .queue-card { margin-inline: 12px; }
   .summary-scroll { padding: 18px; }
   .quick-form, .student-switch, .course-picker, .batch-strip { padding-inline: 18px; }
   .quick-form, .method-grid { grid-template-columns: 1fr; }
@@ -893,7 +876,6 @@ h3 { margin: 0; font-family: var(--font-display); font-size: 15px; line-height: 
   .result-card__amount { font-size: 13px; }
   .result-card__amount small { font-size: 8px; }
   .status-badge { font-size: 7.5px; padding: 2px 5px; }
-  .queue-card { display: none; }
 
   .summary-scroll { padding: 12px 12px 74px; gap: 8px; }
   .amount-board__row--paid { display: none; }
@@ -1108,7 +1090,6 @@ h3 { margin: 0; font-family: var(--font-display); font-size: 15px; line-height: 
 .result-card__mark { background: var(--teal-soft); color: var(--teal); }
 .result-card:hover { border-color: #bfdbfe; }
 .result-card.is-selected { background: linear-gradient(270deg, rgba(37, 99, 235, .09), #fff 65%); box-shadow: 0 0 0 3px rgba(37, 99, 235, .09); }
-.queue-card { border-color: #bfdbfe; background: rgba(239, 246, 255, .55); }
 .queue-row__ticket { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
 .student-card {
   background:
