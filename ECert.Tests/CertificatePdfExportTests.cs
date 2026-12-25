@@ -23,6 +23,34 @@ public class CertificatePdfExportTests
     public CertificatePdfExportTests(AppFixture fixture) => _fixture = fixture;
 
     [Fact]
+    public async Task Public_preview_keeps_authored_text_without_adding_layout_whitespace()
+    {
+        var seeded = await SeedCertificateAsync();
+        const string authoredText = "سطر <أول>\n  سطر ثانٍ";
+        await _fixture.Factory.WithDbAsync(async db =>
+        {
+            var certificate = await db.Certificates.Include(c => c.Registration).ThenInclude(r => r!.Course)
+                .SingleAsync(c => c.CertificateId == seeded.CertificateId);
+            var design = await db.CertificateDesigns.Include(d => d.Elements)
+                .SingleAsync(d => d.CertificateDesignId == certificate.Registration!.Course!.CertificateDesignId);
+            var element = Element("text", "", 160, 92, 800, 72, 44);
+            element.Content = authoredText;
+            design.Elements.Add(element);
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        var security = _fixture.Factory.Services.GetRequiredService<CertificateSecurityService>();
+        var signature = Uri.EscapeDataString(security.ComputeSignature(seeded.PublicId));
+        var anonymous = AppClient.Create(_fixture.Factory);
+        var html = await anonymous.GetStringAsync($"/v/{seeded.PublicId}?sig={signature}");
+        var contents = Regex.Matches(html, "<span class=\"cv-el__text\">(.*?)</span>", RegexOptions.Singleline)
+            .Select(match => match.Groups[1].Value);
+        Assert.Contains(contents, content => WebUtility.HtmlDecode(content) == authoredText && content.Contains("&lt;"));
+        Assert.Contains("data:image/png;base64,", html);
+    }
+
+    [Fact]
     public async Task Admin_can_export_selected_certificates_as_one_merged_pdf()
     {
         var first = await SeedCertificateAsync();

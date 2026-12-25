@@ -417,9 +417,10 @@
     display: flex;
     align-items: center;
     overflow-wrap: anywhere;
-    white-space: pre-wrap;
     line-height: 1.35;
 }
+/* Preserve authored line breaks and spaces without treating the view's indentation as content. */
+.cv-el__text { white-space: pre-wrap; }
 .cv-el--divider { border-top: max(1px, .16cqw) solid currentColor; height: 0 !important; align-items: unset; }
 
 .cv-doc__caption {
