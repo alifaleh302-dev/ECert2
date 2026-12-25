@@ -18,7 +18,7 @@
          System.Text.Json 11.0.0 arrives through Microsoft.Extensions.DependencyModel 11.0.0
          (EF Design + Serilog) and is flagged by CVE-2026-128145/CVE-2026-136570. -->
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="9.0.23" />
