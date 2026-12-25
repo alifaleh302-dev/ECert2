@@ -15,6 +15,7 @@ public sealed class CertificatePdfService
     /// <summary>A4 in points (1/72 inch): 595.28 × 841.89.</summary>
     private const float A4Short = 595.28f;
     private const float A4Long = 841.89f;
+    private const float CropMargin = 12f;
 
     private readonly CertificateRenderService _render;
     private readonly CertificateQrService _qr;
@@ -71,17 +72,20 @@ public sealed class CertificatePdfService
 
     private void DrawPage(SKDocument document, CertificateRenderModel model, CertificateExportSettings settings)
     {
-        var (pageWidth, pageHeight, margin) = ResolvePage(model, settings);
+        var (pageWidth, pageHeight) = ResolvePage(model, settings);
+        var margin = settings.IncludeBleedMarks ? CropMargin : 0f;
+        var artwork = new SKRect(margin, margin, pageWidth - margin, pageHeight - margin);
 
         var canvas = document.BeginPage(pageWidth, pageHeight);
         canvas.Clear(SKColors.White);
 
-        var scaleX = pageWidth / model.CanvasWidth;
-        var scaleY = pageHeight / model.CanvasHeight;
-
-        DrawPaperBackground(canvas, model, pageWidth, pageHeight, settings);
-        DrawBackgroundImage(canvas, model, pageWidth, pageHeight);
-        DrawElements(canvas, model, scaleX, scaleY, margin);
+        // The template background and elements must use the same origin and size.
+        canvas.Save();
+        canvas.ClipRect(artwork);
+        DrawPaperBackground(canvas, model, artwork);
+        DrawBackgroundImage(canvas, model, artwork);
+        DrawElements(canvas, model, artwork);
+        canvas.Restore();
 
         if (settings.IncludeBleedMarks)
             DrawCropMarks(canvas, pageWidth, pageHeight, margin);
@@ -90,39 +94,35 @@ public sealed class CertificatePdfService
     }
 
     /// <summary>
-    /// Resolves the page size in points. A4 landscape keeps the artwork centred with a uniform
-    /// scale so the certificate is never distorted; the template-canvas option makes the page match
-    /// the design's pixel size one-to-one.
+    /// Resolves the page size in points before reserving any inset for crop marks.
     /// </summary>
-    private static (float Width, float Height, float Margin) ResolvePage(
+    private static (float Width, float Height) ResolvePage(
         CertificateRenderModel model, CertificateExportSettings settings)
     {
         switch (settings.PageSize)
         {
             case CertificatePdfPageSize.A4Portrait:
-                return (A4Short, A4Long, 12f);
+                return (A4Short, A4Long);
             case CertificatePdfPageSize.TemplateCanvas:
-                return (model.CanvasWidth, model.CanvasHeight, 0f);
+                return (model.CanvasWidth, model.CanvasHeight);
             default:
                 // The design is landscape in the common case; if it is taller than wide, swap so the
                 // page orientation follows the artwork instead of cropping it.
                 return model.CanvasWidth >= model.CanvasHeight
-                    ? (A4Long, A4Short, 12f)
-                    : (A4Short, A4Long, 12f);
+                    ? (A4Long, A4Short)
+                    : (A4Short, A4Long);
         }
     }
 
-    private static void DrawPaperBackground(SKCanvas canvas, CertificateRenderModel model,
-        float pageWidth, float pageHeight, CertificateExportSettings settings)
+    private static void DrawPaperBackground(SKCanvas canvas, CertificateRenderModel model, SKRect paper)
     {
-        var paper = new SKRect(0, 0, pageWidth, pageHeight);
         using var fill = new SKPaint { IsAntialias = true, Color = ParseColor(model.BackgroundColor, SKColors.White) };
         canvas.DrawRect(paper, fill);
 
         if (model.BorderWidth > 0)
         {
-            var inset = Math.Min(pageWidth, pageHeight) * 0.02f;
-            var border = new SKRect(inset, inset, pageWidth - inset, pageHeight - inset);
+            var inset = Math.Min(paper.Width, paper.Height) * 0.02f;
+            var border = new SKRect(paper.Left + inset, paper.Top + inset, paper.Right - inset, paper.Bottom - inset);
             using var stroke = new SKPaint
             {
                 IsAntialias = true,
@@ -135,28 +135,27 @@ public sealed class CertificatePdfService
     }
 
     /// <summary>
-    /// Draws the design's uploaded background artwork stretched to the full page, mirroring the
-    /// <c>object-fit: fill</c> used by the on-screen certificate. The page geometry already matches
-    /// the canvas aspect ratio, so filling the page keeps the artwork proportional.
+    /// Draws the uploaded background into the same artwork rectangle that positions the elements.
     /// </summary>
-    private void DrawBackgroundImage(SKCanvas canvas, CertificateRenderModel model, float pageWidth, float pageHeight)
+    private void DrawBackgroundImage(SKCanvas canvas, CertificateRenderModel model, SKRect artwork)
     {
         if (string.IsNullOrWhiteSpace(model.BackgroundImageUrl)) return;
 
         using var bitmap = LoadImage(model.BackgroundImageUrl);
         if (bitmap == null) return;
 
-        var target = new SKRect(0, 0, pageWidth, pageHeight);
         using var paint = new SKPaint { IsAntialias = true };
-        canvas.DrawBitmap(bitmap, target, paint);
+        canvas.DrawBitmap(bitmap, artwork, paint);
     }
 
-    private void DrawElements(SKCanvas canvas, CertificateRenderModel model, float scaleX, float scaleY, float margin)
+    private void DrawElements(SKCanvas canvas, CertificateRenderModel model, SKRect artwork)
     {
+        var scaleX = artwork.Width / model.CanvasWidth;
+        var scaleY = artwork.Height / model.CanvasHeight;
         foreach (var element in model.Elements)
         {
-            var left = margin + element.X * scaleX;
-            var top = margin + element.Y * scaleY;
+            var left = artwork.Left + element.X * scaleX;
+            var top = artwork.Top + element.Y * scaleY;
             var width = element.Width * scaleX;
             var height = element.Height * scaleY;
 
@@ -255,7 +254,10 @@ public sealed class CertificatePdfService
         var originX = box.Left + (box.Width - drawn) / 2f;
         var originY = box.Top + (box.Height - drawn) / 2f;
 
-        using var paint = new SKPaint { IsAntialias = false, Color = SKColors.Black };
+        // Match the preview PNG: light modules, including the quiet zone, must cover the artwork.
+        using var paint = new SKPaint { IsAntialias = false, Color = SKColors.White };
+        canvas.DrawRect(new SKRect(originX, originY, originX + drawn, originY + drawn), paint);
+        paint.Color = SKColors.Black;
         for (var y = 0; y < size; y++)
         {
             for (var x = 0; x < size; x++)
