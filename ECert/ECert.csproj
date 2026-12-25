@@ -27,7 +27,7 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
-    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
     <!-- Rasterises the social share cards (Open Graph images) for chat previews. HarfBuzz
          provides Arabic shaping; the native assets ship the Linux binaries the container needs. -->
     <PackageReference Include="SkiaSharp" Version="2.88.9" />
