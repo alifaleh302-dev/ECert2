@@ -1284,17 +1284,7 @@
             if (first) selectInvoice(first.id);
             else showToast('لا توجد طلبات في الطابور', 'warn');
         });
-        $('#queueToggle')?.addEventListener('click', () => {
-            if (isMobile()) {
-                pushMobileLayer('queue');
-                return;
-            }
-            const card = $('#queueCard');
-            if (card) {
-                card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                card.animate([{ boxShadow: '0 0 0 0 rgba(15,118,110,.35)' }, { boxShadow: '0 0 0 10px rgba(15,118,110,0)' }], { duration: 900 });
-            }
-        });
+        $('#queueToggle')?.addEventListener('click', () => pushMobileLayer('queue'));
         $('#paymentSummary')?.addEventListener('click', (e) => {
             if (e.target.closest('#paymentBackBtn')) { closePaymentSheet(); return; }
             const method = e.target.closest('[data-method]');
