@@ -290,14 +290,6 @@
 
                     <div class="section-label"><span>النتائج</span><span class="muted" id="resultCount">@Model.Invoices.Count فواتير</span></div>
                     <div class="result-list" id="invoiceResults" aria-live="polite"></div>
-
-                    <div class="queue-card" id="queueCard">
-                        <div class="queue-card__head">
-                            <div><p class="eyebrow">وصول سريع</p><h3>طلبات بانتظار الدفع</h3><p class="queue-card__hint">طلبات تنتظر الدفع — اضغط لبدء التحصيل، وحل الهوية إن لزم.</p></div>
-                            <button class="text-btn" id="nextQueueBtn" type="button">التالي <svg class="icon"><use href="#i-chevron"></use></svg></button>
-                        </div>
-                        <div class="queue-list" id="queueList"></div>
-                    </div>
                 </div>
 
                 <div class="panel panel--summary" id="paymentSummary" aria-live="polite">
@@ -308,7 +300,7 @@
                             <div class="empty-visual__core"><svg class="icon"><use href="#i-receipt"></use></svg></div>
                         </div>
                         <h2>اختر فاتورة للبدء</h2>
-                        <p>ابحث في اليمين، أو اختر من طابور التحصيل. سيظهر هنا الملخص ولوحة الدفع.</p>
+                        <p>ابحث في اليمين واختر فاتورة. سيظهر هنا الملخص ولوحة الدفع.</p>
                         <div class="empty-stats">
                             <div class="empty-stat"><b>@Model.OpenCount</b><span>فاتورة مفتوحة</span></div>
                             <div class="empty-stat"><b>@Money(Model.Invoices.Sum(i => i.RemainingAmount))</b><span>إجمالي مستحق</span></div>
@@ -445,7 +437,7 @@
         <div class="mobile-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="queueSheetTitle">
             <div class="mobile-sheet__handle"></div>
             <div class="mobile-sheet__head">
-                <div><p class="eyebrow">وصول سريع</p><h3 id="queueSheetTitle">طلبات بانتظار الدفع</h3><p class="queue-card__hint">طلبات تنتظر الدفع — اضغط لبدء التحصيل.</p></div>
+                <div><p class="eyebrow">وصول سريع</p><h3 id="queueSheetTitle">طلبات بانتظار الدفع</h3><p class="queue-sheet__hint">طلبات تنتظر الدفع — اضغط لبدء التحصيل.</p></div>
                 <button class="icon-btn" data-close-sheet type="button" aria-label="إغلاق"><svg class="icon"><use href="#i-close"></use></svg></button>
             </div>
             <div class="mobile-sheet__list" id="mobileQueueList"></div>
